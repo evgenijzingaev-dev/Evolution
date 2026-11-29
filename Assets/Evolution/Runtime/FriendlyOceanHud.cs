@@ -316,8 +316,8 @@ namespace Evolution.Runtime
                         "Линия вне наблюдения":challenge.State==LineageChallengeState.OffspringAlive?
                         LineageChallenge.SettlementProgressGoal(challenge.CurrentNicheSeconds, challenge.SettlementHint, challenge.FounderNicheKind):"Создай живого потомка";
                     string outcome=LineageChallenge.OutcomeSummary(challenge.State,challenge.VerifiedBirths,challenge.LivingKnown);
-                    hint=outcome!=null?outcome+"\nF5 — новая попытка · F6 — выход":
-                        "Рождений: "+challenge.VerifiedBirths+" · Живых: "+challenge.LivingKnown+"\nСтарт: "+challenge.FounderNicheName+" · Новая ниша: "+LineageChallenge.DisplayNicheSeconds(challenge.CurrentNicheSeconds)+" / 15 сек · F6 — выход";
+                    hint = outcome ?? ("Старт: " + challenge.FounderNicheName + "\nРождений: "
+                        + challenge.VerifiedBirths + " · Живых: " + challenge.LivingKnown);
                     if(routeFood>=0) {
                         var destination=water.World.GetFood(routeFood).Position;
                         float rise=destination.Y-water.World.Get(water.SelectedIndex).Position.Y;
@@ -333,7 +333,7 @@ namespace Evolution.Runtime
                         } else if (challenge.SettlementHint == null) {
                             task="Новая ниша: "+LineageChallenge.NicheName(migrationNiche);
                         }
-                        hint=route+direction+"\nНиша: "+LineageChallenge.DisplayNicheSeconds(challenge.CurrentNicheSeconds)+" / 15 сек · F6 — выход";
+                        hint = route + direction;
                     }
                     else if (Event.current.type == EventType.Repaint && !CapturesCommands && !water.Overview.Typing
                         && challenge.CanPromptOffspring(water.World, water.EvolutionPlay)) {
@@ -341,7 +341,28 @@ namespace Evolution.Runtime
                         if (challenge.SettlementHint != null) hint = handoff;
                         else task = handoff;
                     }
-                } else hint="F5 — испытание «Сохрани линию»\n"+hint;
+                    if (outcome == null || challenge.State == LineageChallengeState.Won) {
+                        hint = "Закрепление: " + LineageChallenge.DisplayNicheSeconds(challenge.CurrentNicheSeconds)
+                            + " / " + LineageChallenge.RequiredNicheSeconds + " сек\n" + hint;
+                    }
+                    hint += outcome == null ? "\nF6 — выход" : "\nF5 — новая попытка · F6 — выход";
+
+                    // The number of wrapped lines varies with the niche and the current advice.
+                    float x = r.x + 16, y = r.y + 60, width = r.width - 32;
+                    var taskContent = new GUIContent(task);
+                    var hintContent = new GUIContent(hint);
+                    var taskStyle = title;
+                    float taskHeight = taskStyle.CalcHeight(taskContent, width);
+                    float hintHeight = micro.CalcHeight(hintContent, width);
+                    if (y + taskHeight + 6 + hintHeight > r.yMax - 12) {
+                        taskStyle = text;
+                        taskHeight = taskStyle.CalcHeight(taskContent, width);
+                    }
+                    GUI.Label(new Rect(x, y, width, taskHeight), taskContent, taskStyle);
+                    GUI.Label(new Rect(x, y + taskHeight + 6, width, hintHeight), hintContent, micro);
+                    return;
+                }
+                hint="F5 — испытание «Сохрани линию»\n"+hint;
                 GUI.Label(new Rect(r.x+16,r.y+60,r.width-32,54),task,title);
                 GUI.Label(new Rect(r.x+16,r.y+119,r.width-32,42),hint,micro);
                 var milestones=water.Milestones;
