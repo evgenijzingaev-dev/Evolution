@@ -7,6 +7,7 @@ namespace Evolution.Volume
     public interface IVolumeRenderWorld
     {
         int Count { get; }
+        int Controlled { get; }
         VolumeAgent Get(int index);
         int BondParent(int index);
         int FoodCount { get; }

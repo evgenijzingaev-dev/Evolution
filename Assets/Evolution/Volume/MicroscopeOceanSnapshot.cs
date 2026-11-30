@@ -48,6 +48,7 @@ namespace Evolution.Volume
             ActiveCenter.Z + Observation.PeriodicDelta(z - ActiveCenter.Z, world.WorldSize));
 
         public int Count => cells.Length;
+        int IVolumeRenderWorld.Controlled => -1;
         public VolumeAgent Get(int index) => cells[index];
         public int IndexOf(int id) => indices.TryGetValue(id, out int index) ? index : -1;
         public int BondParent(int index) => IndexOf(cells[index].Biology.BondParentId);

@@ -27,6 +27,7 @@ namespace Evolution.Runtime
         readonly Batch[] cytoplasm=new Batch[6];
         readonly Vector3[][] pickVertices=new Vector3[6][];readonly int[][] pickTriangles=new int[6][];
         readonly Batch bodies,threads,vesicles,particles;
+        readonly Plane[] cameraPlanes = new Plane[6];
         sealed class Visual {public CellAnimation Animation;public Quaternion Rotation;public WaterCellPose Pose;}
         WaterCellPose cellPose;
         static Vector3 Deform(Vector3 point,WaterCellPose pose) {pose.Deform(ref point.x,ref point.y,ref point.z);return point;}
@@ -78,6 +79,8 @@ namespace Evolution.Runtime
         public void Draw(IVolumeRenderWorld world,Suspension suspension,Camera camera,float t,bool organisms,bool flow,bool heat,int selected=-1,bool foodHints=false,bool strategic=false,int slice=int.MinValue,int maxGrainsPerCloud=128)
         {
             Vector3 eye=camera.transform.position;
+            bool fast = OceanGraphicsQuality.PerformanceMode;
+            if (fast) GeometryUtility.CalculateFrustumPlanes(camera, cameraPlanes);
             double time=System.Math.Max(0,world.Time-VolumeWorld.StepSeconds+t*VolumeWorld.StepSeconds);
             float dt=lastDrawTime<0?0:(float)System.Math.Max(0,time-lastDrawTime);lastDrawTime=time;
             solid.SetFloat("_WaterTime",(float)time);shell.SetFloat("_WaterTime",(float)time);dust.SetFloat("_WaterTime",(float)time);backdrop.SetFloat("_WaterTime",(float)time);
@@ -91,6 +94,8 @@ namespace Evolution.Runtime
                 float alpha=(1-WaterOptics.SmoothRange(.75f,1,edge))*(i%9==0?.55f:.28f);
                 if(alpha<=.001f)continue;
                 bool flake=i%29==0;float size=(.045f+i%7*.014f)*(flake?2.2f:1);
+                // The billboard shader can expand a nearby quad by five times.
+                if (fast && !InView(p, size * 5f)) continue;
                 Color color=i%9==0?new Color(1.1f,1.45f,1.6f,alpha):new Color(.72f,1.05f,1.18f,alpha);
                 particles.Add(p,Quaternion.identity,Vector3.one*size,color,new Vector4(flake?1:0,0,0,0));
             }
@@ -121,13 +126,16 @@ namespace Evolution.Runtime
                     Pose(world,a,t,out Vector3 p,out Quaternion rotation,out float size);
                     float distance=Vector3.Distance(eye,p);if(distance>36)continue;
                     bodies.Opacity=threads.Opacity=vesicles.Opacity=1;
-                    bool detailed=distance<14&&(i==selected||near<12);if(detailed&&i!=selected)near++;
+                    bool focal = i == selected || (fast && i == world.Controlled);
+                    bool detailed = distance < 14 && (focal || (near < (fast ? 2 : 12) && (!fast || InView(p, size * 2f))));
+                    if (detailed && !focal) near++;
                     float detail=detailed?1-WaterOptics.SmoothRange(10,14,distance):0;
                     var c=a.Biology;var g=c.Genes;int phaseId=(c.ColonyId!=0?c.ColonyId:c.Id)%997;var form=CrystalForms.From(g);
                     var traits=new Vector4(g.Photosynthesis,g.Predation,g.Membrane,Mathf.Repeat(phaseId*.618f,1));
                     present.Add(a.Identity);
                     var target=AnimationTargets.From(c,world.Sample(a.Position),c.SwimSpeed,VolumeWorld.StepSeconds);
-                    float propulsion=(a.Velocity-world.Current(a.Position)).Length;
+                    V3 relativeVelocity = a.Velocity - world.Current(a.Position);
+                    float propulsion=relativeVelocity.Length;
                     target.Drive=AnimationTargets.Clamp(propulsion/System.Math.Max(.1f,Ecology.Mobility(g)));
                     target.Turn=Mathf.Clamp(Vector3.Dot(Vector3.Cross(V(a.PreviousDirection),V(a.Direction)),rotation*Vector3.up)*12,-1,1);
                     target.Frequency=(.7f+2.7f*target.Drive)*target.Activity/(float)System.Math.Sqrt(g.Size);
@@ -136,7 +144,7 @@ namespace Evolution.Runtime
                         visual=new Visual {Animation=animation,Rotation=rotation};states.Add(a.Identity,visual);
                     } else {visual.Animation.Target=target;visual.Animation.Advance(dt);}
                     visual.Animation.Observe(c,time,0);
-                    Vector3 actual=V(a.Velocity-world.Current(a.Position));
+                    Vector3 actual=V(relativeVelocity);
                     if(actual.sqrMagnitude>.0025f&&(a.DivisionAt<=0||a.DivisionAt+VolumeWorld.DivisionSeconds<time))
                         rotation=Quaternion.LookRotation(actual.normalized,Mathf.Abs(actual.normalized.y)>.98f?Vector3.forward:Vector3.up)*Quaternion.Euler(0,-90,0);
                     visual.Rotation=Quaternion.Slerp(visual.Rotation,rotation,1-Mathf.Exp(-8*dt));rotation=visual.Rotation;
@@ -261,6 +269,12 @@ farMembranes[(int)CrystalForm.Radiolarian].Add(center,Quaternion.identity,Vector
             }
             bodies.Flush();threads.Flush();vesicles.Flush();particles.Flush();
             for(int i=0;i<6;i++){cytoplasm[i].Flush();membranes[i].Flush();farMembranes[i].Flush();}
+        }
+        bool InView(Vector3 center, float radius)
+        {
+            foreach (Plane plane in cameraPlanes)
+                if (plane.GetDistanceToPoint(center) < -radius) return false;
+            return true;
         }
         void DrawDeaths(IVolumeRenderWorld world,Vector3 eye,double time,int slice)
         {
