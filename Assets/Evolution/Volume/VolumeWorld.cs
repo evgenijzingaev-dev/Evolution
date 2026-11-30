@@ -47,6 +47,7 @@ namespace Evolution.Volume
         public V3 ActiveCenter;
         V3 IVolumeRenderWorld.ActiveCenter => ActiveCenter;
         IReadOnlyList<V3> IVolumeRenderWorld.Obstacles => Obstacles;
+        float IVolumeRenderWorld.PeriodicSpan => 0;
         public const float ObstacleRadius=1.3f;
         public int Count=>agents.Count;
         internal bool NeedsCompaction {

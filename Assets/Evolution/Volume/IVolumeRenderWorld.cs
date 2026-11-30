@@ -18,6 +18,7 @@ namespace Evolution.Volume
         IReadOnlyList<V3> Obstacles { get; }
         V3 FlowOffset { get; }
         V3 ActiveCenter { get; }
+        float PeriodicSpan { get; }
         V3 Current(V3 position);
         float Temperature(V3 position);
         OceanSample Sample(V3 position);

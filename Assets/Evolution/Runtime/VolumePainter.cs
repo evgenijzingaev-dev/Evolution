@@ -152,7 +152,10 @@ namespace Evolution.Runtime
                     int parent=world.BondParent(i);
                     if(a.Alive&&parent>=0) {
                         Pose(world,world.Get(parent),t,out Vector3 anchor,out _,out _);
-                        Segment(anchor,p,.065f*size,Color.Lerp(new Color(.35f,.65f,.85f),new Color(.6f,1,.8f),Mathf.Clamp01(Mathf.Abs(c.TransportLastStep)*10)));
+                        // The opposite wrap boundary can split a pair across two visible images.
+                        float halfSpan = world.PeriodicSpan * .5f;
+                        if (halfSpan <= 0 || (Mathf.Abs(anchor.x - p.x) <= halfSpan && Mathf.Abs(anchor.z - p.z) <= halfSpan))
+                            Segment(anchor,p,.065f*size,Color.Lerp(new Color(.35f,.65f,.85f),new Color(.6f,1,.8f),Mathf.Clamp01(Mathf.Abs(c.TransportLastStep)*10)));
                     }
                     if(c.DamageLastStep>0)membrane=Color.Lerp(membrane,new Color(1,.42f,.48f,.3f),.45f);
                     float divisionAge=a.DivisionAt>0?(float)((time-a.DivisionAt)/VolumeWorld.DivisionSeconds):-1;

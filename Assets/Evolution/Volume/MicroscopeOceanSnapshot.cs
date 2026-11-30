@@ -55,6 +55,7 @@ namespace Evolution.Volume
         public FoodCloud GetFood(int index) => food[index];
         public double Time { get; }
         public V3 ActiveCenter { get; }
+        public float PeriodicSpan => world.WorldSize;
         public OceanSample Sample(V3 position) => world.EnvironmentAt(position.X, position.Z);
         public float Temperature(V3 position) => Sample(position).Temperature;
         public V3 Current(V3 position)
