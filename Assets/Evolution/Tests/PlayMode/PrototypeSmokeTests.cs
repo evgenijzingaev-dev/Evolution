@@ -39,6 +39,53 @@ namespace Evolution.Tests
         }
 
         [UnityTest]
+        public IEnumerator InspectingSelectedCellPausesTheSameWorldAndRestoresThe2DView()
+        {
+            var world = runner.World;
+            var camera = Camera.main.transform;
+            Assert.IsFalse(runner.InspectSelected(), "Inspection requires a living selection.");
+            int id = world.GetCell(0).Id;
+            Assert.IsTrue(runner.SelectCell(id));
+            Assert.IsTrue(runner.PlaySelected());
+            var position = camera.position;
+            var rotation = camera.rotation;
+            var focus = runner.CameraRig.FocusPoint;
+            float distance = runner.CameraRig.Distance;
+            long tick = world.Tick;
+
+            Assert.IsTrue(runner.InspectSelected());
+            Assert.IsTrue(runner.IsInspecting);
+            Assert.IsFalse(runner.InspectSelected(), "Repeated inspection must keep the original view.");
+            Assert.That(Quaternion.Angle(rotation, camera.rotation), Is.GreaterThan(20));
+            yield return null;
+            yield return null;
+
+            Assert.AreSame(world, runner.World);
+            Assert.AreEqual("CellPrototype", SceneManager.GetActiveScene().name);
+            Assert.AreEqual(tick, world.Tick);
+            Assert.AreEqual(id, runner.SelectedId);
+            Assert.AreEqual(id, world.ControlledId);
+            Assert.IsTrue(runner.CloseInspection());
+            Assert.That(Vector3.Distance(position, camera.position), Is.LessThan(.001f));
+            Assert.That(Quaternion.Angle(rotation, camera.rotation), Is.LessThan(.01f));
+            Assert.AreEqual(focus, runner.CameraRig.FocusPoint);
+            Assert.AreEqual(distance, runner.CameraRig.Distance);
+            Assert.IsTrue(runner.CameraRig.Following);
+            Assert.IsFalse(runner.IsPaused);
+            Assert.AreEqual(id, runner.SelectedId);
+
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (world.Tick == tick && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.Greater(world.Tick, tick);
+
+            runner.IsPaused = true;
+            runner.SelectCell(world.GetCell(0).Id);
+            Assert.IsTrue(runner.InspectSelected());
+            Assert.IsTrue(runner.CloseInspection());
+            Assert.IsTrue(runner.IsPaused);
+        }
+
+        [UnityTest]
         public IEnumerator CellPrototypeCanOpenThe3DOceanFromTheBuild()
         {
             Assert.That(SceneManager.GetActiveScene().buildIndex, Is.Zero);

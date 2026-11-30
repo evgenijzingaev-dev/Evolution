@@ -11,6 +11,7 @@ namespace Evolution.Runtime
         GUIStyle panelStyle, headerStyle, titleStyle, hintStyle, markerStyle;
         Vector2 selectionScroll, environmentScroll;
         bool showEnvironment, showGenes, confirmRestart, showGoals, showJournal;
+        bool inspectionToggleRequested;
         float UiScale => Mathf.Clamp(Mathf.Min(Screen.width / 1920f, Screen.height / 1080f), .65f, 1.5f);
         float UiWidth => Screen.width / UiScale;
         float UiHeight => Screen.height / UiScale;
@@ -21,6 +22,7 @@ namespace Evolution.Runtime
         bool PointerOverUI(Vector3 pointer)
         {
             Vector2 point = new Vector2(pointer.x / UiScale, (Screen.height - pointer.y) / UiScale);
+            if (IsInspecting) return HudVisible && TopPanel.Contains(point);
             return HudVisible && (TopPanel.Contains(point) || LeftPanel.Contains(point) || RightPanel.Contains(point) || BottomPanel.Contains(point));
         }
         void PrepareHud()
@@ -66,6 +68,11 @@ namespace Evolution.Runtime
             if (simulation == null || !HudVisible) return;
             PrepareHud(); var oldMatrix = GUI.matrix; var oldSkin = GUI.skin;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * UiScale); GUI.skin = hudSkin;
+            if (IsInspecting) {
+                DrawInspection();
+                GUI.matrix = oldMatrix; GUI.skin = oldSkin;
+                return;
+            }
             DrawWorldGuides();
             GUILayout.BeginArea(TopPanel, headerStyle);
             GUILayout.BeginHorizontal();
@@ -82,7 +89,8 @@ namespace Evolution.Runtime
             }
             GUI.backgroundColor = Color.white;
             if (GUILayout.Button(GameText.Get(TextKey.Overview), GUILayout.Width(140))) { ObserveWorld(); rig.Overview(); }
-            if (CanOpenOcean3D && GUILayout.Button(GameText.Get(TextKey.OpenOcean3D), GUILayout.Width(110))) OpenOcean3D();
+            if (CanOpenOcean3D && GUILayout.Button(new GUIContent(GameText.Get(TextKey.OpenOcean3D),
+                GameText.Get(TextKey.SeparateOceanHint)), GUILayout.Width(110))) OpenOcean3D();
             GUILayout.EndHorizontal(); GUILayout.EndArea();
             GUILayout.BeginArea(LeftPanel, panelStyle);
             BeginPanelScroll(ref environmentScroll, LeftPanel);
@@ -132,6 +140,20 @@ namespace Evolution.Runtime
                 GUI.Label(new Rect(tooltip.x+12,tooltip.y+10,tooltip.width-24,tooltip.height-20),tooltipText,hintStyle);
             }
             GUI.matrix = oldMatrix; GUI.skin = oldSkin;
+        }
+        void DrawInspection()
+        {
+            GUILayout.BeginArea(TopPanel, headerStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.BeginVertical();
+            GUILayout.Label(GameText.Format(TextKey.InspectionTitle, selectedId), titleStyle);
+            GUILayout.Label(GameText.Get(TextKey.InspectionControls), hintStyle);
+            GUILayout.EndVertical();
+            GUILayout.FlexibleSpace();
+            bool close = GUILayout.Button(GameText.Get(TextKey.ReturnTo2D), GUILayout.Width(180));
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+            if (close) inspectionToggleRequested = true;
         }
         static readonly TextKey[] GoalKeys = { TextKey.GoalSurvive, TextKey.GoalFeed, TextKey.GoalReserve, TextKey.GoalReproduce, TextKey.GoalInherit, TextKey.GoalAdapt, TextKey.GoalColony, TextKey.GoalPredators, TextKey.GoalLineage, TextKey.GoalNiche, TextKey.GoalScarcity, TextKey.GoalProtected };
         void DrawMeter(float progress)
@@ -233,6 +255,7 @@ namespace Evolution.Runtime
                 }
             }
             GUILayout.Label(GameText.Format(TextKey.OrganismTitle, c.ColonyId == 0 ? c.Id : c.ColonyId, count), titleStyle);
+            if (GUILayout.Button(GameText.Get(TextKey.InspectIn3D))) inspectionToggleRequested = true;
             if (!IsControlling || showSelectionDetails) {
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button(GameText.Get(TextKey.Focus))) FocusSelected(false);

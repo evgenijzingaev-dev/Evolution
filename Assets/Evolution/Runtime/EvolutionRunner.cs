@@ -43,7 +43,7 @@ namespace Evolution.Runtime
         bool CanOpenOcean3D => Application.CanStreamedLevelBeLoaded(Ocean3DScene);
         public AsyncOperation OpenOcean3D()
         {
-            if (!CanOpenOcean3D) return null;
+            if (IsInspecting || !CanOpenOcean3D) return null;
             return oceanSceneLoad ??= SceneManager.LoadSceneAsync(Ocean3DScene, LoadSceneMode.Single);
         }
         public bool PlaySelected()
@@ -60,6 +60,16 @@ namespace Evolution.Runtime
         }
         public MicroscopeCamera CameraRig => rig;
         public bool IsPaused { get => paused; set => paused = value; }
+        public bool IsInspecting => rig && rig.Inspecting;
+        public bool InspectSelected()
+        {
+            if (oceanSceneLoad != null || IsInspecting || simulation == null || !rig ||
+                !Observation.TryFind(simulation, selectedId, out var cell)) return false;
+
+            OrganismFrame(cell, out var center, out float radius);
+            return rig.BeginInspection(center, Mathf.Max(3, radius * 3.2f));
+        }
+        public bool CloseInspection() => IsInspecting && rig.EndInspection();
         void Start()
         {
             mesh = MicroMeshes.Cell(); membraneMesh = MicroMeshes.Cell(16, 24); habitat = MicroMeshes.Habitat();
@@ -138,8 +148,21 @@ namespace Evolution.Runtime
         void Update()
         {
             if (simulation == null) return;
+            if (inspectionToggleRequested) {
+                inspectionToggleRequested = false;
+                if (IsInspecting ? CloseInspection() : InspectSelected()) {
+                    RenderFrame();
+                    return;
+                }
+            }
             bool overUI = PointerOverUI(Input.mousePosition);
             if (Input.GetKeyDown(KeyCode.H)) HudVisible = !HudVisible;
+            if (IsInspecting) {
+                if (Input.GetKeyDown(KeyCode.Escape)) CloseInspection();
+                else rig.Tick(overUI);
+                RenderFrame();
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.Tab) && simulation.Count > 0) {
                 int next = 0;
                 for (int i = 0; i < simulation.Count; i++) if (simulation.GetCell(i).Id == selectedId) { next = (i + 1) % simulation.Count; break; }
@@ -179,14 +202,18 @@ namespace Evolution.Runtime
             if (selectedId != 0 && !Observation.TryFind(simulation, selectedId, out _)) ClearSelection();
             if (rig.Following && Observation.TryFind(simulation, selectedId, out var selected)) { OrganismFrame(selected, out var center, out _); rig.FollowPoint(center); }
             rig.Tick(overUI, IsControlling);
+            RenderFrame();
+        }
+        void RenderFrame()
+        {
             float interpolation = Mathf.Clamp01((float)(accumulator / activeSettings.StepSeconds));
             // Presentation follows processed simulation time, including pause and retained backlog.
             visualTime = System.Math.Max(0, (simulation.Tick - 1 + interpolation) * activeSettings.StepSeconds);
             organismRenderer.Draw(simulation, colorMode, activeSettings.WorldSize, selectedId, visualTime,
-                interpolation, rig.Distance, rig.RenderedFocus, DetailedOrganisms);
+                interpolation, rig.Distance, rig.RenderedFocus, IsInspecting || DetailedOrganisms);
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-            sound.Tick(simulation, selectedId, SoundVolume, paused);
+            sound.Tick(simulation, selectedId, SoundVolume, paused || IsInspecting);
         }
         void OnDestroy()
         {
