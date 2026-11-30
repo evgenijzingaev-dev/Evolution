@@ -3,6 +3,7 @@
 TEXTURE2D(_WaterCaustics);SAMPLER(sampler_WaterCaustics);
 TEXTURE2D(_WaterDensity);SAMPLER(sampler_WaterDensity);
 float _WaterTime;float4 _WaterFade;
+float _OceanPerformanceMode;
 float WaterCookie(float3 world) {
     float2 p=(world.xz+world.y*float2(.28,-.16))*.027;
     return SAMPLE_TEXTURE2D(_WaterCaustics,sampler_WaterCaustics,p+float2(_WaterTime*.002,-_WaterTime*.0013)).r;
@@ -23,17 +24,18 @@ float3 VolumeHaze(float3 direction) {
 }
 float3 VolumeEnvironment(float3 direction) {
     float3 eye=GetCameraPositionWS();float3 scatter=0;
-    // Eight broad scattering depths, also used by object fog so silhouettes dissolve
-    // into exactly the same environment at the existing streaming visibility guard.
-    [unroll]for(int step=0;step<8;step++) {
-        float travel=3+step*5;
+    bool fast=_OceanPerformanceMode>.5;
+    // Two broad samples keep water depth on slower devices; quality uses eight.
+    // Object fog uses the same path so silhouettes meet the same visibility guard.
+    [loop]for(int step=0;step<(fast?2:8);step++) {
+        float travel=fast?8+step*20:3+step*5;
         float3 p=eye+direction*travel;
         float density=WaterDensity(p);
         // Project along the actual sun direction. Irregular light wells, not enlarged caustic stripes.
         float2 column=float2(p.x+p.y*.318,p.z-p.y*.409)*.038;
         float mask=SAMPLE_TEXTURE2D(_WaterDensity,sampler_WaterDensity,column+float2(_WaterTime*.0008,0)).g;
         float illumination=smoothstep(.40,.60,mask);
-        float weight=exp(-travel*.026)*.24;
+        float weight=exp(-travel*.026)*(fast?.78:.24);
         scatter+=(float3(.02,.065,.10)+pow(illumination,3)*float3(.48,1.10,1.18))*density*weight;
     }
     return VolumeHaze(direction)+scatter;

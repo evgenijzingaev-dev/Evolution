@@ -42,6 +42,7 @@ namespace Evolution.Runtime
 
         static void Apply(bool enable)
         {
+            Shader.SetGlobalFloat("_OceanPerformanceMode", enable ? 1f : 0f);
             if (!enable) {
                 if (PerformanceMode) QualitySettings.renderPipeline = previousOverride;
                 return;
@@ -60,6 +61,7 @@ namespace Evolution.Runtime
         static void Release()
         {
             Application.quitting -= Release;
+            Shader.SetGlobalFloat("_OceanPerformanceMode", 0f);
             if (PerformanceMode) QualitySettings.renderPipeline = previousOverride;
             if (reduced) UnityEngine.Object.Destroy(reduced);
             source = reduced = null;
