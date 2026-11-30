@@ -56,6 +56,11 @@ namespace Evolution.Tests
 
             Assert.IsTrue(runner.InspectSelected());
             Assert.IsTrue(runner.IsInspecting);
+            var snapshot = runner.InspectionSnapshot;
+            Assert.IsNotNull(snapshot);
+            Assert.AreEqual(cell, snapshot.Get(snapshot.IndexOf(id)).Biology);
+            Assert.IsNotNull(GameObject.Find("Clear blue microworld lighting"));
+            Assert.IsNull(GameObject.Find("Living ocean lighting and post processing"));
             Assert.IsFalse(runner.InspectSelected(), "Repeated inspection must keep the original view.");
             Assert.That(Quaternion.Angle(rotation, camera.rotation), Is.GreaterThan(20));
             var closeup = runner.CameraRig.FocusPoint;
@@ -70,6 +75,9 @@ namespace Evolution.Tests
             Assert.AreEqual(id, runner.SelectedId);
             Assert.AreEqual(id, world.ControlledId);
             Assert.IsTrue(runner.CloseInspection());
+            Assert.IsNull(runner.InspectionSnapshot);
+            Assert.IsNull(GameObject.Find("Clear blue microworld lighting"));
+            Assert.IsNotNull(GameObject.Find("Living ocean lighting and post processing"));
             Assert.That(Vector3.Distance(position, camera.position), Is.LessThan(.001f));
             Assert.That(Quaternion.Angle(rotation, camera.rotation), Is.LessThan(.01f));
             Assert.AreEqual(focus, runner.CameraRig.FocusPoint);

@@ -1,4 +1,5 @@
 using Evolution.Core;
+using Evolution.Volume;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -24,6 +25,11 @@ namespace Evolution.Runtime
         Material cellsMaterial, membraneMaterial;
         OceanRenderer ocean;
         OceanLook oceanLook;
+        CrystalWaterLook inspectionLook;
+        VolumePainter inspectionPainter;
+        Suspension inspectionSuspension;
+        internal MicroscopeOceanSnapshot InspectionSnapshot { get; private set; }
+        int inspectionIndex;
         OceanAudio sound;
         Camera view;
         MicroscopeCamera rig;
@@ -67,9 +73,31 @@ namespace Evolution.Runtime
                 !Observation.TryFind(simulation, selectedId, out var cell)) return false;
 
             Vector3 center = organismRenderer.Position(cell);
-            return rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f));
+            if (!rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f))) return false;
+            InspectionSnapshot = new MicroscopeOceanSnapshot(simulation, VolumePainter.V(rig.FocusPoint), visualTime);
+            inspectionIndex = InspectionSnapshot.IndexOf(selectedId);
+            inspectionSuspension = new Suspension(512, unchecked((uint)Seed) ^ 0x8913u);
+            oceanLook.SetVisible(false);
+            inspectionLook = new CrystalWaterLook(transform, view);
+            inspectionPainter = new VolumePainter(inspectionLook);
+            return true;
         }
-        public bool CloseInspection() => IsInspecting && rig.EndInspection();
+        public bool CloseInspection()
+        {
+            if (!IsInspecting || !rig.EndInspection()) return false;
+            DisposeInspection();
+            oceanLook.SetVisible(true);
+            return true;
+        }
+        void DisposeInspection()
+        {
+            inspectionPainter?.Dispose();
+            inspectionLook?.Dispose();
+            inspectionPainter = null;
+            inspectionLook = null;
+            inspectionSuspension = null;
+            InspectionSnapshot = null;
+        }
         void Start()
         {
             mesh = MicroMeshes.Cell(); membraneMesh = MicroMeshes.Cell(16, 24); habitat = MicroMeshes.Habitat();
@@ -86,6 +114,7 @@ namespace Evolution.Runtime
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
         {
+            if (IsInspecting) CloseInspection();
             activeSettings = Settings.Copy(); activeSettings.OceanZones = LivingOcean;
             if (LivingOcean && OceanSpan > activeSettings.WorldSize) {
                 float ratio = OceanSpan / activeSettings.WorldSize;
@@ -206,17 +235,26 @@ namespace Evolution.Runtime
         }
         void RenderFrame()
         {
+            if (IsInspecting) {
+                inspectionSuspension.Step(0, InspectionSnapshot.Time, VolumePainter.V(view.transform.position), null, 0);
+                inspectionLook.SetFocus(Vector3.Distance(view.transform.position, rig.RenderedFocus), false);
+                inspectionPainter.Draw(InspectionSnapshot, inspectionSuspension, view, 1, true, false, false, inspectionIndex,
+                    maxGrainsPerCloud: 2);
+                sound.Tick(simulation, selectedId, SoundVolume, true);
+                return;
+            }
             float interpolation = Mathf.Clamp01((float)(accumulator / activeSettings.StepSeconds));
             // Presentation follows processed simulation time, including pause and retained backlog.
             visualTime = System.Math.Max(0, (simulation.Tick - 1 + interpolation) * activeSettings.StepSeconds);
             organismRenderer.Draw(simulation, colorMode, activeSettings.WorldSize, selectedId, visualTime,
-                interpolation, rig.Distance, rig.RenderedFocus, IsInspecting || DetailedOrganisms);
+                interpolation, rig.Distance, rig.RenderedFocus, DetailedOrganisms);
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-            sound.Tick(simulation, selectedId, SoundVolume, paused || IsInspecting);
+            sound.Tick(simulation, selectedId, SoundVolume, paused);
         }
         void OnDestroy()
         {
+            DisposeInspection();
             Destroy(mesh); Destroy(membraneMesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);

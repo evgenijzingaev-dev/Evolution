@@ -27,7 +27,7 @@ namespace Evolution.Volume
         public int NaturalMutationMask;
     }
     // Spatial ecology shares Core physiology, inheritance and paid reproduction.
-    public sealed partial class VolumeWorld
+    public sealed partial class VolumeWorld : IVolumeRenderWorld
     {
         public const float StepSeconds=.05f;
         readonly List<VolumeAgent> agents;
@@ -45,6 +45,8 @@ namespace Evolution.Volume
         public readonly V3[] Obstacles;
         public V3 FlowOffset {get;private set;}
         public V3 ActiveCenter;
+        V3 IVolumeRenderWorld.ActiveCenter => ActiveCenter;
+        IReadOnlyList<V3> IVolumeRenderWorld.Obstacles => Obstacles;
         public const float ObstacleRadius=1.3f;
         public int Count=>agents.Count;
         internal bool NeedsCompaction {

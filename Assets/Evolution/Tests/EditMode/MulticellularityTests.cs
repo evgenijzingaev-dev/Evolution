@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Evolution.Core;
+using Evolution.Volume;
 using NUnit.Framework;
 namespace Evolution.Tests
 {
@@ -133,6 +134,34 @@ namespace Evolution.Tests
             Assert.AreEqual(0, child.Specialization); Assert.AreEqual(0, child.Age);
             Assert.AreEqual(1, child.BondParentId); Assert.Less(Stored(world), before + cfg.NutrientRegeneration * 2 * 100 * cfg.StepSeconds);
             for (int t = 0; t < 100; t++) world.Step(); Assert.Greater(world.GetCell(1).Specialization, 0);
+        }
+        [Test] public void MicroscopeSnapshotPreservesPaidColonyAndActualFood()
+        {
+            var cfg = Config();
+            cfg.InitialNutrients = 8;
+            cfg.InitialOrganicEnergy = 2;
+            var world = new Simulation(cfg, 42, new[] { Founder(Genes(), x: .1f, energy: 24, age: 5) });
+            world.Step();
+            Assert.AreEqual(1, world.Births);
+            var parent = world.GetCell(0);
+            var child = world.GetCell(1);
+            Assert.AreEqual(parent.Id, child.BondParentId);
+            var focus = new V3(child.X + world.WorldSize, .54f, child.Z);
+            uint rng = world.RandomState;
+            var snapshot = new MicroscopeOceanSnapshot(world, focus, world.Tick * cfg.StepSeconds);
+
+            int childIndex = snapshot.IndexOf(child.Id);
+            var rendered = snapshot.Get(childIndex);
+            Assert.AreEqual(child, rendered.Biology);
+            Assert.AreEqual(parent, snapshot.Get(snapshot.BondParent(childIndex)).Biology);
+            Assert.That((rendered.Position - focus).Length, Is.LessThan(.0001));
+            Assert.That((rendered.Position - snapshot.Get(snapshot.BondParent(childIndex)).Position).Length, Is.LessThan(1));
+            Assert.AreEqual(cfg.GridSize * cfg.GridSize, snapshot.FoodCount);
+            var tile = snapshot.GetFood(0);
+            Assert.AreEqual(world.GetNutrient(tile.Pattern), tile.Substrate);
+            Assert.AreEqual(world.GetOrganicEnergy(tile.Pattern), tile.Organic);
+            Assert.AreEqual(1, world.Tick);
+            Assert.AreEqual(rng, world.RandomState);
         }
         [Test] public void GeneticAndGlobalLimitsBoundGrowthAndFullColonyDispersesOffspring()
         {

@@ -33,7 +33,7 @@ namespace Evolution.Runtime
             ApplyPose();
         }
         public void Overview() { Following = false; targetFocus = new Vector3(world * .5f, .5f, world * .5f); targetDistance = MaximumDistance; targetYaw = 0; targetPitch = 65; }
-        public void Zoom(float wheel) { targetDistance = Mathf.Clamp(targetDistance * Mathf.Exp(-wheel * .15f), 1.8f, MaximumDistance); }
+        public void Zoom(float wheel) { targetDistance = Mathf.Clamp(targetDistance * Mathf.Exp(-wheel * .15f), 1.8f, Inspecting ? Mathf.Min(18, MaximumDistance) : MaximumDistance); }
         public void FocusOn(Vector3 point, bool follow, float frameDistance = 5) { targetFocus = Bound(point); targetDistance = Mathf.Clamp(frameDistance, 2.5f, MaximumDistance); Following = follow; }
         public void StopFollowing() { Following = false; }
         public bool BeginInspection(Vector3 center, float frameDistance)
