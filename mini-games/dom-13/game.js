@@ -345,6 +345,10 @@ function showEvent(){const e=state.pendingEvent;if(!e||state.closed)return;
   openModal(`${heading(data[0].split(' ')[0],data[0].slice(3),'Событие текущего расследования')}<p class="sheet-copy">${data[1]}</p><div class="actions">${actionButton(data[2][0],data[2][1],'protect','💛')}${actionButton(data[3][0],data[3][1],'expose','⚠️')}</div>`);
  } else if(e==='power')openModal(`${heading('⚡','Сбой 22:13','Жильцы замерли на лестнице')}<p class="sheet-copy">Сначала исчезает жужжание холодильников. Затем на долю секунды темнеют все окна, а за стеной щёлкает металл. Что предпримешь, пока свет не вернулся?</p><div class="actions">${actionButton('🧯 Успокоить соседей','Снизить панику, потратить часть сил','calm','−1 👁')}${actionButton('🔍 Осмотреть лестницу','Получить подсказку, но усилить тревогу','inspect','+5 ⚠️')}</div>`);
  else openModal(`${heading('🗣','Собрание у лифта','Соседи требуют ответа')}<p class="sheet-copy">Жильцы спорят, кто виноват. Ты можешь наладить разговор или отстраниться и заняться своим делом.</p><div class="actions">${actionButton('🤝 Организовать разговор','Снять напряжение и заслужить доверие','talk','−1 👁')}${actionButton('📋 Проверить записи','Не терять время, получить напоминание','notes','+3 ⚠️')}</div>`);
+ const previousAction=document.createElement('p');
+ previousAction.className='sheet-copy previous-action';
+ previousAction.textContent=`Перед событием · ${state.lastAction.text}`;
+ $('sheet').querySelector('.actions').before(previousAction);
  $('sheet').querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>chooseEvent(b.dataset.action)))}
 function chooseEvent(ch){if(!state.pendingEvent)return;const e=state.pendingEvent;state.pendingEvent=null;
  if(e==='special'){
