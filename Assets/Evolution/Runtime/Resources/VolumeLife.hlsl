@@ -29,13 +29,16 @@ Varyings Vert(Attributes i) {
     float slope=fission*.90*90*i.positionOS.x*exp(-i.positionOS.x*i.positionOS.x*45);
     float3 normal=float3((i.normalOS.x-slope*dot(i.positionOS.yz,i.normalOS.yz)/waist)/(1+fission*.38),i.normalOS.yz/waist);
     o.world=TransformObjectToWorld(local);o.positionCS=TransformWorldToHClip(o.world);
-    // Tangent samples include the living deformation in the normal, including turn and flow.
-    float3 tangent=normalize(cross(i.normalOS,abs(i.normalOS.y)>.9?float3(1,0,0):float3(0,1,0)));
-    float3 bitangent=cross(i.normalOS,tangent);
-    float3 dx=WaterCellDeform(i.positionOS.xyz+tangent*.002,motion,response)-WaterCellDeform(i.positionOS.xyz-tangent*.002,motion,response);
-    float3 dy=WaterCellDeform(i.positionOS.xyz+bitangent*.002,motion,response)-WaterCellDeform(i.positionOS.xyz-bitangent*.002,motion,response);
-    float3 animatedNormal=normalize(cross(dx,dy));
-    normal=lerp(animatedNormal,normal,saturate(fission));
+    // In performance mode the silhouette still deforms and the division neck still
+    // uses its Jacobian. Lighting skips four extra deformation samples per vertex.
+    [branch] if (_OceanPerformanceMode <= .5) {
+        float3 tangent=normalize(cross(i.normalOS,abs(i.normalOS.y)>.9?float3(1,0,0):float3(0,1,0)));
+        float3 bitangent=cross(i.normalOS,tangent);
+        float3 dx=WaterCellDeform(i.positionOS.xyz+tangent*.002,motion,response)-WaterCellDeform(i.positionOS.xyz-tangent*.002,motion,response);
+        float3 dy=WaterCellDeform(i.positionOS.xyz+bitangent*.002,motion,response)-WaterCellDeform(i.positionOS.xyz-bitangent*.002,motion,response);
+        float3 animatedNormal=normalize(cross(dx,dy));
+        normal=lerp(animatedNormal,normal,saturate(fission));
+    }
     o.normal=TransformObjectToWorldNormal(normal);o.uv=i.uv;o.local=i.positionOS.xyz;return o;
 }
 half4 Frag(Varyings i):SV_Target {
