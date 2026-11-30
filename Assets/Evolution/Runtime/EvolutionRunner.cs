@@ -1,4 +1,5 @@
 using Evolution.Core;
+using Evolution.Volume;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -24,6 +25,11 @@ namespace Evolution.Runtime
         Material cellsMaterial, membraneMaterial;
         OceanRenderer ocean;
         OceanLook oceanLook;
+        CrystalWaterLook inspectionLook;
+        VolumePainter inspectionPainter;
+        Suspension inspectionSuspension;
+        internal MicroscopeOceanSnapshot InspectionSnapshot { get; private set; }
+        int inspectionIndex;
         OceanAudio sound;
         Camera view;
         MicroscopeCamera rig;
@@ -43,7 +49,7 @@ namespace Evolution.Runtime
         bool CanOpenOcean3D => Application.CanStreamedLevelBeLoaded(Ocean3DScene);
         public AsyncOperation OpenOcean3D()
         {
-            if (!CanOpenOcean3D) return null;
+            if (IsInspecting || !CanOpenOcean3D) return null;
             return oceanSceneLoad ??= SceneManager.LoadSceneAsync(Ocean3DScene, LoadSceneMode.Single);
         }
         public bool PlaySelected()
@@ -60,6 +66,38 @@ namespace Evolution.Runtime
         }
         public MicroscopeCamera CameraRig => rig;
         public bool IsPaused { get => paused; set => paused = value; }
+        public bool IsInspecting => rig && rig.Inspecting;
+        public bool InspectSelected()
+        {
+            if (oceanSceneLoad != null || IsInspecting || simulation == null || !rig ||
+                !Observation.TryFind(simulation, selectedId, out var cell)) return false;
+
+            Vector3 center = organismRenderer.Position(cell);
+            if (!rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f))) return false;
+            InspectionSnapshot = new MicroscopeOceanSnapshot(simulation, VolumePainter.V(rig.FocusPoint), visualTime);
+            inspectionIndex = InspectionSnapshot.IndexOf(selectedId);
+            inspectionSuspension = new Suspension(512, unchecked((uint)Seed) ^ 0x8913u);
+            oceanLook.SetVisible(false);
+            inspectionLook = new CrystalWaterLook(transform, view);
+            inspectionPainter = new VolumePainter(inspectionLook);
+            return true;
+        }
+        public bool CloseInspection()
+        {
+            if (!IsInspecting || !rig.EndInspection()) return false;
+            DisposeInspection();
+            oceanLook.SetVisible(true);
+            return true;
+        }
+        void DisposeInspection()
+        {
+            inspectionPainter?.Dispose();
+            inspectionLook?.Dispose();
+            inspectionPainter = null;
+            inspectionLook = null;
+            inspectionSuspension = null;
+            InspectionSnapshot = null;
+        }
         void Start()
         {
             mesh = MicroMeshes.Cell(); membraneMesh = MicroMeshes.Cell(16, 24); habitat = MicroMeshes.Habitat();
@@ -76,6 +114,7 @@ namespace Evolution.Runtime
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
         {
+            if (IsInspecting) CloseInspection();
             activeSettings = Settings.Copy(); activeSettings.OceanZones = LivingOcean;
             if (LivingOcean && OceanSpan > activeSettings.WorldSize) {
                 float ratio = OceanSpan / activeSettings.WorldSize;
@@ -138,8 +177,21 @@ namespace Evolution.Runtime
         void Update()
         {
             if (simulation == null) return;
+            if (inspectionToggleRequested) {
+                inspectionToggleRequested = false;
+                if (IsInspecting ? CloseInspection() : InspectSelected()) {
+                    RenderFrame();
+                    return;
+                }
+            }
             bool overUI = PointerOverUI(Input.mousePosition);
             if (Input.GetKeyDown(KeyCode.H)) HudVisible = !HudVisible;
+            if (IsInspecting) {
+                if (Input.GetKeyDown(KeyCode.Escape)) CloseInspection();
+                else rig.Tick(overUI);
+                RenderFrame();
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.Tab) && simulation.Count > 0) {
                 int next = 0;
                 for (int i = 0; i < simulation.Count; i++) if (simulation.GetCell(i).Id == selectedId) { next = (i + 1) % simulation.Count; break; }
@@ -179,6 +231,18 @@ namespace Evolution.Runtime
             if (selectedId != 0 && !Observation.TryFind(simulation, selectedId, out _)) ClearSelection();
             if (rig.Following && Observation.TryFind(simulation, selectedId, out var selected)) { OrganismFrame(selected, out var center, out _); rig.FollowPoint(center); }
             rig.Tick(overUI, IsControlling);
+            RenderFrame();
+        }
+        void RenderFrame()
+        {
+            if (IsInspecting) {
+                inspectionSuspension.Step(0, InspectionSnapshot.Time, VolumePainter.V(view.transform.position), null, 0);
+                inspectionLook.SetFocus(Vector3.Distance(view.transform.position, rig.RenderedFocus), false);
+                inspectionPainter.Draw(InspectionSnapshot, inspectionSuspension, view, 1, true, false, false, inspectionIndex,
+                    maxGrainsPerCloud: 2);
+                sound.Tick(simulation, selectedId, SoundVolume, true);
+                return;
+            }
             float interpolation = Mathf.Clamp01((float)(accumulator / activeSettings.StepSeconds));
             // Presentation follows processed simulation time, including pause and retained backlog.
             visualTime = System.Math.Max(0, (simulation.Tick - 1 + interpolation) * activeSettings.StepSeconds);
@@ -190,6 +254,7 @@ namespace Evolution.Runtime
         }
         void OnDestroy()
         {
+            DisposeInspection();
             Destroy(mesh); Destroy(membraneMesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);

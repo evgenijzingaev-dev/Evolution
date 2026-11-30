@@ -37,12 +37,13 @@ namespace Evolution.Runtime
         LifeJournal journal;long consumed;
         readonly LifeEvent[] divisions=new LifeEvent[32],deaths=new LifeEvent[32];int divisionSlot,deathSlot;
         readonly Dictionary<string,int> indices=new Dictionary<string,int>();
-        void ObserveLife(VolumeWorld world,double time)
+        void ObserveLife(IVolumeRenderWorld world,double time)
         {
             if(!object.ReferenceEquals(journal,world.Life)) {
-                journal=world.Life;consumed=journal.Oldest-1;
+                journal=world.Life;consumed=journal==null?0:journal.Oldest-1;
                 System.Array.Clear(divisions,0,divisions.Length);System.Array.Clear(deaths,0,deaths.Length);divisionSlot=deathSlot=0;
             }
+            if(journal==null)return;
             for(long sequence=System.Math.Max(consumed+1,journal.Oldest);sequence<=journal.Latest;sequence++)
                 if(journal.TryRead(sequence,out var e)) {
                     if(e.Kind==LifeEventKind.Division&&time-e.Time<VolumeWorld.DivisionSeconds)divisions[divisionSlot++%divisions.Length]=e;
@@ -57,7 +58,7 @@ namespace Evolution.Runtime
             }
             result=default;return false;
         }
-        bool PairAlive(VolumeWorld world,LifeEvent e)=>indices.TryGetValue(e.Agent.Identity,out int parent)&&indices.TryGetValue(e.Child.Identity,out int child)&&world.Get(parent).Alive&&world.Get(child).Alive;
+        bool PairAlive(IVolumeRenderWorld world,LifeEvent e)=>indices.TryGetValue(e.Agent.Identity,out int parent)&&indices.TryGetValue(e.Child.Identity,out int child)&&world.Get(parent).Alive&&world.Get(child).Alive;
         public VolumePainter(CrystalWaterLook look)
         {
             sphere=MicroMeshes.Cell(12,20);thread=MicroMeshes.Cell(2,6);quad=MicroMeshes.LightSheet();
@@ -75,7 +76,7 @@ namespace Evolution.Runtime
             }
         }
         static Material Material(string name)=>new Material(Resources.Load<Shader>(name)) {enableInstancing=true};
-        public void Draw(VolumeWorld world,Suspension suspension,Camera camera,float t,bool organisms,bool flow,bool heat,int selected=-1,bool foodHints=false,bool strategic=false,int slice=int.MinValue)
+        public void Draw(IVolumeRenderWorld world,Suspension suspension,Camera camera,float t,bool organisms,bool flow,bool heat,int selected=-1,bool foodHints=false,bool strategic=false,int slice=int.MinValue,int maxGrainsPerCloud=128)
         {
             Vector3 eye=camera.transform.position;
             bool fast = OceanGraphicsQuality.PerformanceMode;
@@ -101,7 +102,7 @@ namespace Evolution.Runtime
             for(int k=0;k<world.FoodCount;k++) {
                 var food=world.GetFood(k);if(slice!=int.MinValue&&ChunkKey.At(food.Position).Y!=slice)continue;float dataFade=strategic?1-WaterOptics.SmoothRange(26,34,(food.Position-world.ActiveCenter).Length):1;if(dataFade<.001f)continue;float mass=food.Substrate+food.Organic;
                 float foodDistance=(V(food.Position)-eye).sqrMagnitude;if(foodDistance>38*38)continue;
-                int grains=Mathf.Min(128,Mathf.CeilToInt(mass*2));
+                int grains=Mathf.Min(maxGrainsPerCloud,Mathf.CeilToInt(mass*2));
                 if(foodDistance>18*18)grains=Mathf.Min(24,grains);
                 float size=.125f*Mathf.Pow(Mathf.Max(1,mass*2/Mathf.Max(1,grains)),1f/3);
                 if(foodHints&&selected>=0&&world.FoodPotential(k,world.Get(selected).Biology)>0) {
@@ -159,7 +160,10 @@ namespace Evolution.Runtime
                     int parent=world.BondParent(i);
                     if(a.Alive&&parent>=0) {
                         Pose(world,world.Get(parent),t,out Vector3 anchor,out _,out _);
-                        Segment(anchor,p,.065f*size,Color.Lerp(new Color(.35f,.65f,.85f),new Color(.6f,1,.8f),Mathf.Clamp01(Mathf.Abs(c.TransportLastStep)*10)));
+                        // The opposite wrap boundary can split a pair across two visible images.
+                        float halfSpan = world.PeriodicSpan * .5f;
+                        if (halfSpan <= 0 || (Mathf.Abs(anchor.x - p.x) <= halfSpan && Mathf.Abs(anchor.z - p.z) <= halfSpan))
+                            Segment(anchor,p,.065f*size,Color.Lerp(new Color(.35f,.65f,.85f),new Color(.6f,1,.8f),Mathf.Clamp01(Mathf.Abs(c.TransportLastStep)*10)));
                     }
                     if(c.DamageLastStep>0)membrane=Color.Lerp(membrane,new Color(1,.42f,.48f,.3f),.45f);
                     float divisionAge=a.DivisionAt>0?(float)((time-a.DivisionAt)/VolumeWorld.DivisionSeconds):-1;
@@ -192,7 +196,7 @@ namespace Evolution.Runtime
                         bodies.Opacity=1;if(!detailed||!a.Alive)continue;
                     }
                     bodies.Opacity=threads.Opacity=vesicles.Opacity=detail*anatomyWeight;
-                    DrawInterior(world,a,form,p,rotation,size,traits,phase);
+                    DrawInterior(a,form,p,rotation,size,traits,phase);
                     Color fibre=new Color(.55f,.82f,.96f);
                     if(target.Flagellum||c.Role==CellRole.Movement&&c.Specialization>.1f) {
                         Vector3 root=Deform(CrystalMeshes.Point(form,new Vector3(-.5f,0,0)),cellPose),last=p+rotation*root*size;
@@ -272,7 +276,7 @@ farMembranes[(int)CrystalForm.Radiolarian].Add(center,Quaternion.identity,Vector
                 if (plane.GetDistanceToPoint(center) < -radius) return false;
             return true;
         }
-        void DrawDeaths(VolumeWorld world,Vector3 eye,double time,int slice)
+        void DrawDeaths(IVolumeRenderWorld world,Vector3 eye,double time,int slice)
         {
             for(int eventIndex=0;eventIndex<deaths.Length;eventIndex++) {
                 var e=deaths[eventIndex];if(e.Sequence==0)continue;
@@ -318,7 +322,7 @@ farMembranes[(int)CrystalForm.Radiolarian].Add(center,Quaternion.identity,Vector
             }
             bodies.Opacity=threads.Opacity=vesicles.Opacity=1;
         }
-        void DrawDivisionBridge(VolumeWorld world,VolumeAgent parent,LifeEvent division,float interpolation,float age,Vector3 p,float size,Vector4 traits,bool detailed,Color membrane,Quaternion parentRotation)
+        void DrawDivisionBridge(IVolumeRenderWorld world,VolumeAgent parent,LifeEvent division,float interpolation,float age,Vector3 p,float size,Vector4 traits,bool detailed,Color membrane,Quaternion parentRotation)
         {
             if(!parent.Alive||parent.DivisionChild||!indices.TryGetValue(division.Child.Identity,out int childIndex))return;
             var child=world.Get(childIndex);if(!child.Alive)return;
@@ -341,7 +345,7 @@ farMembranes[(int)CrystalForm.Radiolarian].Add(center,Quaternion.identity,Vector
         }
         static Vector3 Fibonacci(int i,int count)
         {float y=1-2*(i+.5f)/count,r=Mathf.Sqrt(1-y*y),angle=i*2.39996f;return new Vector3(Mathf.Cos(angle)*r,y,Mathf.Sin(angle)*r);}
-        void DrawInterior(VolumeWorld world,VolumeAgent agent,CrystalForm form,Vector3 p,Quaternion rotation,float size,Vector4 traits,float phase)
+        void DrawInterior(VolumeAgent agent,CrystalForm form,Vector3 p,Quaternion rotation,float size,Vector4 traits,float phase)
         {
             var g=agent.Biology.Genes;
             Vector3 nucleus=Deform(CrystalMeshes.Point(form,new Vector3(-.045f,.015f,.015f)),cellPose)*size;
@@ -408,7 +412,7 @@ farMembranes[(int)CrystalForm.Radiolarian].Add(center,Quaternion.identity,Vector
                 }
             }
         }
-        void Pose(VolumeWorld world,VolumeAgent a,float t,out Vector3 p,out Quaternion rotation,out float size)
+        void Pose(IVolumeRenderWorld world,VolumeAgent a,float t,out Vector3 p,out Quaternion rotation,out float size)
         {
             float blend=Mathf.Clamp01((float)((world.Time-VolumeWorld.StepSeconds+t*VolumeWorld.StepSeconds-a.RenderTime)/System.Math.Max(.05,a.RenderDuration)));
             p=V(V3.Lerp(a.Previous,a.Position,blend));Vector3 forward=V(V3.Lerp(a.PreviousDirection,a.Direction,blend)).normalized;

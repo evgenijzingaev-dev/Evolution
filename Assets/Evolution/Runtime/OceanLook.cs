@@ -58,6 +58,7 @@ namespace Evolution.Runtime
             name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 2
         };
         public void Apply(Material material) { material.SetTexture("_MicroTex", surface); material.SetTexture("_MicroNormal", normal); }
+        public void SetVisible(bool visible) => root.SetActive(visible);
         public void Dispose()
         {
             Object.Destroy(root); Object.Destroy(surface); Object.Destroy(normal);
