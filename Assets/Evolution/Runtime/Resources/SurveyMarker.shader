@@ -23,7 +23,8 @@ Shader "Evolution/SurveyMarker"
     o.p=TransformWorldToHClip(TransformObjectToWorld(float3(0,0,0)));
     float2 q=i.p.xy;
     if(data.y>2.5&&data.y<3.5){float3 axis=TransformWorldToViewDir(TransformObjectToWorldDir(float3(1,0,0)),true);float2 dir=normalize(axis.xy+float2(.00001,0));q=float2(dir.x*q.x-dir.y*q.y,dir.y*q.x+dir.x*q.y);}
-    o.p.xy+=q*data.x*2/_ScaledScreenParams.xy*o.p.w;o.uv=i.uv;return o;}
+    // Marker sizes are specified in final window pixels, including when URP upscales.
+    o.p.xy+=q*data.x*2/_ScreenParams.xy*o.p.w;o.uv=i.uv;return o;}
    half4 Frag(V i):SV_Target {UNITY_SETUP_INSTANCE_ID(i);
     float4 c=UNITY_ACCESS_INSTANCED_PROP(Props,_InstanceColor),d=UNITY_ACCESS_INSTANCED_PROP(Props,_MarkerData);
     float2 q=(i.uv-.5)*2;float r=length(q),a=1-smoothstep(.62,.95,r);
