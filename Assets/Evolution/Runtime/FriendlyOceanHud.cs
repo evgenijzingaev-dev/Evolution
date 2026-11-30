@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Evolution.Core;
+using Evolution.Localization;
 using Evolution.Volume;
 using UnityEngine;
 
@@ -50,7 +51,7 @@ namespace Evolution.Runtime
         Rect MapBox => new Rect(18,H-310,272,238);
         Rect Actions => new Rect(W/2-258,H-154,516,80);
         Rect Footer => new Rect(18,H-58,W-36,42);
-        Rect SettingsBox => new Rect(W-326,80,308,158);
+        Rect SettingsBox => new Rect(W-326,80,308,OceanGraphicsQuality.Available?180:158);
         Rect HelpBox => new Rect(W-326,80,308,222);
         Rect DevelopmentBox => new Rect(W/2-320,90,640,Mathf.Min(480,H-320));
         Rect ChronicleBox => new Rect(W/2-320,90,640,Mathf.Min(540,H-240));
@@ -464,6 +465,9 @@ namespace Evolution.Runtime
             float value=GUI.HorizontalSlider(new Rect(r.x+16,r.y+87,270,18),requestedScale,.8f,1.25f);
             if(Mathf.Abs(value-requestedScale)>.001f){requestedScale=value;PlayerPrefs.SetFloat("OceanHud.Scale",value);}
             Label(r.x+16,r.y+110,80,"Звук",micro);water.SoundVolume=GUI.HorizontalSlider(new Rect(r.x+90,r.y+120,196,18),water.SoundVolume,0,.6f);
+            if (OceanGraphicsQuality.Available && Button(new Rect(r.x+16,r.y+143,r.width-32,31),
+                GameText.Get(OceanGraphicsQuality.PerformanceMode ? TextKey.GraphicsPerformance : TextKey.GraphicsQuality),
+                GameText.Get(TextKey.GraphicsModeHint))) OceanGraphicsQuality.Toggle();
         }
         void DrawHelp()
         {

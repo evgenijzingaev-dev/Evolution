@@ -147,7 +147,8 @@ namespace Evolution.Runtime
                 steps--;
             }
             if(Paused)Water.Step(0,World.Time,VolumePainter.V(Lens.transform.position),flowBodies,0,World.FlowOffset);
-            look.SetFocus(Vector3.Distance(Lens.transform.position,Rig.Focus),CinematicFocus&&following&&OrganismsVisible);
+            look.SetFocus(Vector3.Distance(Lens.transform.position,Rig.Focus),
+                CinematicFocus && following && OrganismsVisible && !OceanGraphicsQuality.PerformanceMode);
             painter.Draw(World,Water,Lens,Mathf.Clamp01((float)clock.Blend),OrganismsVisible,ShowCurrents&&HudVisible&&!Overview.Active,ShowTemperature&&HudVisible&&!Overview.Active,selected,FindFood&&HudVisible&&!Overview.Active,Overview.Active,Overview.Active&&!Overview.FullDepth?Overview.SliceIndex:int.MinValue);
             Overview.Render();
             ambient.volume=SoundVolume<=0?0:Mathf.MoveTowards(ambient.volume,Mathf.Clamp01(SoundVolume)*(Paused?.1f:.6f),Time.unscaledDeltaTime*.5f);
