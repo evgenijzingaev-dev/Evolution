@@ -66,8 +66,8 @@ namespace Evolution.Runtime
             if (oceanSceneLoad != null || IsInspecting || simulation == null || !rig ||
                 !Observation.TryFind(simulation, selectedId, out var cell)) return false;
 
-            OrganismFrame(cell, out var center, out float radius);
-            return rig.BeginInspection(center, Mathf.Max(3, radius * 3.2f));
+            Vector3 center = organismRenderer.Position(cell);
+            return rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f));
         }
         public bool CloseInspection() => IsInspecting && rig.EndInspection();
         void Start()

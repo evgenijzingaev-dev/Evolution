@@ -44,7 +44,8 @@ namespace Evolution.Tests
             var world = runner.World;
             var camera = Camera.main.transform;
             Assert.IsFalse(runner.InspectSelected(), "Inspection requires a living selection.");
-            int id = world.GetCell(0).Id;
+            var cell = world.GetCell(0);
+            int id = cell.Id;
             Assert.IsTrue(runner.SelectCell(id));
             Assert.IsTrue(runner.PlaySelected());
             var position = camera.position;
@@ -57,6 +58,9 @@ namespace Evolution.Tests
             Assert.IsTrue(runner.IsInspecting);
             Assert.IsFalse(runner.InspectSelected(), "Repeated inspection must keep the original view.");
             Assert.That(Quaternion.Angle(rotation, camera.rotation), Is.GreaterThan(20));
+            var closeup = runner.CameraRig.FocusPoint;
+            Assert.That(Mathf.Abs(Observation.PeriodicDelta(closeup.x - cell.X, world.WorldSize)), Is.LessThan(1));
+            Assert.That(Mathf.Abs(Observation.PeriodicDelta(closeup.z - cell.Z, world.WorldSize)), Is.LessThan(1));
             yield return null;
             yield return null;
 
