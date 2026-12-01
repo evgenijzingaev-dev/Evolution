@@ -141,15 +141,16 @@ namespace Evolution.Runtime
         void DrawSuccession()
         {
             GUILayout.Label(GameText.Get(TextKey.SuccessionTitle),titleStyle);
-            GUILayout.Label(GameText.Get(TextKey.SuccessionHelp),hintStyle);
             int shown = 0;
             for (int i = 0; i < simulation.Count && shown < 4; i++) {
                 var heir = simulation.GetCell(i);
-                if (!Journey.Contains(heir.Id)) continue;
+                if (!Journey.Contains(heir.Id) || heir.Generation <= Journey.FounderGeneration) continue;
                 shown++;
                 if (GUILayout.Button(GameText.Format(TextKey.ChooseHeir,heir.Id,heir.Generation))) { SelectCell(heir.Id); PlaySelected(); break; }
             }
-            if (shown == 0) GUILayout.Label(GameText.Get(TextKey.LineageLost),hintStyle);
+            var hint = shown > 0 ? TextKey.SuccessionHelp
+                : Journey.LivingDescendants == 0 ? TextKey.LineageLost : TextKey.LineageFounderAlive;
+            GUILayout.Label(GameText.Get(hint),hintStyle);
         }
     }
 }
