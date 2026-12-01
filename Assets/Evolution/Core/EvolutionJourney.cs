@@ -34,6 +34,21 @@ namespace Evolution.Core
         public long RecordedTick { get; private set; } = -1;
         public bool Active => RootId != 0;
         public bool Contains(int id) => lineage.Contains(id);
+        public bool TryGetHeir(Simulation simulation, out Cell heir)
+        {
+            heir = default;
+            if (lineage.Count == 0) return false;
+            float bestReserve = -1;
+            for (int i = 0; i < simulation.Count; i++) {
+                var cell = simulation.GetCell(i);
+                if (!Contains(cell.Id) || cell.Generation <= FounderGeneration) continue;
+                float reserve = cell.Energy / Biology.Capacity(cell.Genes);
+                if (reserve < bestReserve || (reserve == bestReserve && cell.Id >= heir.Id)) continue;
+                heir = cell;
+                bestReserve = reserve;
+            }
+            return heir.Id != 0;
+        }
         public bool Completed(EvolutionGoal goal) => completed[(int)goal];
         public int CompletedCount { get { int n = 0; foreach (bool value in completed) if (value) n++; return n; } }
         public int AchievementCount { get { int n = 0; foreach (bool value in achievements) if (value) n++; return n; } }
