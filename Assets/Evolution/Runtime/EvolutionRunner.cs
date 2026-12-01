@@ -1,5 +1,7 @@
 using Evolution.Core;
+using Evolution.Presentation;
 using Evolution.Volume;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -36,7 +38,9 @@ namespace Evolution.Runtime
         GameObject ownedCamera;
         AudioListener ownedListener;
         AsyncOperation oceanSceneLoad;
-        double accumulator, visualTime;
+        MicroscopeFrameClock clock;
+        double visualTime;
+        float limitedUntil;
         bool paused;
         int colorMode = 4, selectedId;
         float speed = 1, pendingTemperature, pendingFood;
@@ -55,7 +59,7 @@ namespace Evolution.Runtime
         public bool PlaySelected()
         {
             if (!simulation.TryControl(selectedId)) return false;
-            Journey.Begin(simulation, selectedId); FocusSelected(true); speed = 1; return true;
+            Journey.Begin(simulation, selectedId); FocusSelected(true); SetSpeed(1); return true;
         }
         public void ObserveWorld() { simulation.ReleaseControl(); rig.StopFollowing(); CautiousSwimming=false; }
         public bool PlayOffspring()
@@ -71,6 +75,13 @@ namespace Evolution.Runtime
         }
         public MicroscopeCamera CameraRig => rig;
         public bool IsPaused { get => paused; set => paused = value; }
+        void SetSpeed(float value)
+        {
+            if (value == speed) return;
+            speed = value;
+            clock.ChangePace();
+            limitedUntil = 0;
+        }
         public bool IsInspecting => rig && rig.Inspecting;
         public bool InspectSelected()
         {
@@ -129,7 +140,9 @@ namespace Evolution.Runtime
                     activeSettings.InitialPopulation, Mathf.Max(activeSettings.InitialPopulation, activeSettings.Capacity / 2));
             }
             activeSettings.Ecosystem = DynamicEcosystem; activeSettings.NaturalEvents = DynamicEcosystem;
-            simulation = new Simulation(activeSettings, unchecked((uint)Seed)); Journey = new EvolutionJourney(); accumulator = visualTime = 0;
+            simulation = new Simulation(activeSettings, unchecked((uint)Seed)); Journey = new EvolutionJourney();
+            clock = default;
+            visualTime = limitedUntil = 0;
             organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity, membraneMesh);
             ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
@@ -225,15 +238,15 @@ namespace Evolution.Runtime
                 if (input && Input.GetKeyDown(KeyCode.R)) simulation.RequestDivision();
                 if (input && Input.GetKeyDown(KeyCode.T)) PlayOffspring();
             } else if (Application.isFocused && Input.GetKeyDown(KeyCode.T)) ContinueLineage();
-            if (!paused) accumulator += Time.unscaledDeltaTime * speed;
-            int budget = 0;
-            while (!paused && accumulator >= activeSettings.StepSeconds && budget++ < 256) {
+            clock.BeginFrame(Time.unscaledDeltaTime, activeSettings.StepSeconds, speed, paused);
+            long began = Stopwatch.GetTimestamp();
+            while (clock.TryTakeTick((Stopwatch.GetTimestamp() - began) * (1000d / Stopwatch.Frequency))) {
                 if (environmentPending) { simulation.SetEnvironment(pendingTemperature, pendingFood); environmentPending = false; }
                 organismRenderer.Capture(simulation);
                 int controlled = simulation.ControlledId; simulation.Step(); organismRenderer.ObserveTick(simulation);
-                Journey.RecordStep(simulation, controlled); accumulator -= activeSettings.StepSeconds;
+                Journey.RecordStep(simulation, controlled);
             }
-            // Backlog is retained: frame rate cannot silently discard simulation ticks.
+            if (clock.Limited) limitedUntil = Time.unscaledTime + .75f;
             if (selectedId != 0 && !Observation.TryFind(simulation, selectedId, out _)) ClearSelection();
             if (rig.Following && Observation.TryFind(simulation, selectedId, out var selected)) { OrganismFrame(selected, out var center, out _); rig.FollowPoint(center); }
             rig.Tick(overUI, IsControlling);
@@ -249,8 +262,7 @@ namespace Evolution.Runtime
                 sound.Tick(simulation, selectedId, SoundVolume, true);
                 return;
             }
-            float interpolation = Mathf.Clamp01((float)(accumulator / activeSettings.StepSeconds));
-            // Presentation follows processed simulation time, including pause and retained backlog.
+            float interpolation = clock.Blend;
             visualTime = System.Math.Max(0, (simulation.Tick - 1 + interpolation) * activeSettings.StepSeconds);
             organismRenderer.Draw(simulation, colorMode, activeSettings.WorldSize, selectedId, visualTime,
                 interpolation, rig.Distance, rig.RenderedFocus, DetailedOrganisms);

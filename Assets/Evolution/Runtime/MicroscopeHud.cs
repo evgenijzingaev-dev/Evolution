@@ -81,11 +81,12 @@ namespace Evolution.Runtime
             GUILayout.Label(GameText.Get(IsControlling ? TextKey.ControlledMode : TextKey.Observe), hintStyle);
             GUILayout.EndVertical();
             GUILayout.FlexibleSpace();
-            GUILayout.Label(GameText.Format(TextKey.TimeShort, simulation.Tick * activeSettings.StepSeconds), GUILayout.Width(140));
+            var timeLabel = !paused && Time.unscaledTime < limitedUntil ? TextKey.TimeShortLimited : TextKey.TimeShort;
+            GUILayout.Label(GameText.Format(timeLabel, simulation.Tick * activeSettings.StepSeconds), GUILayout.Width(140));
             if (GUILayout.Button(GameText.Get(paused ? TextKey.Resume : TextKey.Pause), GUILayout.Width(125))) paused = !paused;
             foreach (float value in Speeds) {
                 GUI.backgroundColor = speed == value ? new Color(.4f, .95f, .75f) : Color.white;
-                if (GUILayout.Button(GameText.Format(TextKey.TimeScale, value), GUILayout.Width(52))) speed = value;
+                if (GUILayout.Button(GameText.Format(TextKey.TimeScale, value), GUILayout.Width(52))) SetSpeed(value);
             }
             GUI.backgroundColor = Color.white;
             if (GUILayout.Button(GameText.Get(TextKey.Overview), GUILayout.Width(140))) { ObserveWorld(); rig.Overview(); }
