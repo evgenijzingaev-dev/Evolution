@@ -63,6 +63,29 @@ namespace Evolution.Tests
             var s = new Simulation(cfg,42,new[] { Founder(age:.99f),Founder() }); var j = new EvolutionJourney();
             s.TryControl(1); j.Begin(s,1); Step(s,j);
             Assert.AreEqual(0,j.LivingDescendants); Assert.IsFalse(j.Contains(2)); Assert.AreEqual(0,j.SurvivalSeconds);
+            Assert.IsFalse(j.TryGetHeir(s, out _));
+            Assert.IsTrue(s.TryControl(2)); Assert.IsTrue(j.Begin(s, 2));
+            Assert.AreEqual(2, j.RootId); Assert.AreEqual(0, j.CompletedCount);
+        }
+        [Test] public void RealHeirCanContinueAfterTheFounderDies()
+        {
+            var cfg = Config(); cfg.MaxAge = 5.15f;
+            var s = new Simulation(cfg, 42, new[] { Founder(24, 5), Founder(x: 8) });
+            var journey = new EvolutionJourney();
+            Assert.IsTrue(s.TryControl(1)); Assert.IsTrue(journey.Begin(s, 1));
+            Assert.IsTrue(s.RequestDivision()); Step(s, journey);
+            int child = s.LastOffspringId;
+            Assert.Greater(child, 0);
+            for (int i = 0; i < 10 && s.ControlledId != 0; i++) Step(s, journey);
+
+            Assert.AreEqual(0, s.ControlledId);
+            Assert.IsFalse(Observation.TryFind(s, 1, out _));
+            Assert.IsTrue(journey.TryGetHeir(s, out var heir));
+            Assert.AreEqual(child, heir.Id);
+            Assert.IsTrue(s.TryControl(heir.Id)); Assert.IsTrue(journey.Begin(s, heir.Id));
+            Assert.AreEqual(1, journey.RootId);
+            Assert.IsTrue(journey.Completed(EvolutionGoal.Reproduce));
+            Assert.IsTrue(journey.Completed(EvolutionGoal.Inherit));
         }
     }
 }

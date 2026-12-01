@@ -10,6 +10,8 @@ namespace Evolution.Runtime
         long survivalTick = -1;
         int survivalId;
         bool showSelectionDetails, showHelp;
+        enum LineageAction { None, Continue, Start, Overview, Restart }
+        LineageAction lineageAction;
         static readonly TextKey[] SourceKeys = { TextKey.SourceNone, TextKey.SourceSubstrate, TextKey.SourceOrganic, TextKey.SourceLight, TextKey.SourcePrey, TextKey.SourceColony };
         static readonly TextKey[] DrainKeys = { TextKey.DrainNone, TextKey.DrainUpkeep, TextKey.DrainSwim, TextKey.DrainTurn, TextKey.DrainBoost,
             TextKey.DrainDefense, TextKey.DrainStress, TextKey.DrainRepair, TextKey.DrainGrowth, TextKey.DrainAttack, TextKey.DrainDivision, TextKey.DrainContact, TextKey.DrainPrey, TextKey.DrainColony };
@@ -95,6 +97,24 @@ namespace Evolution.Runtime
         {
             if (!Journey.Active) { GUILayout.Label(GameText.Get(TextKey.GoalsIntro),hintStyle); return; }
             int limit = activeSettings.Ecosystem ? GoalKeys.Length : 7;
+            if (Journey.LivingDescendants == 0) {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(GameText.Format(TextKey.LineageAttemptEnded, Journey.CompletedCount, limit), hintStyle);
+                if (simulation.Count > 0) {
+                    bool hasSelection = Observation.TryFind(simulation, selectedId, out _);
+                    if (GUILayout.Button(GameText.Get(hasSelection ? TextKey.StartNewLineage : TextKey.FindNewLineage), GUILayout.Width(250)))
+                        lineageAction = hasSelection ? LineageAction.Start : LineageAction.Overview;
+                } else if (GUILayout.Button(GameText.Get(TextKey.Restart), GUILayout.Width(250))) lineageAction = LineageAction.Restart;
+                GUILayout.EndHorizontal();
+                return;
+            }
+            if (!IsControlling && Journey.TryGetHeir(simulation, out var heir)) {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(GameText.Format(TextKey.LineageHeirReady, heir.Id, heir.Energy / Biology.Capacity(heir.Genes)), hintStyle);
+                if (GUILayout.Button(GameText.Get(TextKey.ContinueLineage), GUILayout.Width(250))) lineageAction = LineageAction.Continue;
+                GUILayout.EndHorizontal();
+                return;
+            }
             // Early food/reserve goals prepare the player for paid reproduction and inheritance.
             int[] order = GoalOrder;
             foreach (int i in order) if (i < limit && !Journey.Completed((EvolutionGoal)i)) {
@@ -102,6 +122,20 @@ namespace Evolution.Runtime
                 DrawMeter(Journey.Progress((EvolutionGoal)i)); return;
             }
             GUILayout.Label(GameText.Get(TextKey.StageComplete),hintStyle);
+        }
+        void ApplyLineageAction()
+        {
+            var action = lineageAction;
+            lineageAction = LineageAction.None;
+            switch (action) {
+                case LineageAction.Continue: ContinueLineage(); break;
+                case LineageAction.Start: PlaySelected(); break;
+                case LineageAction.Overview: rig.Overview(); break;
+                case LineageAction.Restart:
+                    showEnvironment = confirmRestart = true;
+                    environmentScroll = new Vector2(0, 10000);
+                    break;
+            }
         }
         static readonly int[] GoalOrder = { 1,2,3,4,0,5,6,7,8,9,10,11 };
         void DrawSuccession()

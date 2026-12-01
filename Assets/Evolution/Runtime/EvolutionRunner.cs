@@ -64,6 +64,11 @@ namespace Evolution.Runtime
             if (!Observation.TryFind(simulation, child, out _)) return false;
             SelectCell(child); return PlaySelected();
         }
+        public bool ContinueLineage()
+        {
+            if (IsInspecting || simulation == null || IsControlling) return false;
+            return Journey.TryGetHeir(simulation, out var heir) && SelectCell(heir.Id) && PlaySelected();
+        }
         public MicroscopeCamera CameraRig => rig;
         public bool IsPaused { get => paused; set => paused = value; }
         public bool IsInspecting => rig && rig.Inspecting;
@@ -203,6 +208,7 @@ namespace Evolution.Runtime
             if (Input.GetKeyDown(KeyCode.Escape)) { if (IsControlling) ObserveWorld(); else ClearSelection(); }
             if (IsControlling && Input.GetKeyDown(KeyCode.Home)) { ObserveWorld(); rig.Overview(); }
             if (!overUI && Input.GetMouseButtonDown(0)) { int id = Pick(Input.mousePosition); if (id == 0) ClearSelection(); else SelectCell(id); }
+            ApplyLineageAction();
             if (IsControlling) {
                 float x = 0, z = 0;
                 if (!overUI && Application.isFocused && !paused) {
@@ -218,7 +224,7 @@ namespace Evolution.Runtime
                 simulation.SetControlActions(input && Input.GetKey(KeyCode.E), input && Input.GetKey(KeyCode.LeftShift), input && Input.GetKey(KeyCode.Q));
                 if (input && Input.GetKeyDown(KeyCode.R)) simulation.RequestDivision();
                 if (input && Input.GetKeyDown(KeyCode.T)) PlayOffspring();
-            }
+            } else if (Application.isFocused && Input.GetKeyDown(KeyCode.T)) ContinueLineage();
             if (!paused) accumulator += Time.unscaledDeltaTime * speed;
             int budget = 0;
             while (!paused && accumulator >= activeSettings.StepSeconds && budget++ < 256) {
