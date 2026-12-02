@@ -147,6 +147,11 @@ namespace Evolution.Tests
             Assert.IsTrue(needsReserve);
             Assert.AreEqual(0, challenge.FindMigrationFood(WithReserve(.60f), out _, out needsReserve));
             Assert.IsFalse(needsReserve);
+
+            Assert.AreEqual(0, challenge.UpdateMigrationFood(WithReserve(.60f), out _, out _));
+            Assert.AreEqual(1, challenge.UpdateMigrationFood(limited, out _, out needsReserve),
+                "A reachable route must replace a waypoint the descendant can no longer afford.");
+            Assert.IsFalse(needsReserve);
         }
 
         [TestCase(.30f)]
@@ -205,6 +210,34 @@ namespace Evolution.Tests
         }
 
         [Test]
+        public void MigrationKeepsViableCloudWhenAnotherBecomesSlightlyCloser()
+        {
+            var original = MigrationCloud("original", new V3(4, 17, 0));
+            var alternative = MigrationCloud("alternative", new V3(-4.2f, 17, 0));
+            var world = MigrationWorld(new[] { original, alternative }, new V3(0, 15, 0));
+            var challenge = new LineageChallenge();
+            Assert.IsTrue(challenge.Begin(world, 0));
+            DivideAndFollow(world, challenge);
+
+            var child = world.Get(world.Controlled);
+            child.Position = new V3(0, child.Position.Y, child.Position.Z);
+            child.Biology.Energy = Biology.Capacity(child.Biology.Genes);
+            VolumeWorld WithFood(long offset, params FoodCloud[] clouds) => new VolumeWorld(
+                new[] { world.Get(0), child }, clouds, Array.Empty<V3>(), world.Tick + offset, default,
+                scenario: EcologicalScenario.Natural) { Controlled = 1 };
+
+            Assert.AreEqual(0, challenge.UpdateMigrationFood(WithFood(1, original, alternative), out _, out _));
+            alternative.Position = new V3(-3.8f, 17, 0);
+            var reordered = WithFood(2, alternative, original);
+            Assert.AreEqual(0, challenge.FindMigrationFood(reordered, out _), "A fresh route would choose the closer cloud.");
+            Assert.AreEqual(1, challenge.UpdateMigrationFood(reordered, out _, out _), "Keep guiding toward the same cloud.");
+
+            original.Substrate = 0;
+            Assert.AreEqual(0, challenge.UpdateMigrationFood(WithFood(3, alternative, original), out _, out _),
+                "A depleted cloud must give way to the alternative.");
+        }
+
+        [Test]
         public void NaturalMigrationTargetStaysVisibleUntilTheDescendantCanFeed()
         {
             const string source = "2_0_1/food/0";
@@ -247,7 +280,7 @@ namespace Evolution.Tests
 
                 int target = Food(source);
                 if (paid) {
-                    int marker = challenge.FindMigrationFood(world, out _, out bool needsReserve);
+                    int marker = challenge.UpdateMigrationFood(world, out _, out bool needsReserve);
                     if (!departed && marker >= 0 && !needsReserve) {
                         Assert.AreEqual(destination, world.GetFood(marker).Identity);
                         departed = true;
@@ -284,6 +317,33 @@ namespace Evolution.Tests
             Assert.IsTrue(resetOutsideFood);
             Assert.IsTrue(fedAtDestination);
             Assert.AreEqual(LineageChallengeState.Won, challenge.State);
+        }
+
+        [Test]
+        public void SwimmingToADistantCloudWithoutEnoughReserveCanExhaustTheDescendant()
+        {
+            var world = MigrationWorld(new[] { MigrationCloud("distant", new V3(0, -24, 0)) });
+            var challenge = new LineageChallenge();
+            Assert.IsTrue(challenge.Begin(world, 0));
+            DivideAndFollow(world, challenge);
+            var play = new CellLineagePlay();
+            Assert.IsTrue(play.TakeControl(world, world.Controlled));
+            Assert.AreEqual(0, challenge.UpdateMigrationFood(world, out _, out bool needsReserve));
+            Assert.IsTrue(needsReserve);
+
+            for (int step = 0; step < 1200 && !play.Fallen.HasValue; step++) {
+                var food = world.GetFood(0);
+                var toFood = food.Position - world.Get(world.Controlled).Position;
+                Assert.Greater(toFood.Length, food.Radius);
+                world.Input = toFood.Unit;
+                world.Step();
+                play.RecordStep(world);
+                challenge.RecordStep(world);
+            }
+
+            Assert.IsTrue(play.Fallen.HasValue);
+            StringAssert.Contains("Запас энергии исчерпан", CellEvolution.DeathReason(play.Fallen.Value));
+            Assert.AreNotEqual(LineageChallengeState.Won, challenge.State);
         }
 
         [Test]

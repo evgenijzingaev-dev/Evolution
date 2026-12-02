@@ -386,26 +386,33 @@ namespace Evolution.Volume
                 return -1;
             }
             var agent = world.Get(world.Controlled);
+            bool hasCurrentTarget = rememberTarget && migrationFood != null && agent.Identity == migrationDescendant;
             long ticksSinceConfirmation = world.Tick - migrationFoodTick;
-            bool allowBoundaryGrace = rememberTarget && migrationFood != null && agent.Identity == migrationDescendant
+            bool allowBoundaryGrace = hasCurrentTarget
                 && ticksSinceConfirmation >= 0 && ticksSinceConfirmation * (double)VolumeWorld.StepSeconds <= MigrationBoundaryGraceSeconds;
             float travelUpkeep = currentUpkeep ?? PlayerReadout.Read(world, world.Controlled).Need;
             int best = -1;
             float bestDistance = float.PositiveInfinity;
             bool bestInTransit = false;
+            bool bestIsCurrentTarget = false;
             for (int i = 0; i < world.FoodCount; i++) {
                 var food = world.GetFood(i);
                 float distance = (food.Position - agent.Position).Sqr;
                 if (!(food.Radius > 0) || !(distance < float.PositiveInfinity)) continue;
                 bool needsMoreEnergy = MigrationNeedsReserve(agent, food, travelUpkeep);
-                if (best >= 0 && (needsMoreEnergy && !needsReserve
-                    || needsMoreEnergy == needsReserve && distance >= bestDistance)) continue;
+                bool isCurrentTarget = hasCurrentTarget && food.Identity == migrationFood;
+                if (best >= 0 && needsMoreEnergy && !needsReserve) continue;
+                if (best >= 0 && needsMoreEnergy == needsReserve) {
+                    // Keep a viable waypoint when the order of equally reachable clouds changes.
+                    if (bestIsCurrentTarget && !isCurrentTarget) continue;
+                    if (bestIsCurrentTarget == isCurrentTarget && distance >= bestDistance) continue;
+                }
                 float intake = world.FoodPotential(i, agent.Biology);
                 if (!(intake > 0)) continue;
                 var environment = world.EnvironmentAt(food.Position);
                 int kind = NicheKind(environment);
                 // A drifting cloud can briefly cross a boundary without losing its food.
-                bool inTransit = kind == 0 && allowBoundaryGrace && food.Identity == migrationFood;
+                bool inTransit = kind == 0 && allowBoundaryGrace && isCurrentTarget;
                 if (!inTransit && (kind == 0 || kind == founderNiche)) continue;
                 float upkeep = Multicellularity.Cost(agent.Biology, environment.Temperature)
                     + NicheMetabolism.Stress(agent.Biology, environment);
@@ -413,6 +420,7 @@ namespace Evolution.Volume
                 best = i;
                 bestDistance = distance;
                 bestInTransit = inTransit;
+                bestIsCurrentTarget = isCurrentTarget;
                 niche = inTransit ? migrationFoodNiche : kind;
                 needsReserve = needsMoreEnergy;
             }
