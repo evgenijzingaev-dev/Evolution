@@ -18,6 +18,7 @@ namespace Evolution.Core
         public int LineageGenerations { get; private set; }
         OceanZone startZone;
         HashSet<int> lineage = new HashSet<int>(), nextLineage = new HashSet<int>();
+        readonly Dictionary<int, int> livingOffspring = new Dictionary<int, int>();
         readonly Dictionary<int, float> lastFood = new Dictionary<int, float>();
         readonly Dictionary<int, float> nextFood = new Dictionary<int, float>();
         public int RootId { get; private set; }
@@ -34,6 +35,7 @@ namespace Evolution.Core
         public long RecordedTick { get; private set; } = -1;
         public bool Active => RootId != 0;
         public bool Contains(int id) => lineage.Contains(id);
+        public int LivingOffspringOf(int parentId) => livingOffspring.TryGetValue(parentId, out int childId) ? childId : 0;
         public bool TryGetHeir(Simulation simulation, out Cell heir)
         {
             heir = default;
@@ -67,6 +69,7 @@ namespace Evolution.Core
             startZone = simulation.EnvironmentAt(cell.X, cell.Z).Zone;
             Array.Clear(completed, 0, completed.Length);
             lineage.Clear(); lineage.Add(id); nextLineage.Clear(); lastFood.Clear(); nextFood.Clear();
+            livingOffspring.Clear();
             lastFood[id] = cell.AssimilatedEnergy;
             StartTemperature = simulation.EnvironmentAt(cell.X, cell.Z).Temperature;
             RecordedTick = simulation.Tick; return true;
@@ -76,10 +79,13 @@ namespace Evolution.Core
             if (!Active || simulation.Tick <= RecordedTick) return;
             // One call per actual tick; pause and rendering cannot advance progress.
             RecordedTick = simulation.Tick; nextLineage.Clear(); nextFood.Clear();
+            livingOffspring.Clear();
             for (int i = 0; i < simulation.Count; i++) {
                 var c = simulation.GetCell(i);
                 if (!lineage.Contains(c.Id) && !lineage.Contains(c.ParentId) && !nextLineage.Contains(c.ParentId)) continue;
                 nextLineage.Add(c.Id); nextFood[c.Id] = c.AssimilatedEnergy;
+                // Birth IDs increase, so choose the newest living direct child even after the last recorded birth dies.
+                if (c.Id != RootId && c.ParentId != 0 && c.Id > LivingOffspringOf(c.ParentId)) livingOffspring[c.ParentId] = c.Id;
             }
             bool activeCell = controlledBeforeStep != 0 && nextLineage.Contains(controlledBeforeStep)
                 && Observation.TryFind(simulation, controlledBeforeStep, out _);

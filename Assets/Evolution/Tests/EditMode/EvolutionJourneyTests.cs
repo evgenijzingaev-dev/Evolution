@@ -29,6 +29,30 @@ namespace Evolution.Tests
             int achievements = j.AchievementCount; s.TryControl(2); j.Begin(s,2);
             Assert.AreEqual(2,j.RootId); Assert.AreEqual(0,j.CompletedCount); Assert.AreEqual(achievements,j.AchievementCount);
         }
+        [Test] public void AControlledFounderCanFollowItsLivingChildAfterTakingControlAgain()
+        {
+            var world = new Simulation(Config(), 42, new[] { Founder(24, 5), Founder(x: 8) });
+            var journey = new EvolutionJourney();
+            Assert.IsTrue(world.TryControl(1)); Assert.IsTrue(journey.Begin(world, 1));
+            Assert.AreEqual(0, journey.LivingOffspringOf(1));
+            Assert.IsTrue(world.RequestDivision()); Step(world, journey);
+            int child = world.LastOffspringId;
+            Assert.Greater(child, 0);
+            Assert.AreEqual(child, journey.LivingOffspringOf(1));
+            Assert.AreEqual(0, journey.LivingOffspringOf(2));
+
+            world.ReleaseControl();
+            Assert.IsTrue(world.TryControl(1)); Assert.IsTrue(journey.Begin(world, 1));
+            Assert.AreEqual(0, world.LastOffspringId);
+            Assert.AreEqual(child, journey.LivingOffspringOf(1));
+            Assert.IsTrue(world.TryControl(child)); Assert.IsTrue(journey.Begin(world, child));
+            Assert.AreEqual(1, journey.RootId);
+            Assert.IsTrue(journey.Completed(EvolutionGoal.Reproduce));
+            Assert.IsTrue(journey.Completed(EvolutionGoal.Inherit));
+
+            Assert.IsTrue(world.TryControl(2)); Assert.IsTrue(journey.Begin(world, 2));
+            Assert.AreEqual(0, journey.LivingOffspringOf(1));
+        }
         [Test] public void FoodAndSurvivalGoalsCanBeEarnedWithoutEnergyRewards()
         {
             var cfg = Config(); cfg.StepSeconds = 1;

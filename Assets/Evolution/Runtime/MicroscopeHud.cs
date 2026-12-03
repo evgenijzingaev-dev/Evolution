@@ -272,7 +272,7 @@ namespace Evolution.Runtime
                 GUI.enabled = wasEnabled;
                 GUILayout.EndHorizontal();
             } else if (GUILayout.Button(GameText.Get(TextKey.PlayOrganism))) PlaySelected();
-            if (simulation.LastDivisionParentId == c.Id && Observation.TryFind(simulation, simulation.LastOffspringId, out _)) {
+            if (Journey.LivingOffspringOf(c.Id) != 0) {
                 if (GUILayout.Button(GameText.Get(TextKey.PlayChild))) PlayOffspring();
             }
             DrawTactical(c);
