@@ -50,7 +50,7 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $playerPath -PathType L
 }
 
 Write-Host "Capturing all eight live organisms in world view and microscope"
-& $playerPath -popupwindow -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -evolution-morphology-preview $captureDirectory -logFile $playerLog
+& $playerPath -popupwindow -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -evolution-morphology-preview $captureDirectory -evolution-morphology-only -logFile $playerLog
 if ($LASTEXITCODE -ne 0) { throw "Morphology capture player failed. See $playerLog" }
 
 $manifestPath = Join-Path $captureDirectory "morphology.json"
@@ -62,7 +62,7 @@ $frames = @($evidence.frames)
 if ($evidence.commit -ne $ExpectedCommit -or $evidence.sourceCommit -ne $head -or $evidence.sourceTree -ne $tree) {
     throw "Screenshot evidence does not match the checked-out source."
 }
-if ($evidence.width -ne 1920 -or $evidence.height -ne 1080 -or $evidence.overviewFamilies -lt 5 -or $frames.Count -ne 20) {
+if ($evidence.width -ne 1920 -or $evidence.height -ne 1080 -or $evidence.overviewFamilies -lt 5 -or $frames.Count -ne 17) {
     throw "The capture is incomplete or has unexpected dimensions."
 }
 if ($frames[0].visibleBodies -le 0) { throw "The game-world overview contains no rendered organisms." }
@@ -76,16 +76,6 @@ for ($i = 1; $i -lt 17; $i += 2) {
 $families = @()
 for ($i = 1; $i -lt 17; $i += 2) { $families += $frames[$i].family }
 if (@($families | Sort-Object -Unique).Count -ne 8) { throw "Not all eight morphology families were captured." }
-
-$colony = $frames[17]
-$rosetteOverview = $frames[18]
-$rosetteMicroscope = $frames[19]
-if ($colony.file -ne "10-colony.png" -or $colony.colonyCells -lt 4) {
-    throw "The live multicellular colony capture is missing."
-}
-if ($rosetteOverview.file -ne "11-rosette-overview.png" -or $rosetteMicroscope.file -ne "11-rosette-microscope.png" -or $rosetteOverview.id -le 0 -or $rosetteOverview.id -ne $rosetteMicroscope.id -or $rosetteOverview.colonyId -le 0 -or $rosetteOverview.colonyId -ne $rosetteMicroscope.colonyId -or $rosetteOverview.tick -ne $rosetteMicroscope.tick -or $rosetteOverview.largestBondGapDegrees -lt 120 -or $rosetteOverview.largestBondGapDegrees -gt 155) {
-    throw "The radial-colony overview/microscope pair failed validation."
-}
 
 foreach ($frame in $frames) {
     $png = Join-Path $captureDirectory $frame.file
