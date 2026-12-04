@@ -13,7 +13,8 @@ namespace Evolution.Runtime
         [Serializable] sealed class MorphologyFrame
         {
             public string file, family;
-            public int id, visibleBodies, population, pickOwner, colonyCells;
+            public int id, visibleBodies, population, pickOwner, colonyCells, colonyId;
+            public float largestBondGapDegrees;
             public long tick;
         }
 
@@ -71,8 +72,9 @@ namespace Evolution.Runtime
             // Find a dense area that already has different organisms in the live world.
             yield return null;
             ViewDiversity(out Vector3 focus);
-            rig.FocusOn(focus, false, 18);
-            yield return new WaitForSecondsRealtime(.8f);
+            // Framing should work without window focus or a minimum render frame rate.
+            rig.FrameImmediately(focus, 18);
+            yield return null;
             int overviewFamilies = FamiliesInView();
             if (overviewFamilies < 5) {
                 Debug.LogError("Visual Preview: fewer than five morphology families in the overview.");
@@ -85,8 +87,8 @@ namespace Evolution.Runtime
                 string family = pair.Key.ToString().ToLowerInvariant();
                 string prefix = ((int)pair.Key + 2).ToString("00");
                 SelectCell(cell.Id);
-                rig.FocusOn(organismRenderer.Position(cell), false, 3.9f);
-                yield return new WaitForSecondsRealtime(.65f);
+                rig.FrameImmediately(organismRenderer.Position(cell), 3.9f);
+                yield return null;
                 yield return CaptureMorphologyFrame(directory, prefix + "-" + family + "-overview.png", cell, frames);
                 if (!InspectSelected()) {
                     Debug.LogError("Visual Preview: could not enter the live-cell microscope.");
@@ -110,11 +112,41 @@ namespace Evolution.Runtime
             }
             SelectCell(colony.Id);
             OrganismFrame(colony, out Vector3 colonyCenter, out float colonyRadius);
-            rig.FocusOn(colonyCenter, false, Mathf.Max(3.9f, colonyRadius * 3.2f));
-            yield return new WaitForSecondsRealtime(.65f);
+            rig.FrameImmediately(colonyCenter, Mathf.Max(3.9f, colonyRadius * 3.2f));
+            yield return null;
             yield return CaptureMorphologyFrame(directory, "10-colony.png", colony, frames);
 
-            rig.FocusOn(focus, false, 18);
+            Cell hub = default;
+            float largestGap = 0;
+            var liveCells = new Dictionary<int, Cell>();
+            var children = new Dictionary<int, (Cell First, Cell Second)>();
+            for (int batch = 0; batch < 24 && hub.Id == 0; batch++) {
+                for (int i = 0; i < 20; i++) {
+                    organismRenderer.Capture(simulation);
+                    simulation.Step();
+                    organismRenderer.ObserveTick(simulation);
+                }
+                TryFindRosette(liveCells, children, out hub, out largestGap);
+            }
+            if (hub.Id == 0) {
+                Debug.LogError("Visual Preview: no naturally formed radial colony.");
+                Application.Quit(1);
+                yield break;
+            }
+            SelectCell(hub.Id);
+            rig.FrameImmediately(organismRenderer.Position(hub), 3.9f);
+            yield return null;
+            yield return CaptureMorphologyFrame(directory, "11-rosette-overview.png", hub, frames, largestGap);
+            if (!InspectSelected()) {
+                Debug.LogError("Visual Preview: could not enter the radial colony microscope.");
+                Application.Quit(1);
+                yield break;
+            }
+            yield return null;
+            yield return CaptureMorphologyFrame(directory, "11-rosette-microscope.png", hub, frames, largestGap);
+            CloseInspection();
+
+            rig.FrameImmediately(focus, 18);
             IsPaused = false;
             yield return new WaitForSecondsRealtime(.65f);
             var frameMs = new float[72];
@@ -148,6 +180,47 @@ namespace Evolution.Runtime
             }
             colony = default;
             return false;
+        }
+
+        void TryFindRosette(Dictionary<int, Cell> liveCells, Dictionary<int, (Cell First, Cell Second)> children,
+            out Cell hub, out float largestGap)
+        {
+            liveCells.Clear();
+            children.Clear();
+            for (int i = 0; i < simulation.Count; i++) {
+                var cell = simulation.GetCell(i);
+                liveCells.Add(cell.Id, cell);
+                if (cell.BondParentId == 0) continue;
+                children.TryGetValue(cell.BondParentId, out var pair);
+                if (pair.First.Id == 0) pair.First = cell;
+                else pair.Second = cell;
+                children[cell.BondParentId] = pair;
+            }
+            for (int i = 0; i < simulation.Count; i++) {
+                var cell = simulation.GetCell(i);
+                if (!liveCells.TryGetValue(cell.BondParentId, out var parent) ||
+                    !children.TryGetValue(cell.Id, out var pair) || pair.Second.Id == 0) continue;
+                float a = BondBearing(cell, parent);
+                float b = BondBearing(cell, pair.First);
+                float c = BondBearing(cell, pair.Second);
+                float first = Mathf.Min(a, Mathf.Min(b, c));
+                float last = Mathf.Max(a, Mathf.Max(b, c));
+                float middle = a + b + c - first - last;
+                float gap = Mathf.Max(middle - first, Mathf.Max(last - middle, 360 + first - last));
+                if (gap > 155) continue;
+                hub = cell;
+                largestGap = gap;
+                return;
+            }
+            hub = default;
+            largestGap = 0;
+        }
+
+        float BondBearing(Cell origin, Cell destination)
+        {
+            float dx = Observation.PeriodicDelta(destination.X - origin.X, simulation.WorldSize);
+            float dz = Observation.PeriodicDelta(destination.Z - origin.Z, simulation.WorldSize);
+            return Mathf.Atan2(dz, dx) * Mathf.Rad2Deg;
         }
 
         void ViewDiversity(out Vector3 focus)
@@ -186,7 +259,8 @@ namespace Evolution.Runtime
             return visible.Count;
         }
 
-        IEnumerator CaptureMorphologyFrame(string directory, string file, Cell cell, List<MorphologyFrame> frames)
+        IEnumerator CaptureMorphologyFrame(string directory, string file, Cell cell, List<MorphologyFrame> frames,
+            float largestBondGapDegrees = 0)
         {
             yield return new WaitForEndOfFrame();
             var screenshot = ScreenCapture.CaptureScreenshotAsTexture();
@@ -206,7 +280,8 @@ namespace Evolution.Runtime
                     if (simulation.GetCell(i).ColonyId == cell.ColonyId) colonyCells++;
             }
             frames.Add(new MorphologyFrame {
-                file = file, id = cell.Id, pickOwner = pickOwner, colonyCells = colonyCells, population = simulation.Count, visibleBodies = organismRenderer.LastBodyCount,
+                file = file, id = cell.Id, pickOwner = pickOwner, colonyCells = colonyCells, colonyId = cell.ColonyId,
+                largestBondGapDegrees = largestBondGapDegrees, population = simulation.Count, visibleBodies = organismRenderer.LastBodyCount,
                 family = cell.Id == 0 ? "" : CellMorphology.Describe(cell.Genes).Family.ToString(), tick = simulation.Tick
             });
         }
