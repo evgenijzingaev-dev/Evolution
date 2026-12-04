@@ -177,17 +177,22 @@ namespace Evolution.Tests
             float left = world.GetCell(1).BondAngle, right = world.GetCell(2).BondAngle;
             Assert.That(left, Is.EqualTo(-(.5f + .6f * g.Branching)));
             Assert.That(right, Is.EqualTo(-left));
+            Assert.AreEqual(1, world.GetCell(1).TissueSlot);
+            Assert.AreEqual(2, world.GetCell(2).TissueSlot);
 
             world.Step();
             Assert.AreEqual(2, world.Count);
             var survivor = world.GetCell(1);
             float occupied = dyingChild == 2 ? right : left;
             Assert.AreEqual(occupied, survivor.BondAngle);
+            Assert.AreEqual(dyingChild == 2 ? 2 : 1, survivor.TissueSlot);
             Assert.IsTrue(world.RequestDivision(DivisionConnection.Retain));
             world.Step();
             Assert.IsTrue(Observation.TryFind(world, world.LastOffspringId, out var replacement));
             Assert.AreEqual(1, replacement.BondParentId);
             Assert.AreEqual(occupied, world.GetCell(1).BondAngle);
+            Assert.AreEqual(survivor.TissueSlot, world.GetCell(1).TissueSlot);
+            Assert.AreEqual(dyingChild == 2 ? 1 : 2, replacement.TissueSlot);
             float dx = Distance(replacement.X, survivor.X, cfg.WorldSize);
             float dz = Distance(replacement.Z, survivor.Z, cfg.WorldSize);
             Assert.That(Math.Sqrt(dx * dx + dz * dz), Is.GreaterThan(.9), "Equal-sized siblings must not share a center.");

@@ -126,7 +126,7 @@ namespace Evolution.Core
             int r = root[i];
             anchor.Energy -= Multicellularity.BondCost; bud.Energy -= Multicellularity.BondCost;
             anchor.Budget.Contact += Multicellularity.BondCost; bud.Budget.Contact += Multicellularity.BondCost;
-            bud.BondParentId = anchor.Id; bud.TissueSlot = anchor.TissueSlot + 1 + children[i];
+            bud.BondParentId = anchor.Id;
             bud.BondAngle = 0;
             if (anchor.Genes.Branching > .45f) {
                 // Preserve both existing angles and the initial negative-first order. A surviving
@@ -135,6 +135,7 @@ namespace Evolution.Core
                 bud.BondAngle = (positive ? 1 : -1) * (.5f + anchor.Genes.Branching * .6f);
                 if (positive) positiveBranchOccupied[i] = true;
             }
+            bud.TissueSlot = anchor.TissueSlot + (bud.BondAngle > 0 ? 2 : 1);
             children[i]++; size[r]++; limits[r] = Math.Min(limits[r], Multicellularity.SizeLimit(bud.Genes, cfg.MaxColonyCells));
             return DivisionBlock.None;
         }
