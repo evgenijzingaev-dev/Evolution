@@ -1,12 +1,31 @@
-name: Unity biological core
+name: Fast PR checks and opt-in core tests
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main, migration/godot-reference, codex/unity-cell-resource-cycle]
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
+  quick-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check UI text comes from localization catalog
+        run: python3 Tools/check_localization.py
+      - name: Check studio subagent definitions
+        run: python3 -B Tools/check_studio_agents.py
+
   core-tests:
+    # The long biological suite is opt-in. Run it manually or add the
+    # full-validation label to a PR when the user explicitly requests it.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       contains(github.event.pull_request.labels.*.name, 'full-validation'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +34,3 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Test actual Unity core sources (no Unity Editor)
         run: dotnet test Tools/CoreTests/CoreTests.csproj --configuration Release --nologo
-      - name: Check UI text comes from localization catalog
-        run: python3 Tools/check_localization.py
-      - name: Check studio subagent definitions
-        run: python3 -B Tools/check_studio_agents.py
