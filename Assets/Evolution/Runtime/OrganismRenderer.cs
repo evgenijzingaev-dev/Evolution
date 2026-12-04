@@ -8,39 +8,115 @@ namespace Evolution.Runtime
     // Persistent state per real ID, shared meshes/materials, fixed instancing buffers.
     internal sealed class OrganismRenderer
     {
-        readonly Mesh mesh, membraneMesh;
-        readonly Vector3[] pickVertices, pickSurface;
-        readonly int[] pickTriangles;
+        readonly Mesh detailMesh;
         readonly Material body, membrane;
+        readonly CellMesh[,] surfaces = new CellMesh[CellMorphology.VariantCount, 2];
+        readonly List<CellDraw>[,] draws = new List<CellDraw>[CellMorphology.VariantCount, 2];
+        Mesh currentMesh;
         Material current;
-        const int BatchSize = 128; // Eight instance vectors plus transforms stay below mobile/desktop CBuffer limits.
+        const int BatchSize = 128;
         readonly Matrix4x4[] matrices = new Matrix4x4[BatchSize];
-        readonly Vector4[] colors = new Vector4[BatchSize], shapes = new Vector4[BatchSize], motors = new Vector4[BatchSize], responses = new Vector4[BatchSize], contacts = new Vector4[BatchSize], vitals = new Vector4[BatchSize];
-        readonly Vector4[] anatomies = new Vector4[BatchSize], phenotypes = new Vector4[BatchSize];
+        readonly Vector4[] colors = new Vector4[BatchSize], pulses = new Vector4[BatchSize];
+        readonly Vector4[] anatomies = new Vector4[BatchSize], interiors = new Vector4[BatchSize], cavities = new Vector4[BatchSize];
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         readonly Dictionary<int, Cell> previousTick, byId;
         readonly Dictionary<int, CellAnimation> animations;
         readonly Dictionary<int, Vector3> positions;
-        readonly Dictionary<int, float> headings;
+        readonly Dictionary<int, float> headings, colonySpacing;
         readonly List<int> expired;
-        readonly HashSet<int> detailedIds;
-        struct Remnant { public Vector3 Position; public Quaternion Rotation; public Color Color; public double Time; public float Size; public MembranePose Pose; }
-        readonly Remnant[] remnants = new Remnant[128];
-        int remnantCursor, used, detailedCount;
-        float world, visualTime;
+        readonly HashSet<int> detailedIds = new HashSet<int>();
+        Vector3[] pickSurface = new Vector3[0];
+        int used;
+        float world, visualTime, visibleRadius;
         double lastTime;
-        bool closeView, highMembrane;
         Vector3 cameraFocus;
-        float visibleRadius;
-        MembranePose pose;
-        public OrganismRenderer(Mesh mesh, Material body, Material membrane, int capacity, Mesh membraneMesh)
+
+        sealed class CellMesh
         {
-            this.mesh = mesh; this.membraneMesh = membraneMesh; this.body = body; this.membrane = membrane;
-            pickVertices=membraneMesh.vertices; pickTriangles=membraneMesh.triangles; pickSurface=new Vector3[pickVertices.Length];
+            public Mesh Mesh;
+            public MorphologyDescriptor Descriptor;
+            public Vector3[] Vertices;
+            public int[] Triangles;
+        }
+
+        struct CellDraw
+        {
+            public Vector3 Position, Scale;
+            public Quaternion Rotation;
+            public Color Color;
+            public Vector4 Pulse, Anatomy, Interior, Cavity;
+        }
+
+        public OrganismRenderer(Mesh detailMesh, Material body, Material membrane, int capacity)
+        {
+            this.detailMesh = detailMesh;
+            this.body = body;
+            this.membrane = membrane;
             previousTick = new Dictionary<int, Cell>(capacity); byId = new Dictionary<int, Cell>(capacity);
             animations = new Dictionary<int, CellAnimation>(capacity); positions = new Dictionary<int, Vector3>(capacity);
-            headings = new Dictionary<int, float>(capacity); expired = new List<int>(capacity); detailedIds = new HashSet<int>(128);
+            headings = new Dictionary<int, float>(capacity); colonySpacing = new Dictionary<int, float>(capacity);
+            expired = new List<int>(capacity);
+            for (int i = 0; i < CellMorphology.VariantCount; i++) {
+                draws[i, 0] = new List<CellDraw>();
+                draws[i, 1] = new List<CellDraw>();
+            }
         }
+
+        CellMesh SurfaceMesh(int variant, int lod)
+        {
+            var surface = surfaces[variant, lod];
+            if (surface != null) return surface;
+            var descriptor = CellMorphology.DescribeVariant(variant);
+            var shape = CellMorphology.Build(descriptor, lod == 1);
+            var vertices = new Vector3[shape.Vertices.Length];
+            for (int i = 0; i < vertices.Length; i++) vertices[i] = Point(shape.Vertices[i]);
+            var mesh = new Mesh { name = descriptor.Family + (lod == 1 ? " close" : " overview") };
+            mesh.vertices = vertices;
+            mesh.triangles = shape.Triangles;
+            mesh.RecalculateNormals();
+            var bounds = mesh.bounds;
+            bounds.Expand(bounds.size * .24f);
+            mesh.bounds = bounds;
+            surface = new CellMesh { Mesh = mesh, Vertices = vertices, Triangles = shape.Triangles, Descriptor = descriptor };
+            surfaces[variant, lod] = surface;
+            return surface;
+        }
+
+        public void Dispose()
+        {
+            foreach (var surface in surfaces)
+                if (surface != null) {
+                    if (Application.isPlaying) Object.Destroy(surface.Mesh);
+                    else Object.DestroyImmediate(surface.Mesh);
+                }
+        }
+
+        static Vector3 Point(MorphologyPoint p) => new Vector3(p.X, p.Y, p.Z);
+        static Vector3 Scale(MorphologyDescriptor exact, MorphologyDescriptor mesh, float size)
+            => new Vector3(exact.Length / mesh.Length, exact.Height / mesh.Height, exact.Width / mesh.Width) * size;
+
+        // Both picking and attachment sockets use the same deformation as the vertex shader.
+        static Vector3 Deform(Vector3 p, Vector4 pulse)
+        {
+            float horizontal = p.x * p.x + p.z * p.z;
+            float angle = horizontal > .000001f ? Mathf.Atan2(p.z, p.x) : 0;
+            float equator = horizontal / Mathf.Max(.000001f, horizontal + p.y * p.y);
+            float radial = 1 + pulse.y * equator * (Mathf.Sin(3 * angle - pulse.x) + .4f * Mathf.Cos(2 * angle + pulse.x));
+            float pinch = 1 - pulse.z * Mathf.Exp(-p.x * p.x * 64);
+            return new Vector3(p.x * radial, p.y * pinch, p.z * radial * pinch);
+        }
+
+        static Vector4 Pulse(MorphologyDescriptor descriptor, CellAnimation animation, double time)
+        {
+            float phase = animation == null ? 0 : (float)(animation.Phase % (40 * System.Math.PI));
+            bool amoeba = descriptor.Family == MorphologyFamily.Amoeba;
+            float active = animation == null ? 0 : animation.Activity;
+            float amplitude = amoeba ? .025f + descriptor.Protrusion * .10f + active * .035f : 0;
+            float pinch = animation == null ? 0 : MembranePose.From(animation, time, phase).Pinch * .16f;
+            return new Vector4(phase, amplitude, pinch, (float)descriptor.Family);
+        }
+
+        internal int LastBodyCount { get; private set; }
         internal int AnimatedCount => animations.Count;
         internal bool TryAnimation(int id, out CellAnimation animation) => animations.TryGetValue(id,out animation);
         public static Vector3 Center(Cell c) => new Vector3(c.X, .54f, c.Z);
@@ -51,18 +127,21 @@ namespace Evolution.Runtime
             Vector3 offset=ray.origin-center;
             if(float.IsPositiveInfinity(Observation.RaySphere(offset.x,offset.y,offset.z,ray.direction.x,ray.direction.y,ray.direction.z,c.Genes.Size*1.8f)))
                 return float.PositiveInfinity;
-            bool animated=animations.TryGetValue(c.Id,out var a);
-            var shape=(animated?MembranePose.From(a,lastTime,Phase(c,a)):default).WithGenome(c.Genes);
-            float size=c.Genes.Size*Mathf.Lerp(.55f,1,animated?a.Growth:c.Growth);
-            var scale=new Vector3(.82f,.65f,.76f)*size;
-            Quaternion inverse=Quaternion.Inverse(Rotation(c));
-            Vector3 origin=inverse*offset,direction=inverse*ray.direction;
-            origin=new Vector3(origin.x/scale.x,origin.y/scale.y,origin.z/scale.z);
-            direction=new Vector3(direction.x/scale.x,direction.y/scale.y,direction.z/scale.z);
-            float conversion=direction.magnitude; direction/=conversion;
-            for(int i=0;i<pickVertices.Length;i++) {
-                var v=pickVertices[i]; shape.Deform(ref v.x,ref v.y,ref v.z); pickSurface[i]=v;
-            }
+            animations.TryGetValue(c.Id, out var animation);
+            var morphology = CellMorphology.Describe(c.Genes);
+            var surface = SurfaceMesh(CellMorphology.Variant(morphology), detailedIds.Contains(c.Id) ? 1 : 0);
+            float size = BodySize(c, morphology, animation == null ? c.Growth : animation.Growth);
+            var scale = Scale(morphology, surface.Descriptor, size);
+            var pulse = Pulse(morphology, animation, lastTime);
+            Quaternion inverse = Quaternion.Inverse(Rotation(c));
+            Vector3 origin = inverse * offset, direction = inverse * ray.direction;
+            origin = new Vector3(origin.x / scale.x, origin.y / scale.y, origin.z / scale.z);
+            direction = new Vector3(direction.x / scale.x, direction.y / scale.y, direction.z / scale.z);
+            float conversion = direction.magnitude; direction /= conversion;
+            if (pickSurface.Length < surface.Vertices.Length) pickSurface = new Vector3[surface.Vertices.Length];
+            for (int i = 0; i < surface.Vertices.Length; i++)
+                pickSurface[i] = Deform(surface.Vertices[i], pulse);
+            int[] pickTriangles = surface.Triangles;
             float nearest=float.PositiveInfinity;
             for(int i=0;i<pickTriangles.Length;i+=3) {
                 var v0=pickSurface[pickTriangles[i]]; var edge1=pickSurface[pickTriangles[i+1]]-v0;
@@ -97,12 +176,6 @@ namespace Evolution.Runtime
         {
             double time = simulation.Tick * (double)simulation.StepSeconds;
             byId.Clear(); for (int i = 0; i < simulation.Count; i++) { var c = simulation.GetCell(i); byId.Add(c.Id, c); }
-            foreach (var pair in previousTick) if (!byId.ContainsKey(pair.Key)) {
-                var c = pair.Value;
-                remnants[remnantCursor++ % remnants.Length] = new Remnant { Position = Position(c), Rotation = Rotation(c),
-                    Color = StrategyColor(c), Time = time, Size = c.Genes.Size * Mathf.Lerp(.55f, 1, c.Growth),
-                    Pose = (animations.TryGetValue(c.Id,out var dying) ? MembranePose.From(dying,time,(float)dying.Phase) : default).WithGenome(c.Genes) };
-            }
             foreach (var pair in byId) {
                 var c = pair.Value; bool existed = previousTick.TryGetValue(c.Id, out var previous);
                 var a = Ensure(c, simulation, existed ? previous.SwimSpeed : c.SwimSpeed);
@@ -151,20 +224,13 @@ namespace Evolution.Runtime
             : mode == 2 ? Color.Lerp(RoleColor(CellRole.Generalist), RoleColor(c.Role), c.Specialization)
             : Color.Lerp(new Color(.2f, .5f, 1), new Color(1, .3f, .22f), c.Genes.PreferredTemperature / 50);
         bool Visible(Cell c) => new Vector2(Observation.PeriodicDelta(c.X-cameraFocus.x,world), Observation.PeriodicDelta(c.Z-cameraFocus.z,world)).sqrMagnitude < visibleRadius * visibleRadius;
-        float Phase(Cell c, CellAnimation a) => (float)(a.Phase % (40 * System.Math.PI));
-        Vector3 Interior(MembranePose p, Vector3 point, float size)
-        {
-            p.Interior(point.x, point.y, point.z, out float x, out float y, out float z);
-            return new Vector3(x * .82f, y * .65f, z * .76f) * size;
-        }
-        Vector3 Surface(MembranePose p, float x, float y, float z, float size)
-        {
-            p.Deform(ref x, ref y, ref z); return new Vector3(x * .82f, y * .65f, z * .76f) * size;
-        }
         public void Draw(Simulation simulation, int mode, float worldSize, int selectedId, double time, float interpolation, float cameraDistance, Vector3 focus, bool detailed)
         {
-            cameraFocus = focus; visibleRadius = cameraDistance * 2.5f + 5; closeView = detailed && cameraDistance < 26;
-            world = worldSize; visualTime = (float)time; used = 0;
+            LastBodyCount = 0;
+            cameraFocus = focus;
+            visibleRadius = cameraDistance * 2.5f + 5;
+            bool closeView = detailed && cameraDistance < 26;
+            world = worldSize; visualTime = (float)time;
             double dt = System.Math.Max(0, time - lastTime); lastTime = time;
             byId.Clear();
             for (int i = 0; i < simulation.Count; i++) { var c = simulation.GetCell(i); byId.Add(c.Id, c); }
@@ -203,146 +269,163 @@ namespace Evolution.Runtime
                 point.y += VisualMotion.Depth(bodyId,c.TissueSlot,time);
                 headings[c.Id] = heading; positions[c.Id] = point;
             }
-            byId.TryGetValue(selectedId, out var selected);
-            current = body; pose = default; detailedCount = 0; detailedIds.Clear();
+            colonySpacing.Clear();
             for (int i = 0; i < simulation.Count; i++) {
-                var c = simulation.GetCell(i); if (!Visible(c)) continue;
-                var a = animations[c.Id]; var p = Position(c); var r = Rotation(c);
-                float phase = Phase(c, a), s = c.Genes.Size * Mathf.Lerp(.55f, 1, a.Growth);
-                // Per-cell LOD plus a hard budget. Selection always receives full detail.
-                Vector3 cameraDelta = p - cameraFocus; cameraDelta.x = Observation.PeriodicDelta(cameraDelta.x, world); cameraDelta.z = Observation.PeriodicDelta(cameraDelta.z, world);
-                bool detail = closeView && (c.Id == selectedId || (cameraDelta.sqrMagnitude < 120 && detailedCount < 64));
-                if (detail) { detailedCount++; detailedIds.Add(c.Id); }
-                var cellPose = MembranePose.From(a, time, phase).WithGenome(c.Genes); Color color = Tint(c, mode);
-                float streaming = .008f * a.Activity * (1 - a.Stress * .6f);
-                var drift = new Vector3(Mathf.Sin(phase * .3f), .3f * Mathf.Sin(phase * .2f), Mathf.Cos(phase * .3f)) * streaming;
-                var nucleus = new Vector3(.20f+.06f*c.Genes.Predation,.19f,.15f+.04f*c.Genes.Membrane)*s;
-                Add(p + r * Interior(cellPose, drift, s), r, nucleus, Color.Lerp(color,new Color(.36f,.35f,.43f),.5f));
-                if (!detail) continue;
-                Add(p + r * Interior(cellPose, drift + new Vector3(.03f,.08f,.04f), s), r, Vector3.one * .07f * s, new Color(.8f,.8f,1));
-                for (int j = 0; j < 3 + (int)(c.Genes.Uptake * 1.4f); j++) {
-                    float angle = j * 2.39996f + c.Id;
-                    Vector3 point = new Vector3(Mathf.Cos(angle)*.19f, .045f*Mathf.Sin(angle), Mathf.Sin(angle)*.18f) + drift * Mathf.Sin(j + phase * .15f);
-                    Add(p + r * Interior(cellPose, point, s), r * Quaternion.Euler(0, j * 45, 20), new Vector3(.10f,.065f,.06f) * s, Color.Lerp(color,Color.white,.35f));
-                }
-                if (c.Genes.Photosynthesis > .25f) for (int j = 0; j < 3+(int)(c.Genes.Photosynthesis*5); j++) {
-                    float angle = j * 2.39996f + c.Id;
-                    var point = new Vector3(Mathf.Cos(angle)*.16f,.11f,Mathf.Sin(angle)*.16f) + drift;
-                    Add(p + r * Interior(cellPose,point,s),r * Quaternion.Euler(0,j*45,0),new Vector3(.13f,.035f,.08f)*s,
-                        Color.Lerp(new Color(.08f,.3f,.16f),new Color(.4f,1,.3f),a.Light));
-                }
-                if (c.Genes.Predation>.4f) for(int j=0;j<2;j++) {
-                    var vacuole=new Vector3(.11f-j*.21f,.08f,-.1f)+drift;
-                    Add(p+r*Interior(cellPose,vacuole,s),r,new Vector3(.12f,.1f,.11f)*s,
-                        Color.Lerp(new Color(.44f,.28f,.17f),new Color(.8f,.54f,.25f),a.Feeding(time)));
-                }
-                if (c.Genes.Predation > .2f) {
-                    float bite = a.Attack(time), opening = .1f + .08f * bite;
-                    var aim = Quaternion.Euler(0,-a.AttackAngle*Mathf.Rad2Deg*bite,0);
-                    for (int side = -1; side <= 1; side += 2)
-                        Add(p + r * (aim * Surface(cellPose,.48f+.07f*bite,.015f,side*opening,s)),r * aim * Quaternion.Euler(0,side*(28-35*bite),0),
-                            new Vector3(.24f,.055f,.045f)*s*c.Genes.Predation,new Color(.95f,.4f,.18f));
-                }
-                if (c.Genes.Membrane > .35f) for (int j = 0; j < 6; j++) {
-                    float angle = j * Mathf.PI / 3;
-                    Add(p + r * Surface(cellPose,Mathf.Cos(angle)*.47f,.09f,Mathf.Sin(angle)*.47f,s),r * Quaternion.Euler(0,-angle*Mathf.Rad2Deg,0),
-                        new Vector3(.065f,.10f,.17f)*s*c.Genes.Membrane*(1+.15f*a.Defense),Color.Lerp(new Color(.8f,.67f,.38f),new Color(1,.85f,.4f),a.Defense));
-                }
-                DrawMotors(c,a,cellPose,p,r,s,phase,color);
-                // One finite capture -> internal vacuole -> digestion cycle per confirmed intake window.
-                double foodAge = time - a.FeedAt;
-                if (foodAge >= 0 && foodAge < 1.2) {
-                    float t = (float)(foodAge/1.2), capture = Mathf.SmoothStep(0,1,Mathf.Clamp01(t/.5f));
-                    float radius = Mathf.Lerp(.56f,.14f,capture);
-                    var point = new Vector3(Mathf.Cos(a.ContactAngle)*radius,.04f,Mathf.Sin(a.ContactAngle)*radius);
-                    Vector3 local = capture < .8f ? Surface(cellPose,point.x,point.y,point.z,s) : Interior(cellPose,point,s);
-                    float digest = 1 - Mathf.SmoothStep(0,1,Mathf.Clamp01((t-.65f)/.35f));
-                    Add(p+r*local,r,Vector3.one*.065f*s*digest,new Color(.45f,1,.65f));
-                    if (t > .4f) Add(p+r*Interior(cellPose,point*.65f,s),r,new Vector3(.12f,.09f,.11f)*s*Mathf.Sin(t*Mathf.PI),new Color(.3f,.65f,.48f));
-                }
-                if (Mathf.Abs(c.TransportLastStep) > .00001f && byId.TryGetValue(c.BondParentId,out var donor)) {
-                    Vector3 delta = Periodic(Position(donor)-p); float t = Mathf.Repeat(visualTime*.8f+c.Id*.31f,1);
-                    if (c.TransportLastStep > 0) t = 1-t;
-                    Add(p+delta*t+Vector3.up*.09f,r,Vector3.one*.035f*s,new Color(.75f,1,.7f));
-                }
+                var cell = simulation.GetCell(i);
+                if (cell.BondParentId <= 0 || !byId.TryGetValue(cell.BondParentId, out var parent)) continue;
+                float distance = Periodic(Position(cell) - Position(parent)).magnitude;
+                RecordSpacing(cell.Id, distance);
+                RecordSpacing(parent.Id, distance);
             }
-            // Selection is independent of LOD and never animates biology.
-            if (selected.Id > 0) for (int i = 0; i < simulation.Count; i++) {
-                var c = simulation.GetCell(i); if (!Visible(c) || !Observation.SameOrganism(selected,c)) continue;
-                float s = c.Genes.Size*Mathf.Lerp(.55f,1,animations[c.Id].Growth);
-                for (int j = 0; j < 12; j++) {
-                    float angle = j*Mathf.PI/6;
-                    var outline = MembranePose.From(animations[c.Id],time,Phase(c,animations[c.Id])).WithGenome(c.Genes);
-                    Add(Position(c)+Rotation(c)*Surface(outline,Mathf.Cos(angle)*.64f,.03f,Mathf.Sin(angle)*.64f,s),Quaternion.identity,Vector3.one*.025f*s,new Color(.55f,1,1));
-                }
-            }
-            Flush(); current = membrane; highMembrane = false;
-            for (int i = 0; i < remnants.Length; i++) {
-                var remnant = remnants[i]; float age = (float)(time-remnant.Time);
-                if (remnant.Size <= 0 || age < 0 || age > 1.4f) continue;
-                if (Periodic(remnant.Position-cameraFocus).sqrMagnitude > visibleRadius*visibleRadius) continue;
-                var color = remnant.Color; color.a = .25f*(1-age/1.4f);
-                pose = remnant.Pose; pose.Amplitude += age*.025f;
-                // Collapse and shader erosion; no locomotor activity, decorative resources, or energy writes.
-                Add(remnant.Position,remnant.Rotation,new Vector3(.82f,.65f*(1-age*.3f),.76f)*remnant.Size,color,age/1.4f);
+            byId.TryGetValue(selectedId, out var selected);
+            current = body; currentMesh = detailMesh;
+            detailedIds.Clear();
+            if (closeView && selected.Id > 0) detailedIds.Add(selected.Id);
+            for (int i = 0; i < simulation.Count; i++) {
+                var cell = simulation.GetCell(i);
+                if (!Visible(cell)) continue;
+                var animation = animations[cell.Id];
+                var position = Position(cell);
+                var rotation = Rotation(cell);
+                var genes = cell.Genes;
+                var shape = CellMorphology.Describe(genes);
+                float size = BodySize(cell, shape, animation.Growth);
+                bool attached = cell.BondParentId > 0 && byId.TryGetValue(cell.BondParentId, out _);
+                bool detail = closeView && (cell.Id == selectedId ||
+                    (detailedIds.Count < 64 && Periodic(position - cameraFocus).sqrMagnitude < 120));
+                if (detail) detailedIds.Add(cell.Id);
+                int lod = detail ? 1 : 0;
+                int variant = CellMorphology.Variant(shape);
+                var surface = SurfaceMesh(variant, lod).Descriptor;
+                var scale = Scale(shape, surface, size);
+                var pulse = Pulse(shape, animation, time);
+                Color color = Tint(cell, mode);
+                color = Color.Lerp(color, new Color(.65f, .25f, .8f), animation.Stress * .2f);
+                color = Color.Lerp(color, new Color(1, .85f, .4f), animation.Defense * .34f);
+                color = Color.Lerp(color, new Color(.4f, 1, .8f), animation.Repair * .2f);
+                color = Color.Lerp(color, new Color(1, .18f, .1f), animation.Damage(time) * .4f);
+                color *= .86f + .14f * animation.Activity;
+                color.a = 1;
+
+                draws[variant, lod].Add(new CellDraw {
+                    Position = position, Rotation = rotation, Scale = scale, Color = color, Pulse = pulse,
+                    Anatomy = new Vector4(genes.Photosynthesis, genes.Predation, genes.Membrane, genes.Uptake),
+                    Interior = Point(surface.InteriorRadii) * .78f,
+                    Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, detail ? 1 : 0)
+                });
+
+                if (detail) DrawMotors(genes, shape, surface, pulse, animation, position, rotation, scale, size, color);
+                if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
+                if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
+                    DrawSelection(surface, pulse, position, rotation, scale, size, detail);
             }
             Flush();
-            for (int tier = 0; tier < 2; tier++) {
-                highMembrane = tier == 1;
-                for (int i = 0; i < simulation.Count; i++) {
-                    var c = simulation.GetCell(i); if (!Visible(c) || detailedIds.Contains(c.Id) != highMembrane) continue;
-                    var a = animations[c.Id]; var p = Position(c); var r = Rotation(c);
-                    float s = c.Genes.Size*Mathf.Lerp(.55f,1,a.Growth);
-                    pose = MembranePose.From(a,time,Phase(c,a)).WithGenome(c.Genes);
-                    Color color = Tint(c,mode);
-                    color = Color.Lerp(color,new Color(.65f,.25f,.8f),a.Stress*.2f);
-                    color = Color.Lerp(color,new Color(1,.85f,.4f),a.Defense*.4f);
-                    color = Color.Lerp(color,new Color(.4f,1,.8f),a.Repair*.2f);
-                    color = Color.Lerp(color,new Color(1,.18f,.1f),a.Damage(time)*.4f);
-                    color *= .82f+.18f*a.Activity; color.a = .43f+.2f*c.Genes.Membrane;
-                    Add(p,r,new Vector3(.82f,.65f,.76f)*s,color);
-                    pose = default;
-                    if (c.BondParentId > 0 && byId.TryGetValue(c.BondParentId,out var parent)) {
-                        Vector3 delta = Periodic(Position(parent)-p);
-                        // Curved, anchored connector: endpoints stay on the true interpolated centers.
-                        Vector3 last = p; float thickness = .13f*Mathf.Min(s,parent.Genes.Size);
-                        int segments = closeView ? 4 : 1;
-                        for (int j = 1; j <= segments; j++) {
-                            float t = j/(float)segments;
-                            float compliance=.035f*a.Turn+.015f*Mathf.Sin((float)a.Phase*.25f+c.TissueSlot*.4f);
-                            Vector3 bend = new Vector3(-delta.z,0,delta.x).normalized * Mathf.Sin(t*Mathf.PI) * s * compliance;
-                            Vector3 next = p+delta*t+bend;
-                            Segment(last,next,thickness,color); last = next;
-                        }
+            current = membrane;
+            for (int variant = 0; variant < CellMorphology.VariantCount; variant++)
+                for (int lod = 0; lod < 2; lod++) {
+                    var batch = draws[variant, lod];
+                    if (batch.Count == 0) continue;
+                    currentMesh = SurfaceMesh(variant, lod).Mesh;
+                    foreach (var cell in batch)
+                        Add(cell.Position, cell.Rotation, cell.Scale, cell.Color, cell.Pulse, cell.Anatomy, cell.Interior, cell.Cavity);
+                    Flush();
+                    batch.Clear();
+                }
+        }
+
+        void RecordSpacing(int id, float distance)
+        {
+            if (!colonySpacing.TryGetValue(id, out float old) || distance < old) colonySpacing[id] = distance;
+        }
+
+        float BodySize(Cell cell, MorphologyDescriptor shape, float growth)
+        {
+            float size = cell.Genes.Size * Mathf.Lerp(.55f, 1, growth);
+            if (!colonySpacing.TryGetValue(cell.Id, out float spacing)) return size;
+            // Keep individual membranes visible inside a colony whose biology uses smaller contact spacing.
+            float diameter = Mathf.Max(shape.Length, shape.Width) * 1.12f;
+            return Mathf.Min(size, Mathf.Max(.12f * size, spacing * .92f / diameter));
+        }
+
+        static Vector3 Socket(MorphologyDescriptor surface, Vector4 pulse, float angle, Vector3 scale, bool detail)
+        {
+            float polar = Mathf.Acos(Mathf.Cos(angle));
+            float azimuth = Mathf.Sin(angle) >= 0 ? Mathf.PI * .5f : Mathf.PI * 1.5f;
+            return Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail)), pulse), scale);
+        }
+
+        void DrawSelection(MorphologyDescriptor surface, Vector4 pulse, Vector3 position, Quaternion rotation, Vector3 scale, float size, bool detail)
+        {
+            for (int j = 0; j < 12; j++) {
+                float angle = j * Mathf.PI / 6;
+                Vector3 socket = Socket(surface, pulse, angle, scale, detail);
+                Vector3 mark = socket + new Vector3(Mathf.Cos(angle), .08f, Mathf.Sin(angle)) * (.08f * size);
+                Add(position + rotation * mark, Quaternion.identity, Vector3.one * (.045f * size), new Color(.55f, 1, 1));
+            }
+        }
+
+        void DrawMotors(Genome genes, MorphologyDescriptor shape, MorphologyDescriptor surface, Vector4 pulse,
+            CellAnimation animation, Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color)
+        {
+            if (shape.Family == MorphologyFamily.Flagellate) {
+                int count = genes.Speed >= 1.85f ? 2 : 1;
+                float length = .73f + .35f * Mathf.InverseLerp(1.2f, 2.8f, genes.Speed);
+                for (int motor = 0; motor < count; motor++) {
+                    float tip = count == 1 ? 0 : (motor == 0 ? -.16f : .16f);
+                    Vector3 root = Socket(surface, pulse, Mathf.PI + tip, scale);
+                    Vector3 last = center + rotation * (root + Vector3.right * (.025f * size));
+                    for (int j = 1; j <= 10; j++) {
+                        float t = j / 10f;
+                        float wave = Mathf.Sin(t * 10 - pulse.x + motor * 1.3f) * (.04f + .09f * animation.Drive) * t;
+                        Vector3 next = center + rotation * (root + new Vector3(-t * length, .06f * t, wave - tip * t) * size);
+                        Segment(last, next, .031f * size * (1 - .55f * t), color);
+                        last = next;
                     }
                 }
-                Flush();
+            }
+            if (shape.Family != MorphologyFamily.Ciliate) return;
+            int cilia = 16 + 2 * Mathf.RoundToInt(Mathf.Clamp01(genes.Sensitivity) * 7);
+            for (int j = 0; j < cilia; j++) {
+                float angle = j * (2 * Mathf.PI / cilia);
+                Vector3 normal = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                Vector3 tangent = new Vector3(-normal.z, 0, normal.x);
+                Vector3 root = Socket(surface, pulse, angle, scale, true);
+                Vector3 last = center + rotation * (root - normal * (.035f * size));
+                for (int k = 1; k <= 2; k++) {
+                    float t = .5f * k;
+                    float wave = Mathf.Sin(pulse.x + angle * 3 - t * 1.4f);
+                    Vector3 next = center + rotation * (root + (normal * (.095f * t) + tangent * (.06f * t * wave)) * size);
+                    Segment(last, next, .016f * size, color);
+                    last = next;
+                }
             }
         }
-        void DrawMotors(Cell c, CellAnimation a, MembranePose p, Vector3 center, Quaternion rotation, float size, float phase, Color color)
+
+        void DrawBond(Cell cell, Cell parent, Vector3 position, float size, bool closeView, Color color, CellAnimation animation)
         {
-            if (a.Target.Flagellum) {
-                Vector3 last = center+rotation*Surface(p,-.5f,0,0,size);
-                for (int j = 1; j <= 12; j++) {
-                    float t = j/12f;
-                    MotorCurves.Flagellum(t,phase,a.Drive,a.Activity,a.Turn,out float x,out float z);
-                    Vector3 rootOffset = Surface(p,-.5f,0,0,size)-new Vector3(-.41f,0,0)*size;
-                    Vector3 next = center+rotation*(new Vector3(x*.82f,0,z*.76f)*size+rootOffset);
-                    Segment(last,next,.025f*size*(1-.65f*t),color); last = next;
-                }
+            Vector3 delta = Periodic(Position(parent) - position);
+            Vector3 last = position;
+            float smaller = Mathf.Min(size, parent.Genes.Size);
+            float cohesion = Mathf.Min(cell.Genes.Adhesion, parent.Genes.Adhesion);
+            float sheath = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.58f, .92f, cohesion))
+                * Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane);
+            // Cohesive tissues have a continuous wall at real junctions, while cell membranes remain distinct.
+            float thickness = Mathf.Lerp(.11f, .29f, sheath) * smaller;
+            int segments = closeView ? 3 : 1;
+            for (int j = 1; j <= segments; j++) {
+                float t = j / (float)segments;
+                Vector3 bend = new Vector3(-delta.z, 0, delta.x).normalized * Mathf.Sin(t * Mathf.PI) * size * .025f * animation.Turn;
+                Vector3 next = position + delta * t + bend;
+                Segment(last, next, thickness, color);
+                last = next;
             }
-            if (a.Target.Cilia) for (int j = 0; j < 12; j++) {
-                float angle = j*Mathf.PI/6;
-                Vector3 origin = Surface(p,Mathf.Cos(angle)*.5f,0,Mathf.Sin(angle)*.5f,size);
-                Vector3 raw = new Vector3(Mathf.Cos(angle)*.41f,0,Mathf.Sin(angle)*.38f)*size;
-                Vector3 last = center+rotation*origin;
-                for (int k = 1; k <= 3; k++) {
-                    MotorCurves.Cilium(k/3f,angle,phase,a.Drive,a.Activity,a.Turn,out float x,out float z);
-                    Vector3 next = center+rotation*(new Vector3(x*.82f,0,z*.76f)*size+origin-raw);
-                    Segment(last,next,.014f*size,color); last = next;
-                }
-            }
+            if (!closeView || Mathf.Abs(cell.TransportLastStep) <= .00001f) return;
+            float flow = Mathf.Repeat(visualTime * .8f + cell.Id * .31f, 1);
+            if (cell.TransportLastStep > 0) flow = 1 - flow;
+            Add(position + delta * flow + Vector3.up * (.35f * thickness), Quaternion.identity,
+                Vector3.one * (.065f * smaller), new Color(.75f, 1, .7f));
         }
+
         Vector3 Periodic(Vector3 delta)
         {
             delta.x = Observation.PeriodicDelta(delta.x,world); delta.z = Observation.PeriodicDelta(delta.z,world); return delta;
@@ -352,28 +435,29 @@ namespace Evolution.Runtime
             Vector3 d = b-a;
             if (d.sqrMagnitude > .00000001f) Add((a+b)*.5f,Quaternion.FromToRotation(Vector3.right,d),new Vector3(d.magnitude+thickness,thickness,thickness),color);
         }
-        void Add(Vector3 p, Quaternion rotation, Vector3 scale, Color color, float decay = 0)
+        void Add(Vector3 position, Quaternion rotation, Vector3 scale, Color color, Vector4 pulse = default,
+            Vector4 anatomy = default, Vector4 interior = default, Vector4 cavity = default)
         {
-            p.x = cameraFocus.x+Observation.PeriodicDelta(p.x-cameraFocus.x,world); p.z = cameraFocus.z+Observation.PeriodicDelta(p.z-cameraFocus.z,world);
-            matrices[used] = Matrix4x4.TRS(p,rotation,scale); colors[used] = color;
-            shapes[used] = new Vector4(pose.Amplitude,pose.Phase,pose.Stretch,pose.Pinch);
-            motors[used] = new Vector4(pose.Drive,pose.Turn,pose.Acceleration,pose.Amoeba);
-            responses[used] = new Vector4(pose.Feed,pose.Damage,pose.Defense,pose.Stress);
-            contacts[used] = new Vector4(pose.ContactX,pose.ContactZ,pose.InjuryX,pose.InjuryZ);
-            vitals[used] = new Vector4(pose.Repair,pose.Breath,decay,pose.Taper);
-            anatomies[used] = new Vector4(pose.Axial,pose.Flatness,pose.Breadth,pose.Lobes);
-            phenotypes[used] = new Vector4(pose.Photo,pose.Predator,pose.Shell,pose.Pattern);
+            position = cameraFocus + Periodic(position - cameraFocus);
+            matrices[used] = Matrix4x4.TRS(position, rotation, scale);
+            colors[used] = color; pulses[used] = pulse; anatomies[used] = anatomy; interiors[used] = interior; cavities[used] = cavity;
             if (++used == matrices.Length) Flush();
         }
+
         void Flush()
         {
             if (used == 0) return;
-            properties.SetVectorArray("_Shape",shapes); properties.SetVectorArray("_Motor",motors);
-            properties.SetVectorArray("_Response",responses); properties.SetVectorArray("_Contact",contacts); properties.SetVectorArray("_Vital",vitals);
-            properties.SetVectorArray("_Anatomy",anatomies);
-            properties.SetVectorArray("_Phenotype",phenotypes);
-            properties.SetVectorArray("_InstanceColor",colors); properties.SetFloat("_WorldSize",world);
-            Graphics.DrawMeshInstanced(current == membrane && highMembrane ? membraneMesh : mesh,0,current,matrices,used,properties,ShadowCastingMode.Off,false);
+            properties.SetVectorArray("_InstanceColor", colors);
+            if (current == membrane) {
+                LastBodyCount += used;
+                properties.SetVectorArray("_Pulse", pulses);
+                properties.SetVectorArray("_Anatomy", anatomies);
+                properties.SetVectorArray("_Interior", interiors);
+                properties.SetVectorArray("_Cavity", cavities);
+            } else {
+                properties.SetFloat("_WorldSize", world);
+            }
+            Graphics.DrawMeshInstanced(currentMesh, 0, current, matrices, used, properties, ShadowCastingMode.Off, false);
             used = 0;
         }
     }
