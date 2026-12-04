@@ -30,10 +30,8 @@ namespace Evolution.Editor
                 throw new BuildFailedException("Linux build module is missing from the selected GameCI image.");
 
             PrototypeSetup.CreatePrototype();
-            // Retain the legacy startup/input smoke test and include the real 3D
-            // game for the opt-in in-player URP capture in the same IL2CPP build.
-            var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path)
-                .Concat(new[] { "Assets/Evolution/Scenes/WaterPrototype3D.unity" }).Distinct().ToArray();
+            // The player has one simulation scene; 3D is only the selected-cell microscope.
+            var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
             if (scenes.Length == 0 || scenes.Any(scene => !File.Exists(scene)))
                 throw new BuildFailedException("Verification build requires existing, enabled scenes.");
 

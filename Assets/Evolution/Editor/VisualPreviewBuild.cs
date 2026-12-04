@@ -1,40 +1,44 @@
 using System;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 
 namespace Evolution.Editor
 {
-    // Only the opt-in Visual Preview workflow builds this isolated scene/player.
+    // Builds the enabled gameplay scenes for Linux verification.
     public static class VisualPreviewBuild
     {
         public static void Build()
         {
             if (UnityEngine.Application.unityVersion != "6000.6.9f1")
-                throw new BuildFailedException("Visual Preview requires Unity 6000.6.9f1.");
+                throw new BuildFailedException("Linux verification requires Unity 6000.6.9f1.");
             PrototypeSetup.CreatePrototype();
             ConfigurePlayerGraphics();
             var arguments = Environment.GetCommandLineArgs();
             int index = Array.IndexOf(arguments, "-customBuildPath");
             if (index < 0 || index + 1 >= arguments.Length)
                 throw new BuildFailedException("Missing -customBuildPath.");
+
+            var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+            if (scenes.Length != 1 || scenes[0] != "Assets/Evolution/Scenes/CellPrototype.unity")
+                throw new BuildFailedException("Linux player must contain only the main simulation scene.");
+
+            PlayerSettings.productName = "EVOLUTION_BUILD_TMP_20261124";
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { "Assets/Evolution/Scenes/WaterPrototype3D.unity" },
+                scenes = scenes,
                 locationPathName = arguments[index + 1],
                 target = BuildTarget.StandaloneLinux64,
                 options = BuildOptions.None
             });
             if (result.summary.result != BuildResult.Succeeded)
-                throw new BuildFailedException("Water Visual Preview player build failed.");
+                throw new BuildFailedException("Linux player build failed.");
         }
 
-        // Both Mono previews and the real IL2CPP verification player use runtime
-        // instanced materials. Their shader variants must survive build stripping.
+        // Keep runtime-instanced shader variants through build stripping.
         internal static void ConfigurePlayerGraphics()
         {
-            // The prototype creates instanced materials at runtime, so scene usage cannot
-            // tell the build stripper that INSTANCING_ON is needed.
             var graphics = new SerializedObject(UnityEngine.Rendering.GraphicsSettings.GetGraphicsSettings());
             var instancing = graphics.FindProperty("m_InstancingStripping") ?? graphics.FindProperty("m_InstancingVariants");
             if (instancing == null)

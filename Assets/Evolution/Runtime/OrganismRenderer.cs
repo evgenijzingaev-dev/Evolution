@@ -124,28 +124,28 @@ namespace Evolution.Runtime
         public static Color RoleColor(CellRole role)
         {
             switch (role) {
-                case CellRole.Feeding: return new Color(.3f, .95f, .65f);
-                case CellRole.Movement: return new Color(.22f, .75f, 1);
-                case CellRole.Defense: return new Color(1, .72f, .3f);
-                case CellRole.Reproduction: return new Color(.95f, .35f, .7f);
-                default: return new Color(.4f, .85f, .85f);
+                case CellRole.Feeding: return new Color(.24f, .98f, .62f);
+                case CellRole.Movement: return new Color(.18f, .72f, 1f);
+                case CellRole.Defense: return new Color(1f, .68f, .24f);
+                case CellRole.Reproduction: return new Color(1f, .32f, .68f);
+                default: return new Color(.38f, .82f, .94f);
             }
         }
         static Color StrategyColor(Cell c)
         {
             var g = c.Genes;
-            Color color = Color.Lerp(new Color(.2f, .65f, .85f), new Color(.2f, .95f, .35f), g.Photosynthesis);
-            color = Color.Lerp(color, new Color(.95f, .35f, .16f), g.Predation);
-            return Color.Lerp(color, new Color(.9f, .72f, .4f), g.Membrane * .5f);
+            Color color = Color.Lerp(new Color(.10f, .62f, .96f), new Color(.26f, .94f, .34f), g.Photosynthesis);
+            color = Color.Lerp(color, new Color(1f, .28f, .15f), g.Predation);
+            return Color.Lerp(color, new Color(1f, .78f, .32f), g.Membrane * .48f);
         }
         static Color NaturalColor(Cell c)
         {
             var g=c.Genes;
-            Color color=Color.Lerp(new Color(.36f,.64f,.65f),new Color(.32f,.64f,.34f),g.Photosynthesis);
-            color=Color.Lerp(color,new Color(.78f,.43f,.29f),g.Predation*.85f);
-            color=Color.Lerp(color,new Color(.67f,.61f,.4f),g.Membrane*.65f);
-            color=Color.Lerp(color,new Color(.35f,.63f,.75f),Mathf.Clamp01((g.Speed-1)/2)*.35f);
-            return Color.Lerp(color,RoleColor(c.Role),c.Specialization*.28f);
+            Color color=Color.Lerp(new Color(.20f,.72f,.88f),new Color(.36f,.90f,.34f),g.Photosynthesis);
+            color=Color.Lerp(color,new Color(.98f,.38f,.22f),g.Predation*.9f);
+            color=Color.Lerp(color,new Color(.96f,.76f,.34f),g.Membrane*.58f);
+            color=Color.Lerp(color,new Color(.28f,.68f,.98f),Mathf.Clamp01((g.Speed-1)/2)*.32f);
+            return Color.Lerp(color,RoleColor(c.Role),c.Specialization*.24f);
         }
         Color Tint(Cell c, int mode) => mode == 4 ? NaturalColor(c) : mode == 3 ? Color.Lerp(StrategyColor(c), RoleColor(c.Role), c.Specialization * .55f) : mode == 1 ? Color.Lerp(new Color(.18f, .9f, .55f), new Color(1, .52f, .24f), c.Genes.OrganicSpecialization)
             : mode == 2 ? Color.Lerp(RoleColor(CellRole.Generalist), RoleColor(c.Role), c.Specialization)

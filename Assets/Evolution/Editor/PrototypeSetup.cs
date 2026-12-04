@@ -39,7 +39,7 @@ namespace Evolution.Editor
                 // Additive creation preserves any unsaved scene the user has open.
                 var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
                 UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);
-                new GameObject("Evolution Simulation", typeof(EvolutionRunner));
+                new GameObject("Evolution Simulation");
                 EditorSceneManager.SaveScene(scene, ScenePath);
             } else if (!Application.isBatchMode) {
                 var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(ScenePath);
@@ -47,8 +47,7 @@ namespace Evolution.Editor
                 UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);
             }
             EditorBuildSettings.scenes = new[] {
-                new EditorBuildSettingsScene(ScenePath, true),
-                new EditorBuildSettingsScene(WaterPrototypeSetup.ScenePath, true)
+                new EditorBuildSettingsScene(ScenePath, true)
             };
             AssetDatabase.SaveAssets();
         }

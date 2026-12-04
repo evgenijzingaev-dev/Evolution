@@ -1,15 +1,12 @@
 using Evolution.Core;
 using Evolution.Presentation;
-using Evolution.Volume;
 using Stopwatch = System.Diagnostics.Stopwatch;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.SceneManagement;
 namespace Evolution.Runtime
 {
     public sealed partial class EvolutionRunner : MonoBehaviour
     {
-        const string Ocean3DScene = "WaterPrototype3D";
         public int Seed = 42;
         public bool LivingOcean = true;
         public bool DynamicEcosystem = true;
@@ -27,17 +24,11 @@ namespace Evolution.Runtime
         Material cellsMaterial, membraneMaterial;
         OceanRenderer ocean;
         OceanLook oceanLook;
-        CrystalWaterLook inspectionLook;
-        VolumePainter inspectionPainter;
-        Suspension inspectionSuspension;
-        internal MicroscopeOceanSnapshot InspectionSnapshot { get; private set; }
-        int inspectionIndex;
         OceanAudio sound;
         Camera view;
         MicroscopeCamera rig;
         GameObject ownedCamera;
         AudioListener ownedListener;
-        AsyncOperation oceanSceneLoad;
         MicroscopeFrameClock clock;
         double visualTime;
         float limitedUntil;
@@ -50,12 +41,7 @@ namespace Evolution.Runtime
         public int SelectedId => selectedId;
         public EvolutionJourney Journey { get; private set; }
         public bool IsControlling => simulation != null && simulation.ControlledId != 0;
-        bool CanOpenOcean3D => Application.CanStreamedLevelBeLoaded(Ocean3DScene);
-        public AsyncOperation OpenOcean3D()
-        {
-            if (IsInspecting || !CanOpenOcean3D) return null;
-            return oceanSceneLoad ??= SceneManager.LoadSceneAsync(Ocean3DScene, LoadSceneMode.Single);
-        }
+
         public bool PlaySelected()
         {
             if (!simulation.TryControl(selectedId)) return false;
@@ -85,34 +71,15 @@ namespace Evolution.Runtime
         public bool IsInspecting => rig && rig.Inspecting;
         public bool InspectSelected()
         {
-            if (oceanSceneLoad != null || IsInspecting || simulation == null || !rig ||
+            if (IsInspecting || simulation == null || !rig ||
                 !Observation.TryFind(simulation, selectedId, out var cell)) return false;
 
             Vector3 center = organismRenderer.Position(cell);
-            if (!rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f))) return false;
-            InspectionSnapshot = new MicroscopeOceanSnapshot(simulation, VolumePainter.V(rig.FocusPoint), visualTime);
-            inspectionIndex = InspectionSnapshot.IndexOf(selectedId);
-            inspectionSuspension = new Suspension(512, unchecked((uint)Seed) ^ 0x8913u);
-            oceanLook.SetVisible(false);
-            inspectionLook = new CrystalWaterLook(transform, view);
-            inspectionPainter = new VolumePainter(inspectionLook);
-            return true;
+            return rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f));
         }
         public bool CloseInspection()
         {
-            if (!IsInspecting || !rig.EndInspection()) return false;
-            DisposeInspection();
-            oceanLook.SetVisible(true);
-            return true;
-        }
-        void DisposeInspection()
-        {
-            inspectionPainter?.Dispose();
-            inspectionLook?.Dispose();
-            inspectionPainter = null;
-            inspectionLook = null;
-            inspectionSuspension = null;
-            InspectionSnapshot = null;
+            return IsInspecting && rig.EndInspection();
         }
         void Start()
         {
@@ -120,8 +87,8 @@ namespace Evolution.Runtime
             cellsMaterial = MakeMaterial("InstancedCells"); membraneMaterial = MakeMaterial("CellMembrane");
             view = Camera.main;
             if (!view) { ownedCamera = new GameObject("Microscope Camera", typeof(Camera)); view = ownedCamera.GetComponent<Camera>(); view.tag = "MainCamera"; }
-            if (!FindFirstObjectByType<AudioListener>()) ownedListener = view.gameObject.AddComponent<AudioListener>();
-            view.backgroundColor = new Color(.055f, .22f, .25f); view.clearFlags = CameraClearFlags.SolidColor;
+            if (!FindAnyObjectByType<AudioListener>()) ownedListener = view.gameObject.AddComponent<AudioListener>();
+            view.backgroundColor = new Color(.055f, .22f, .32f); view.clearFlags = CameraClearFlags.SolidColor;
             oceanLook = new OceanLook(transform, view); oceanLook.Apply(cellsMaterial); oceanLook.Apply(membraneMaterial);
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
@@ -258,10 +225,12 @@ namespace Evolution.Runtime
         void RenderFrame()
         {
             if (IsInspecting) {
-                inspectionSuspension.Step(0, InspectionSnapshot.Time, VolumePainter.V(view.transform.position), null, 0);
-                inspectionLook.SetFocus(Vector3.Distance(view.transform.position, rig.RenderedFocus), false);
-                inspectionPainter.Draw(InspectionSnapshot, inspectionSuspension, view, 1, true, false, false, inspectionIndex,
-                    maxGrainsPerCloud: 2);
+                // The microscope is only a camera mode over the live simulation.
+                // Reuse the exact same renderer, genome-to-shape mapping and pigment palette.
+                organismRenderer.Draw(simulation, colorMode, activeSettings.WorldSize, selectedId, visualTime,
+                    clock.Blend, rig.Distance, rig.RenderedFocus, true);
+                ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
+                if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
                 sound.Tick(simulation, selectedId, SoundVolume, true);
                 return;
             }
@@ -275,7 +244,6 @@ namespace Evolution.Runtime
         }
         void OnDestroy()
         {
-            DisposeInspection();
             Destroy(mesh); Destroy(membraneMesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
