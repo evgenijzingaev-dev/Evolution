@@ -39,7 +39,9 @@ namespace Evolution.Presentation
                         + .052f * (float)Math.Cos(3.7f * azimuth - 1.2f * t);
                     float pseudopods = PseudopodExtension(descriptor, polar, azimuth);
                     float stretch = asymmetry + pseudopods;
-                    x *= stretch;
+                    // The polar caps are single shared vertices. Fade axial deformation to
+                    // zero there, while retaining the full radial extension of each pseudopod.
+                    x *= 1 + (stretch - 1) * radius;
                     radius *= stretch;
                     break;
                 case MorphologyFamily.Ciliate:
