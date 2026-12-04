@@ -135,15 +135,38 @@ Shader "Evolution/CellMembrane"
                 half edge = 1 - saturate(dot(n, eye));
                 half grain = SAMPLE_TEXTURE2D(_MicroTex, sampler_MicroTex, p.xz * 2.2 + p.y * float2(.76,.97)).r;
                 half3 albedo = tint * (.84 + .24 * grain);
+                // Each family has its own surface signature; avoid one generic membrane material.
+                if (family == 0) {
+                    half mottling = .5h + .5h * sin(p.x * 7.5 + sin(p.z * 8 + p.y * 5));
+                    albedo = lerp(albedo, tint * .78 + half3(.12,.07,.09), mottling * .14h);
+                } else if (family == 1) {
+                    half pellicle = .5h + .5h * cos(p.x * 18 + sin(p.z * 9) * .8);
+                    albedo = lerp(albedo, tint * .74 + half3(.07,.10,.11), pellicle * .12h);
+                } else if (family == 2) {
+                    half polarCollar = smoothstep(.56,.84,p.x);
+                    albedo = lerp(albedo, tint * .82 + half3(.07,.12,.12), polarCollar * .16h);
+                } else if ((family >= 3 && family <= 5) || family == 7) {
+                    // Subtle peptidoglycan bands and thicker polar wall regions.
+                    half wall = .5h + .5h * cos(p.x * 26 + sin(p.z * 14) * .45);
+                    half poles = smoothstep(.60,.82,abs(p.x));
+                    albedo = lerp(albedo, tint * .76 + half3(.09,.07,.045), wall * .12h);
+                    albedo = lerp(albedo, tint * .70 + half3(.14,.11,.07), poles * .18h);
+                    if (family == 7) {
+                        half coccalWall = .5h + .5h * cos(length(p.xz) * 24);
+                        albedo = lerp(albedo, tint * .72 + half3(.12,.09,.06), coccalWall * .16h);
+                    }
+                }
                 if (cavity.w > .5) {
                     float3 direction = TransformWorldToObjectDir(-eye);
                     float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                     albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, albedo);
                 }
                 if (family == 6) {
-                    // Silica ribs follow the cross sections of the real frustule.
+                    // Fine silica striae plus the central raphe on the diatom frustule.
                     half ribs = smoothstep(.74,.97,cos(p.x * 84));
+                    half raphe = 1 - smoothstep(.018,.055,abs(p.z));
                     albedo = lerp(albedo, tint * .42 + half3(.29,.25,.125), ribs * .6);
+                    albedo = lerp(albedo, half3(.66,.73,.68), raphe * .24);
                 }
                 albedo *= 1 - edge * edge * (.17 + .22 * anatomy.z);
                 half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .15);
