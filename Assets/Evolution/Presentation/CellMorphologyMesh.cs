@@ -75,8 +75,10 @@ namespace Evolution.Presentation
                     // capsule profile keeps the valve broad through its middle and tapered at both poles.
                     radius = CapsuleRadius(t, 4);
                     float girdle = 1 + (float)(.28 * descriptor.Protrusion * Math.Cos(24 * polar));
-                    float areolae = 1 + (float)(.18 * descriptor.Protrusion * Math.Cos(12 * azimuth + .7 * Math.Cos(4 * polar)));
-                    radius *= girdle * areolae;
+                    float areolae = 1 + (float)(.18 * descriptor.Protrusion *
+                        Math.Cos(12 * azimuth) * Math.Cos(.7 * Math.Cos(4 * polar)));
+                    float girdleBand = (float)Math.Exp(-Math.Pow(Math.Cos(azimuth) / .12, 2));
+                    radius *= girdle * areolae * (1 + .12f * descriptor.Protrusion * girdleBand);
                     width = .78f + .22f * (1 - t * t);
                     height = .72f + .28f * (1 - t * t);
                     break;
