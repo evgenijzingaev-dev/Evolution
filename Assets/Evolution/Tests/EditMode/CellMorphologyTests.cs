@@ -57,6 +57,35 @@ namespace Evolution.Tests
         }
 
         [Test]
+        public void AmoebaCapsAreSingleVerticesAndDiatomFrustuleIsBilateral()
+        {
+            for (int variant = 0; variant < 3; variant++) {
+                var amoeba = CellMorphology.DescribeVariant(variant);
+                var pole = CellMorphology.SampleSurface(amoeba, 0, 0);
+                foreach (float azimuth in new[] { .2f, 1.1f, 2.7f, 4.9f, 6.1f }) {
+                    var point = CellMorphology.SampleSurface(amoeba, 0, azimuth);
+                    Assert.AreEqual(pole.X, point.X, 1e-5f, "Amoeba north pole must be a single vertex.");
+                    Assert.AreEqual(pole.Y, point.Y, 1e-5f, "Amoeba north pole must be a single vertex.");
+                    Assert.AreEqual(pole.Z, point.Z, 1e-5f, "Amoeba north pole must be a single vertex.");
+                }
+            }
+
+            for (int variant = (int)MorphologyFamily.Diatom * 3;
+                variant < ((int)MorphologyFamily.Diatom + 1) * 3; variant++) {
+                var diatom = CellMorphology.DescribeVariant(variant);
+                foreach (float polar in new[] { .25f, .8f, 1.4f, 2.2f, 2.85f }) {
+                    foreach (float azimuth in new[] { .15f, .7f, 1.6f, 2.8f }) {
+                        var point = CellMorphology.SampleSurface(diatom, polar, azimuth);
+                        var mirror = CellMorphology.SampleSurface(diatom, polar, -azimuth);
+                        Assert.AreEqual(point.X, mirror.X, 1e-5f, "Diatom longitudinal profile must be symmetric.");
+                        Assert.AreEqual(point.Y, mirror.Y, 1e-5f, "Diatom valves must be bilaterally symmetric.");
+                        Assert.AreEqual(point.Z, -mirror.Z, 1e-5f, "Diatom side walls must mirror across the raphe.");
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void CurvedRodFormsAnArcAndSpiralHasAtLeastThreeTurns()
         {
             var curved = CellMorphology.DescribeVariant((int)MorphologyFamily.CurvedRod * 3);
