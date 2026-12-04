@@ -151,7 +151,15 @@ Shader "Evolution/CellMembrane"
                     half poles = smoothstep(.60,.82,abs(p.x));
                     albedo = lerp(albedo, tint * .76 + half3(.09,.07,.045), wall * .12h);
                     albedo = lerp(albedo, tint * .70 + half3(.14,.11,.07), poles * .18h);
-                    if (family == 7) {
+                    if (family == 4) {
+                        // A soft, offset sheath pattern follows the comma-shaped vibrio wall.
+                        half commaSheath = .5h + .5h * cos(p.x * 19 + p.z * 11 + sin(p.x * 8) * .7h);
+                        albedo = lerp(albedo, tint * .68 + half3(.12,.08,.04), commaSheath * .18h);
+                    } else if (family == 5) {
+                        // Helical surface ridges echo the organism's three-dimensional turns.
+                        half spiralSheath = .5h + .5h * cos(p.x * 27 + p.y * 17 + p.z * 21);
+                        albedo = lerp(albedo, tint * .55 + half3(.16,.13,.09), spiralSheath * .24h);
+                    } else if (family == 7) {
                         half coccalWall = .5h + .5h * cos(length(p.xz) * 24);
                         albedo = lerp(albedo, tint * .72 + half3(.12,.09,.06), coccalWall * .16h);
                     }
