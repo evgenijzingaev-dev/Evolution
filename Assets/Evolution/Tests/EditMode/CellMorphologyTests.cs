@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using Evolution.Core;
+using Evolution.Presentation;
+using NUnit.Framework;
+
+namespace Evolution.Tests
+{
+    public sealed class CellMorphologyTests
+    {
+        [Test]
+        public void SeededPopulationExpressesEveryFamilyAndKeepsContinuousInheritedProportions()
+        {
+            var simulation = new Simulation(new SimulationConfig { Ecosystem = true, InitialPopulation = 320 }, 42);
+            var counts = new int[8];
+            for (int i = 0; i < simulation.Count; i++) {
+                var cell = simulation.GetCell(i);
+                var descriptor = CellMorphology.Describe(cell.Genes);
+                counts[(int)descriptor.Family]++;
+                int variant = CellMorphology.Variant(descriptor);
+                Assert.AreEqual(descriptor.Family, CellMorphology.DescribeVariant(variant).Family);
+                Assert.AreEqual(variant, CellMorphology.Variant(CellMorphology.Describe(cell.Genes)));
+            }
+            foreach (int count in counts) Assert.Greater(count, 0, "A seeded population should include all visible forms.");
+
+            var genes = new Genome { Speed = 1.07f, Uptake = .77f, Membrane = .3f };
+            var first = CellMorphology.Describe(genes);
+            genes.Speed += .03f; genes.Uptake += .02f; genes.Membrane += .02f;
+            var second = CellMorphology.Describe(genes);
+            Assert.AreEqual(first.Family, second.Family);
+            Assert.AreEqual(CellMorphology.Variant(first), CellMorphology.Variant(second));
+            Assert.Greater(second.Length, first.Length);
+            Assert.Greater(second.Height, first.Height);
+            Assert.Greater(second.Width, first.Width);
+            Assert.Greater(second.Protrusion, first.Protrusion);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EveryMeshIsClosedOutwardAndFinite(bool detailed)
+        {
+            for (int variant = 0; variant < CellMorphology.VariantCount; variant++) {
+                var descriptor = CellMorphology.DescribeVariant(variant);
+                Assert.AreEqual(variant, CellMorphology.Variant(descriptor));
+                var mesh = CellMorphology.Build(descriptor, detailed);
+                string form = descriptor.Family.ToString();
+                var edges = new Dictionary<(int, int), (int, int)>();
+                double signedVolume = 0;
+                foreach (var vertex in mesh.Vertices) {
+                    Assert.IsTrue(Finite(vertex.X) && Finite(vertex.Y) && Finite(vertex.Z), form);
+                }
+                for (int i = 0; i < mesh.Triangles.Length; i += 3) {
+                    int ia = mesh.Triangles[i], ib = mesh.Triangles[i + 1], ic = mesh.Triangles[i + 2];
+                    var a = mesh.Vertices[ia]; var b = mesh.Vertices[ib]; var c = mesh.Vertices[ic];
+                    var normal = Cross(Difference(b, a), Difference(c, a));
+                    Assert.Greater(Dot(normal, normal), 1e-10f, form);
+                    signedVolume += Dot(a, Cross(b, c)) / 6d;
+                    CountEdge(edges, ia, ib); CountEdge(edges, ib, ic); CountEdge(edges, ic, ia);
+                }
+                foreach (var edge in edges.Values) {
+                    Assert.AreEqual(2, edge.Item1, form);
+                    Assert.AreEqual(0, edge.Item2, form);
+                }
+                Assert.AreEqual(2, mesh.Vertices.Length - edges.Count + mesh.Triangles.Length / 3, form);
+                Assert.Greater(signedVolume, .03, form);
+            }
+        }
+
+        [Test]
+        public void LowDetailUsesASubsetOfHighDetailVerticesAndBothHaveExactAttachmentPoints()
+        {
+            for (int variant = 0; variant < CellMorphology.VariantCount; variant++) {
+                var descriptor = CellMorphology.DescribeVariant(variant);
+                var near = CellMorphology.Build(descriptor, true);
+                var far = CellMorphology.Build(descriptor, false);
+                Assert.Less(far.Triangles.Length, near.Triangles.Length);
+                foreach (var vertex in far.Vertices) {
+                    Assert.IsTrue(Array.Exists(near.Vertices, other => {
+                        var delta = Difference(other, vertex);
+                        return Dot(delta, delta) < 1e-10f;
+                    }), descriptor.Family.ToString());
+                }
+                foreach (var parameter in new[] { (.13f, -.34f), (.81f, 6.21f), (1.97f, 1.42f), (3.09f, 4.65f) }) {
+                    var highPoint = CellMorphology.SampleSurface(descriptor, parameter.Item1, parameter.Item2, true);
+                    var lowPoint = CellMorphology.SampleSurface(descriptor, parameter.Item1, parameter.Item2, false);
+                    Assert.IsTrue(ContainsSurfacePoint(near, highPoint), descriptor.Family.ToString());
+                    Assert.IsTrue(ContainsSurfacePoint(far, lowPoint), descriptor.Family.ToString());
+                }
+            }
+        }
+
+        [Test]
+        public void InteriorEllipsoidsFitInsideEvenTheLowDetailMeshes()
+        {
+            for (int variant = 0; variant < CellMorphology.VariantCount; variant++) {
+                var descriptor = CellMorphology.DescribeVariant(variant);
+                var center = descriptor.InteriorCenter;
+                var radii = descriptor.InteriorRadii;
+                var mesh = CellMorphology.Build(descriptor, false);
+                for (int latitude = 0; latitude <= 8; latitude++) {
+                    float x = (float)Math.Cos(latitude * Math.PI / 8);
+                    float r = (float)Math.Sqrt(1 - x * x);
+                    for (int azimuth = 0; azimuth < 12; azimuth++) {
+                        double angle = azimuth * 2 * Math.PI / 12;
+                        var point = new MorphologyPoint(center.X + x * radii.X,
+                            center.Y + r * radii.Y * (float)Math.Cos(angle),
+                            center.Z + r * radii.Z * (float)Math.Sin(angle));
+                        Assert.IsTrue(IsInterior(mesh, point), descriptor.Family.ToString());
+                    }
+                }
+            }
+        }
+
+        static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+        static void CountEdge(Dictionary<(int, int), (int, int)> edges, int a, int b)
+        {
+            var key = (Math.Min(a, b), Math.Max(a, b));
+            edges.TryGetValue(key, out var current);
+            edges[key] = (current.Item1 + 1, current.Item2 + (a < b ? 1 : -1));
+        }
+
+        static MorphologyPoint Difference(MorphologyPoint a, MorphologyPoint b)
+            => new MorphologyPoint(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+
+        static MorphologyPoint Cross(MorphologyPoint a, MorphologyPoint b)
+            => new MorphologyPoint(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+        static float Dot(MorphologyPoint a, MorphologyPoint b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+        static bool ContainsSurfacePoint(MorphologyMesh mesh, MorphologyPoint point)
+        {
+            for (int i = 0; i < mesh.Triangles.Length; i += 3) {
+                var a = mesh.Vertices[mesh.Triangles[i]];
+                var ab = Difference(mesh.Vertices[mesh.Triangles[i + 1]], a);
+                var ac = Difference(mesh.Vertices[mesh.Triangles[i + 2]], a);
+                var ap = Difference(point, a);
+                var n = Cross(ab, ac);
+                float height = Dot(n, ap);
+                float normalSquared = Dot(n, n);
+                if (height * height > normalSquared * 1e-10f) continue;
+                float u = Dot(Cross(ap, ac), n) / normalSquared;
+                float v = Dot(Cross(ab, ap), n) / normalSquared;
+                if (u >= -1e-4f && v >= -1e-4f && u + v <= 1.0001f) return true;
+            }
+            return false;
+        }
+
+        static bool IsInterior(MorphologyMesh mesh, MorphologyPoint point)
+        {
+            // Oblique ray avoids the cap vertices and meridians of the mesh.
+            var direction = new MorphologyPoint(1, .1234f, .4567f);
+            int crossings = 0;
+            for (int i = 0; i < mesh.Triangles.Length; i += 3) {
+                var a = mesh.Vertices[mesh.Triangles[i]];
+                var ab = Difference(mesh.Vertices[mesh.Triangles[i + 1]], a);
+                var ac = Difference(mesh.Vertices[mesh.Triangles[i + 2]], a);
+                var h = Cross(direction, ac);
+                float determinant = Dot(ab, h);
+                if (Math.Abs(determinant) < 1e-8f) continue;
+                var ap = Difference(point, a);
+                float u = Dot(ap, h) / determinant;
+                if (u < 0 || u > 1) continue;
+                var q = Cross(ap, ab);
+                float v = Dot(direction, q) / determinant;
+                if (v < 0 || u + v > 1) continue;
+                if (Dot(ac, q) / determinant > 1e-6f) crossings++;
+            }
+            return (crossings & 1) != 0;
+        }
+    }
+}
