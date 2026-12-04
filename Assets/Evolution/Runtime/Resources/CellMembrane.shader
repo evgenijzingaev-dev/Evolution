@@ -163,9 +163,9 @@ Shader "Evolution/CellMembrane"
                 }
                 if (family == 6) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
-                    half ribPhase = cos(p.x * 92 + sin(p.z * 18) * .32);
+                    half ribPhase = cos(p.x * 92) * (.9h + .1h * cos(p.z * 18));
                     half ribs = smoothstep(.58h,.94h,ribPhase);
-                    half porePhase = sin(p.x * 58 + sin(p.z * 14) * .3) * sin(p.z * 62);
+                    half porePhase = cos(p.x * 58) * cos(p.z * 62);
                     half pores = smoothstep(.78h,.97h,porePhase);
                     half raphe = 1 - smoothstep(.014h,.042h,abs(p.z));
                     albedo = lerp(albedo, tint * .42 + half3(.29,.25,.125), ribs * .54h);
