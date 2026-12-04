@@ -104,6 +104,7 @@ namespace Evolution.Core
                     X = random.Range(0, config.WorldSize), Z = random.Range(0, config.WorldSize), Heading = random.Range(0, 6.283185f) };
             }
             for (int i = 0; i < Count; i++) { cells[i].TargetHeading = cells[i].Heading; History.Birth(cells[i], 0); }
+            colonies.Prepare(cells, Count, config);
             if (config.Ecosystem) InitializeEcology(seed);
         }
         // Apply environmental commands at tick boundaries for replay.
@@ -115,7 +116,9 @@ namespace Evolution.Core
         }
         public void Step()
         {
-            float dt = config.StepSeconds; bool divide = divisionRequested; divisionRequested = false;
+            float dt = config.StepSeconds;
+            var requestedDivision = divisionRequest;
+            divisionRequest = null;
             PrepareActions();
             if (config.Ecosystem) UpdateNaturalEvents();
             for (int i = 0; i < nutrients.Length; i++) {
@@ -176,26 +179,19 @@ namespace Evolution.Core
             // Births use the free tail; stable compaction below cannot overwrite it.
             for (int i = 0; i < originalCount; i++) {
                 Cell c = cells[i];
+                bool controlled = c.Id == ControlledId;
                 int tile = Tile(c);
                 if (c.Energy <= 0 || c.Age >= config.MaxAge) {
+                    if (controlled && requestedDivision.HasValue) LastDivisionBlock = DivisionBlock.NoControl;
                     History.Death(c.Id, Tick + 1);
                     if (!c.Consumed) pendingRemains[tile] += Biology.CarcassEnergy(c); Deaths++; continue;
                 }
-                if ((c.Id != ControlledId || divide) && Biology.CanDivide(c) && originalCount + births < cells.Length) {
-                    Cell child = new Cell { ParentId = c.Id, ParentGenes = c.Genes, Generation = c.Generation + 1, LineageId = c.LineageId, Integrity = 1,
-                        Genes = c.Genes.Inherit(ref random, config.MutationProbability, config.MutationStrength, config.Ecosystem),
-                        X = Wrap(c.X + .3f), Z = c.Z, Heading = random.Range(0, 6.283185f) };
-                    if (Biology.TryDivide(ref c, ref child)) {
-                        child.TargetHeading = child.Heading; child.Budget.Start = child.Energy;
-                        c.Budget.Division = Biology.StructureEnergy(child.Genes) + Biology.BirthOverhead(child.Genes) + child.Energy;
-                        child.BirthMutationMask = Observation.MutationMask(c.Genes, child.Genes);
-                        child.Id = ++nextId;
-                        if (config.Ecosystem) RecordAdaptation(c, child);
-                        if (c.Id == ControlledId) { LastOffspringId = child.Id; LastDivisionParentId = c.Id; LastDivisionTick = Tick + 1; }
-                        colonies.Retain(ref c, ref child, i, config, ref random);
-                        History.Birth(child, Tick + 1);
-                        cells[originalCount + births++] = child; Births++;
-                    }
+                if (controlled && requestedDivision.HasValue) {
+                    var block = BirthBlock(c, originalCount + births);
+                    LastDivisionBlock = block == DivisionBlock.None
+                        ? Divide(ref c, i, originalCount, ref births, requestedDivision.Value) : block;
+                } else if (!controlled && Biology.CanDivide(c) && originalCount + births < cells.Length) {
+                    Divide(ref c, i, originalCount, ref births, DivisionConnection.Natural);
                 }
                 cells[survivors++] = c;
             }
@@ -208,7 +204,52 @@ namespace Evolution.Core
             colonies.Prepare(cells, Count, config);
             colonies.Layout(cells, Count, config.WorldSize); Tick++;
             if (config.Ecosystem && Tick >= nextCensusTick) Census();
-            if (ControlledId != 0 && !Observation.TryFind(this, ControlledId, out _)) ReleaseControl();
+            if (ControlledId != 0 && !colonies.TryGetIndex(ControlledId, out _)) ClearControl();
+        }
+
+        DivisionBlock Divide(ref Cell parent, int parentIndex, int tail, ref int births, DivisionConnection choice)
+        {
+            var candidate = parent;
+            var birthRandom = random;
+            var child = new Cell {
+                ParentId = parent.Id, ParentGenes = parent.Genes, Generation = parent.Generation + 1,
+                LineageId = parent.LineageId, Integrity = 1,
+                Genes = parent.Genes.Inherit(ref birthRandom, config.MutationProbability, config.MutationStrength, config.Ecosystem),
+                X = Wrap(parent.X + .3f), Z = parent.Z, Heading = birthRandom.Range(0, 6.283185f)
+            };
+            // Legacy births consume their normal random draws even when provisioning fails.
+            if (choice == DivisionConnection.Natural) random = birthRandom;
+            if (!Biology.TryDivide(ref candidate, ref child)) return DivisionBlock.Energy;
+
+            child.TargetHeading = child.Heading;
+            child.Budget.Start = child.Energy;
+            candidate.Budget.Division = Biology.StructureEnergy(child.Genes) + Biology.BirthOverhead(child.Genes) + child.Energy;
+            if (choice == DivisionConnection.Retain) {
+                var block = colonies.Attach(ref candidate, ref child, parentIndex, config);
+                if (block != DivisionBlock.None) return block;
+            } else if (choice == DivisionConnection.Separate) {
+                // Give a detached bud enough room to swim away before natural adhesion can reconnect it.
+                float offset = ColonySystem.ContactReach(candidate.Genes, child.Genes) + .25f;
+                child.X = Wrap(candidate.X + (float)Math.Cos(child.Heading) * offset);
+                child.Z = Wrap(candidate.Z + (float)Math.Sin(child.Heading) * offset);
+            }
+
+            random = birthRandom;
+            child.BirthMutationMask = Observation.MutationMask(candidate.Genes, child.Genes);
+            child.Id = ++nextId;
+            if (config.Ecosystem) RecordAdaptation(candidate, child);
+            if (choice == DivisionConnection.Natural) colonies.Retain(ref candidate, ref child, parentIndex, config, ref random);
+            if (candidate.Id == ControlledId) {
+                LastOffspringId = child.Id;
+                LastDivisionParentId = candidate.Id;
+                LastDivisionTick = Tick + 1;
+                LastDivisionConnection = child.BondParentId == candidate.Id ? DivisionConnection.Retain : DivisionConnection.Separate;
+            }
+            History.Birth(child, Tick + 1);
+            cells[tail + births++] = child;
+            Births++;
+            parent = candidate;
+            return DivisionBlock.None;
         }
         OceanSample SampleTile(int i) => EnvironmentAt((i % config.GridSize + .5f) * config.WorldSize / config.GridSize,
             (i / config.GridSize + .5f) * config.WorldSize / config.GridSize);
