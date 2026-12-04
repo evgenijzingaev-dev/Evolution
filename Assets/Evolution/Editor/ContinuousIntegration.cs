@@ -39,7 +39,8 @@ namespace Evolution.Editor
             if (index < 0 || index + 1 >= arguments.Length || string.IsNullOrWhiteSpace(arguments[index + 1]))
                 throw new BuildFailedException("Unity must receive -customBuildPath with the Windows player .exe path.");
 
-            VisualPreviewBuild.ConfigurePlayerGraphics();
+            VisualPreviewBuild.ConfigurePlayerInstancing();
+            PlayerSettings.runInBackground = true;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = scenes,
                 locationPathName = arguments[index + 1],
