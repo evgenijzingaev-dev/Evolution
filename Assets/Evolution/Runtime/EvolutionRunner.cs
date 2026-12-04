@@ -64,9 +64,9 @@ namespace Evolution.Runtime
         public void ObserveWorld() { simulation.ReleaseControl(); rig.StopFollowing(); CautiousSwimming=false; }
         public bool PlayOffspring()
         {
-            int child = simulation.LastOffspringId;
-            if (!Observation.TryFind(simulation, child, out _)) return false;
-            SelectCell(child); return PlaySelected();
+            if (IsInspecting || Journey == null) return false;
+            int child = Journey.LivingOffspringOf(selectedId);
+            return child != 0 && SelectCell(child) && PlaySelected();
         }
         public bool ContinueLineage()
         {
@@ -236,8 +236,11 @@ namespace Evolution.Runtime
                 bool input = !overUI && Application.isFocused && !paused;
                 simulation.SetControlActions(input && Input.GetKey(KeyCode.E), input && Input.GetKey(KeyCode.LeftShift), input && Input.GetKey(KeyCode.Q));
                 if (input && Input.GetKeyDown(KeyCode.R)) simulation.RequestDivision();
-                if (input && Input.GetKeyDown(KeyCode.T)) PlayOffspring();
-            } else if (Application.isFocused && Input.GetKeyDown(KeyCode.T)) ContinueLineage();
+            }
+            if (Application.isFocused && Input.GetKeyDown(KeyCode.T)) {
+                if (IsControlling) PlayOffspring();
+                else ContinueLineage();
+            }
             clock.BeginFrame(Time.unscaledDeltaTime, activeSettings.StepSeconds, speed, paused);
             long began = Stopwatch.GetTimestamp();
             while (clock.TryTakeTick((Stopwatch.GetTimestamp() - began) * (1000d / Stopwatch.Frequency))) {
