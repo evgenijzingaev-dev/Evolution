@@ -29,6 +29,10 @@ def fixture(pr=19, run=100, timestamp='2026-11-13T00:00:00+00:00'):
 
 
 class ImageTests(unittest.TestCase):
+    def write_original_set(self, root):
+        for name in pub.EXPECTED + ['06-water-only.png', 'manifest.json']:
+            (root/name).write_bytes(b'test fixture')
+
     def test_derivative_strips_metadata_and_does_not_change_original(self):
         out = io.BytesIO()
         info = PngImagePlugin.PngInfo()
@@ -55,17 +59,37 @@ class ImageTests(unittest.TestCase):
     def test_unexpected_file_and_symlink_rejected_before_processing(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for name in pub.FRAMES:
-                (root/(name+'.png')).write_bytes(b'not a capture')
-            (root/'manifest.json').write_text('{}')
+            self.write_original_set(root)
             (root/'UnityLicense.ulf').write_text('not published')
-            with self.assertRaisesRegex(ValueError, 'exactly 12'):
+            with self.assertRaisesRegex(ValueError, 'Unexpected file'):
                 pub.prepare(root, {})
             (root/'UnityLicense.ulf').unlink()
-            (root/'01-ocean.png').unlink()
-            (root/'01-ocean.png').symlink_to(root/'02-cell-close.png')
-            with self.assertRaisesRegex(ValueError, 'exactly 12'):
+            (root/'division-before.png').symlink_to(root/'02-cell-close.png')
+            with self.assertRaisesRegex(ValueError, 'regular files'):
                 pub.prepare(root, {})
+
+    def test_requires_extra_frames_used_by_the_native_validator(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_original_set(root)
+            (root/'24-no-threat-1366x768.png').unlink()
+            with self.assertRaisesRegex(ValueError, 'missing required Unity frames'):
+                pub.prepare(root, {})
+
+    def test_full_render_artifact_exports_only_public_frames(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_original_set(root)
+            for name in ('division-before.png', 'division-000.png', 'division.json', 'division.mp4'):
+                (root/name).write_bytes(b'private division evidence')
+            plan, _ = fixture()
+            with patch.object(pub, 'validate', return_value=plan) as validate, \
+                    patch.object(pub, 'encode_frame', return_value=(b'encoded fixture', (1440, 810))) as encode:
+                meta, files = pub.prepare(root, plan)
+            validate.assert_called_once_with(root, plan['source_sha'])
+            self.assertEqual(len(meta['images']), 12)
+            self.assertEqual(encode.call_count, 12)
+            self.assertEqual(set(files), {name + '.jpg' for name in pub.FRAMES} | {'index.md', 'publication.json'})
 
     def test_metadata_allowlist(self):
         meta, _ = fixture()

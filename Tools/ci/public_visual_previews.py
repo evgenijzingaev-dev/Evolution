@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image
-from check_visual_preview import validate
+from check_visual_preview import EXPECTED, validate
 
 REPOSITORY = "evgenijzingaev-dev/Evolution"
 PUBLIC_REPOSITORY = "evgenijzingaev-dev/Evolution-visual-previews"
@@ -87,12 +87,19 @@ def encode_frame(png):
 
 def prepare(originals, plan):
     originals = Path(originals)
-    expected = {name + ".png" for name in FRAMES} | {"manifest.json"}
+    required = set(EXPECTED) | {name + ".png" for name in FRAMES} | {"manifest.json"}
     entries = list(originals.iterdir())
-    if {p.name for p in entries} != expected or any(p.is_symlink() or not p.is_file() for p in entries):
-        raise ValueError("Original artifact must contain exactly 12 PNGs and the capture manifest")
-    if sum(p.stat().st_size for p in entries) > 64 * 1024 * 1024:
-        raise ValueError("Original artifact exceeds the size limit")
+    names = {p.name for p in entries}
+    if not required <= names:
+        raise ValueError("Original artifact is missing required Unity frames or the capture manifest")
+    if any(p.is_symlink() or not p.is_file() for p in entries):
+        raise ValueError("Original artifact entries must be regular files")
+    # The render artifact also carries a private division sequence. Only FRAMES are exported.
+    for name in names - required:
+        if not re.fullmatch(r"division-(?:before|[0-9]{3})\.png|division\.(?:json|mp4)", name):
+            raise ValueError("Unexpected file in original artifact")
+    if sum((originals / name).stat().st_size for name in required) > 64 * 1024 * 1024:
+        raise ValueError("Unity source frames and manifest exceed the size limit")
     report = validate(originals, plan["source_sha"])
     meta = dict(schema=1, repository=REPOSITORY, pr=number(plan["pr"]),
                 source_run=number(plan["source_run"]), source_attempt=number(plan["source_attempt"]),

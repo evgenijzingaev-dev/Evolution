@@ -158,9 +158,9 @@ EVOLUTION_PREVIEW_SHA=local bash Tools/ci/visual_preview.sh
 job. Unity rendering, original PNG upload paths and artifact retention are
 unchanged. The publisher downloads the exact validated artifact, checks its
 native manifest against the render SHA and converts **12 actual frames** to
-progressive JPEG (1440×810; 1280×720 fallback). It never generates or repairs
-screenshots. The capture manifest currently describes 11 frames; the extra
-water-only PNG is also required and decoded from the original artifact.
+progressive JPEG (1440×810 or 1280×720). The validator reads the complete still
+set, including the additional HUD frames. The water-only PNG is also required.
+The division sequence, its metadata and video stay in the original artifact.
 
 ### Destination and owner setup
 
