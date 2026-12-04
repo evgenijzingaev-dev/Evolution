@@ -18,14 +18,13 @@ permissions:
 
 jobs:
   unity:
-    # Only jobs that use Unity enter the license queue. Skipped draft checks
-    # must not replace a pending Visual Preview run in GitHub concurrency.
+    # Only explicitly requested Editor validation enters the Unity license queue.
     concurrency:
       group: evolution-unity-personal
       cancel-in-progress: false
-    name: Compile, Edit Mode, Play Mode, Linux build
-    # Drafts normally run the fast core workflow. A maintainer may explicitly opt in
-    # to Unity Editor validation with the unity-editor-ci label without marking a PR ready.
+    name: Compile, Edit Mode and Play Mode
+    # Unity Editor validation is opt-in: add the unity-editor-ci label to a PR or dispatch manually.
+    # Linux player capture is a separate opt-in input/label.
     # Fork PRs and Dependabot do not receive account secrets. Never use pull_request_target.
     if: >-
       github.actor != 'dependabot[bot]' &&
