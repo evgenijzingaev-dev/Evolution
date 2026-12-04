@@ -265,12 +265,7 @@ namespace Evolution.Runtime
                 GUILayout.EndHorizontal();
             }
             if (IsControlling) {
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button(GameText.Get(TextKey.ObserveCompact))) ObserveWorld();
-                bool wasEnabled = GUI.enabled; GUI.enabled = !paused && Biology.CanDivide(c) && simulation.Count < activeSettings.Capacity;
-                if (GUILayout.Button(GameText.Get(TextKey.Divide))) simulation.RequestDivision();
-                GUI.enabled = wasEnabled;
-                GUILayout.EndHorizontal();
+                DrawDivisionOptions(c);
             } else if (GUILayout.Button(GameText.Get(TextKey.PlayOrganism))) PlaySelected();
             if (Journey.LivingOffspringOf(c.Id) != 0) {
                 if (GUILayout.Button(GameText.Get(TextKey.PlayChild))) PlayOffspring();
@@ -321,6 +316,53 @@ namespace Evolution.Runtime
                 if (c.Generation == 0) GUILayout.Label(GameText.Get(TextKey.FounderGenome), hintStyle);
                 else GUILayout.Label(GameText.Format(TextKey.MutationSummary, mutations.Length == 0 ? GameText.Get(TextKey.NoMutations) : mutations.ToString()), hintStyle);
             }
+        }
+
+        void DrawDivisionOptions(Cell cell)
+        {
+            var separate = simulation.GetDivisionBlock(DivisionConnection.Separate);
+            var retain = simulation.GetDivisionBlock(DivisionConnection.Retain);
+            bool wasEnabled = GUI.enabled;
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(GameText.Get(TextKey.ObserveCompact))) ObserveWorld();
+            GUI.enabled = wasEnabled && IsControlling && !paused && separate == DivisionBlock.None;
+            if (GUILayout.Button(GameText.Get(TextKey.DivisionSeparate)))
+                simulation.RequestDivision(DivisionConnection.Separate);
+            GUILayout.EndHorizontal();
+
+            GUI.enabled = wasEnabled && IsControlling && !paused && retain == DivisionBlock.None;
+            if (GUILayout.Button(GameText.Format(TextKey.DivisionRetain, 2 * Multicellularity.BondCost)))
+                simulation.RequestDivision(DivisionConnection.Retain);
+            GUI.enabled = wasEnabled;
+
+            if (simulation.LastDivisionBlock != DivisionBlock.None)
+                GUILayout.Label(GameText.Format(TextKey.DivisionCancelled, DivisionBlockText(simulation.LastDivisionBlock)), hintStyle);
+            else if (separate == DivisionBlock.None && retain != DivisionBlock.None)
+                GUILayout.Label(GameText.Format(TextKey.DivisionRetainBlocked, DivisionBlockText(retain)), hintStyle);
+            else if (simulation.LastDivisionParentId == cell.Id && Journey.LivingOffspringOf(cell.Id) == simulation.LastOffspringId)
+                GUILayout.Label(GameText.Get(simulation.LastDivisionConnection == DivisionConnection.Retain
+                    ? TextKey.DivisionLinkedResult : TextKey.DivisionSeparateResult), hintStyle);
+            else if (retain == DivisionBlock.None)
+                GUILayout.Label(GameText.Get(TextKey.DivisionChoiceHelp), hintStyle);
+        }
+
+        static string DivisionBlockText(DivisionBlock block)
+        {
+            TextKey key;
+            switch (block) {
+                case DivisionBlock.NoControl: key = TextKey.ActionNoControl; break;
+                case DivisionBlock.PopulationFull: key = TextKey.ActionFull; break;
+                case DivisionBlock.Immature: key = TextKey.ActionImmature; break;
+                case DivisionBlock.Growing: key = TextKey.DivisionNeedsGrowth; break;
+                case DivisionBlock.Energy: key = TextKey.ActionEnergy; break;
+                case DivisionBlock.Adhesion: key = TextKey.DivisionNeedsAdhesion; break;
+                case DivisionBlock.ColonyFull: key = TextKey.DivisionColonyFull; break;
+                case DivisionBlock.NoSocket: key = TextKey.DivisionNoSocket; break;
+                case DivisionBlock.Incompatible: key = TextKey.DivisionIncompatible; break;
+                default: key = TextKey.ActionReady; break;
+            }
+            return GameText.Get(key);
         }
     }
 }

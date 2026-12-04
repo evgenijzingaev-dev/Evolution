@@ -53,6 +53,90 @@ namespace Evolution.Tests
             Assert.IsFalse(a.TryControl(999)); Assert.AreEqual(1,a.ControlledId);
             Assert.IsFalse(a.RequestDivision()); a.Step(); Assert.AreEqual(0,a.Births);
         }
+        [Test] public void SeparateAndRetainBothPayForTheChildButOnlyRetainFundsABondAndSharesEnergy()
+        {
+            var founder = Founder(24,5,adhesion:1);
+            founder.Genes.Transport = 1;
+            var separate = new Simulation(Config(),42,new[] { founder });
+            var retain = new Simulation(Config(),42,new[] { founder });
+            Assert.IsTrue(separate.TryControl(1)); Assert.IsTrue(retain.TryControl(1));
+            Assert.AreEqual(DivisionBlock.None, separate.GetDivisionBlock(DivisionConnection.Separate));
+            Assert.AreEqual(DivisionBlock.None, retain.GetDivisionBlock(DivisionConnection.Retain));
+            Assert.IsTrue(separate.RequestDivision(DivisionConnection.Separate));
+            Assert.IsTrue(retain.RequestDivision(DivisionConnection.Retain));
+            separate.Step(); retain.Step();
+
+            var freeParent = separate.GetCell(0); var freeChild = separate.GetCell(1);
+            var bondedParent = retain.GetCell(0); var bondedChild = retain.GetCell(1);
+            Assert.AreEqual(1, separate.Births); Assert.AreEqual(1, retain.Births);
+            Assert.AreEqual(1, freeChild.ParentId); Assert.AreEqual(1, bondedChild.ParentId);
+            Assert.AreEqual(DivisionConnection.Separate, separate.LastDivisionConnection);
+            Assert.AreEqual(DivisionConnection.Retain, retain.LastDivisionConnection);
+            Assert.AreEqual(0, freeChild.BondParentId); Assert.AreEqual(1, bondedChild.BondParentId);
+            Assert.AreEqual(0, separate.ColonyCount); Assert.AreEqual(1, retain.ColonyCount);
+            Assert.Greater(freeParent.Budget.Division, 0);
+            Assert.AreEqual(freeParent.Budget.Division, bondedParent.Budget.Division);
+            Assert.AreEqual(0, freeParent.Budget.Contact); Assert.AreEqual(0, freeChild.Budget.Contact);
+            Assert.AreEqual(Multicellularity.BondCost, bondedParent.Budget.Contact);
+            Assert.AreEqual(Multicellularity.BondCost, bondedChild.Budget.Contact);
+            Assert.That(freeParent.Energy - bondedParent.Energy, Is.EqualTo(Multicellularity.BondCost).Within(1e-5));
+            Assert.That(freeChild.Energy - bondedChild.Energy, Is.EqualTo(Multicellularity.BondCost).Within(1e-5));
+
+            float deltaX = Observation.PeriodicDelta(freeChild.X - freeParent.X, separate.WorldSize);
+            float deltaZ = Observation.PeriodicDelta(freeChild.Z - freeParent.Z, separate.WorldSize);
+            Assert.IsTrue(separate.TryControl(freeChild.Id));
+            separate.SetControlInput(deltaX * 2, deltaZ * 2);
+            separate.Step(); retain.Step();
+            Assert.AreEqual(0, separate.GetCell(1).BondParentId);
+            Assert.AreEqual(0, separate.EnergyTransferred);
+            Assert.Greater(retain.EnergyTransferred, 0);
+            Assert.Greater(retain.GetCell(1).Budget.Transport, 0);
+        }
+        [Test] public void IneligiblePreservationDoesNotTurnIntoAnUnconnectedBirth()
+        {
+            var world = new Simulation(Config(),42,new[] { Founder(24,5) });
+            Assert.IsTrue(world.TryControl(1));
+            Assert.AreEqual(DivisionBlock.Adhesion, world.GetDivisionBlock(DivisionConnection.Retain));
+            Assert.IsFalse(world.RequestDivision(DivisionConnection.Retain));
+            world.Step();
+            Assert.AreEqual(0, world.Births);
+            Assert.AreEqual(DivisionBlock.Adhesion, world.LastDivisionBlock);
+            Assert.IsTrue(world.RequestDivision(DivisionConnection.Separate));
+            world.Step();
+            Assert.AreEqual(1, world.Births);
+            Assert.AreEqual(DivisionBlock.None, world.LastDivisionBlock);
+        }
+        [Test] public void QueuedPreservationFailsWithoutPayingWhenUpkeepDropsEnergyBelowThreshold()
+        {
+            var founder = Founder(24 * .85f,5,adhesion:1);
+            var world = new Simulation(Config(),42,new[] { founder });
+            var noAttempt = new Simulation(Config(),42,new[] { founder });
+            Assert.IsTrue(world.TryControl(1)); Assert.IsTrue(noAttempt.TryControl(1));
+            Assert.IsTrue(world.RequestDivision(DivisionConnection.Retain));
+            world.Step(); noAttempt.Step();
+
+            Assert.AreEqual(DivisionBlock.Energy, world.LastDivisionBlock);
+            Assert.AreEqual(0, world.LastOffspringId);
+            Assert.AreEqual(0, world.Births);
+            Assert.AreEqual(noAttempt.GetCell(0), world.GetCell(0));
+            Assert.AreEqual(noAttempt.RandomState, world.RandomState);
+        }
+        [Test] public void IncompatibleMutationCancelsTheWholeRequestedBirth()
+        {
+            var config = Config(); config.MutationProbability = config.MutationStrength = 1;
+            var founder = Founder(24,5,adhesion:1);
+            var world = new Simulation(config,42,new[] { founder });
+            var noAttempt = new Simulation(config,42,new[] { founder });
+            Assert.IsTrue(world.TryControl(1)); Assert.IsTrue(noAttempt.TryControl(1));
+            Assert.IsTrue(world.RequestDivision(DivisionConnection.Retain));
+            world.Step(); noAttempt.Step();
+
+            Assert.AreEqual(DivisionBlock.Incompatible, world.LastDivisionBlock);
+            Assert.AreEqual(0, world.Births);
+            Assert.AreEqual(1, world.History.Count);
+            Assert.AreEqual(noAttempt.GetCell(0), world.GetCell(0));
+            Assert.AreEqual(noAttempt.RandomState, world.RandomState);
+        }
         [Test] public void SelectingColonyMemberSteersItsRootAndPreservesTheBond()
         {
             var a = new Simulation(Config(),42,new[] { Founder(24,5,adhesion:1) });

@@ -100,20 +100,32 @@ namespace Evolution.Core
                 if (root[i] == i && size[i] > 1) { ColonyCount++; ColonialCells += size[i]; LargestColony = Math.Max(LargestColony, size[i]); }
             }
         }
+        public bool TryGetIndex(int id, out int index) => indices.TryGetValue(id, out index);
         bool HasSocket(Cell c, int i) => children[i] < (c.Genes.Branching > .45f ? 2 : 1);
-        bool Attach(ref Cell anchor, ref Cell bud, int i, SimulationConfig cfg)
+        public DivisionBlock AttachmentBlock(Cell anchor, Cell bud, int anchorIndex, SimulationConfig cfg)
         {
+            int r = root[anchorIndex];
+            if (anchor.Genes.Adhesion < .35f) return DivisionBlock.Adhesion;
+            if (size[r] >= limits[r] || size[r] >= Multicellularity.SizeLimit(bud.Genes, cfg.MaxColonyCells))
+                return DivisionBlock.ColonyFull;
+            if (!HasSocket(anchor, anchorIndex)) return DivisionBlock.NoSocket;
+            if (!Multicellularity.Compatible(anchor.Genes, bud.Genes)) return DivisionBlock.Incompatible;
+            return anchor.Energy <= Multicellularity.BondCost || bud.Energy <= Multicellularity.BondCost
+                ? DivisionBlock.Energy : DivisionBlock.None;
+        }
+        public DivisionBlock Attach(ref Cell anchor, ref Cell bud, int i, SimulationConfig cfg)
+        {
+            var block = AttachmentBlock(anchor, bud, i, cfg);
+            if (block != DivisionBlock.None) return block;
             int r = root[i];
-            if (!HasSocket(anchor, i) || size[r] >= limits[r]
-                || size[r] >= Multicellularity.SizeLimit(bud.Genes, cfg.MaxColonyCells)
-                || !Multicellularity.Compatible(anchor.Genes, bud.Genes)
-                || anchor.Energy <= Multicellularity.BondCost || bud.Energy <= Multicellularity.BondCost) return false;
             anchor.Energy -= Multicellularity.BondCost; bud.Energy -= Multicellularity.BondCost;
             anchor.Budget.Contact += Multicellularity.BondCost; bud.Budget.Contact += Multicellularity.BondCost;
             bud.BondParentId = anchor.Id; bud.TissueSlot = anchor.TissueSlot + 1 + children[i];
             bud.BondAngle = anchor.Genes.Branching > .45f ? (children[i] == 0 ? -1 : 1) * (.5f + anchor.Genes.Branching * .6f) : 0;
-            children[i]++; size[r]++; limits[r] = Math.Min(limits[r], Multicellularity.SizeLimit(bud.Genes, cfg.MaxColonyCells)); return true;
+            children[i]++; size[r]++; limits[r] = Math.Min(limits[r], Multicellularity.SizeLimit(bud.Genes, cfg.MaxColonyCells));
+            return DivisionBlock.None;
         }
+        public static float ContactReach(Genome a, Genome b) => .35f * (a.Size + b.Size);
         public void Retain(ref Cell anchor, ref Cell bud, int i, SimulationConfig cfg, ref RandomSource rng)
         {
             if (rng.Next() < Math.Min(anchor.Genes.Adhesion, bud.Genes.Adhesion)) Attach(ref anchor, ref bud, i, cfg);
@@ -140,10 +152,10 @@ namespace Evolution.Core
                         examined++;
                         if (cells[j].Id >= cells[i].Id || !HasSocket(cells[j], j) || cells[j].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
                         float a = Delta(cells[i].X - cells[j].X, cfg.WorldSize), b = Delta(cells[i].Z - cells[j].Z, cfg.WorldSize);
-                        float reach = .35f * (cells[i].Genes.Size + cells[j].Genes.Size);
+                        float reach = ContactReach(cells[i].Genes, cells[j].Genes);
                         if (a * a + b * b > reach * reach || !Multicellularity.Compatible(cells[i].Genes, cells[j].Genes)) continue;
                         if (rng.Next() < Math.Min(cells[i].Genes.Adhesion, cells[j].Genes.Adhesion) * cfg.StepSeconds * 2
-                            && Attach(ref cells[j], ref cells[i], j, cfg)) {
+                            && Attach(ref cells[j], ref cells[i], j, cfg) == DivisionBlock.None) {
                             root[i] = root[j]; attached = true; break;
                         }
                     }
