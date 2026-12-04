@@ -401,7 +401,7 @@ namespace Evolution.Runtime
                     float polar = .68f + row * .88f;
                     for (int j = 0; j < around; j++) {
                         float azimuth = j * (2 * Mathf.PI / around);
-                        Vector3 root = SurfacePoint(surface, polar, azimuth, scale);
+                        Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
                         Vector3 normal = SurfaceNormal(azimuth, scale);
                         Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
                         Vector3 last = center + rotation * root;
@@ -427,7 +427,7 @@ namespace Evolution.Runtime
                 float polar = Mathf.Lerp(.48f, Mathf.PI - .48f, (row + .5f) / bands);
                 for (int j = 0; j < aroundCilia; j++) {
                     float azimuth = j * (2 * Mathf.PI / aroundCilia);
-                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale);
+                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
                     Vector3 normal = SurfaceNormal(azimuth, scale);
                     Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
                     Vector3 last = center + rotation * root;
