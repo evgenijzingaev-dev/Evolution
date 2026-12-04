@@ -92,10 +92,10 @@ namespace Evolution.Presentation
             float phase = (descriptor.Detail - .5f) * .28f;
             float strength = .32f + descriptor.Protrusion * 1.05f;
             return
-                Lobe(polar, azimuth, 1.02f + phase, .35f, .50f, .30f, strength * .98f) +
-                Lobe(polar, azimuth, 1.72f - phase * .4f, 2.10f, .42f, .29f, strength * .76f) +
-                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .46f, .28f, strength * 1.08f) +
-                Lobe(polar, azimuth, 2.23f, 5.35f - phase, .36f, .31f, strength * .70f);
+                Lobe(polar, azimuth, 1.02f + phase, .35f, .40f, .22f, strength * 1.12f) +
+                Lobe(polar, azimuth, 1.72f - phase * .4f, 2.10f, .35f, .24f, strength * .86f) +
+                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .40f, .21f, strength * 1.18f) +
+                Lobe(polar, azimuth, 2.23f, 5.35f - phase, .30f, .24f, strength * .74f);
         }
 
         static float Lobe(float polar, float azimuth, float centerPolar, float centerAzimuth,
