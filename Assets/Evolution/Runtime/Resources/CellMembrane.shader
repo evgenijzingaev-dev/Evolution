@@ -162,11 +162,15 @@ Shader "Evolution/CellMembrane"
                     albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, albedo);
                 }
                 if (family == 6) {
-                    // Fine silica striae plus the central raphe on the diatom frustule.
-                    half ribs = smoothstep(.74,.97,cos(p.x * 84));
-                    half raphe = 1 - smoothstep(.018,.055,abs(p.z));
-                    albedo = lerp(albedo, tint * .42 + half3(.29,.25,.125), ribs * .6);
-                    albedo = lerp(albedo, half3(.66,.73,.68), raphe * .24);
+                    // Silica striae, fine areolae and a continuous longitudinal raphe.
+                    half ribPhase = cos(p.x * 92 + sin(p.z * 18) * .32);
+                    half ribs = smoothstep(.58h,.94h,ribPhase);
+                    half porePhase = sin(p.x * 58 + sin(p.z * 14) * .3) * sin(p.z * 62);
+                    half pores = smoothstep(.78h,.97h,porePhase);
+                    half raphe = 1 - smoothstep(.014h,.042h,abs(p.z));
+                    albedo = lerp(albedo, tint * .42 + half3(.29,.25,.125), ribs * .54h);
+                    albedo = lerp(albedo, tint * .30 + half3(.12,.15,.13), pores * .22h);
+                    albedo = lerp(albedo, half3(.66,.73,.68), raphe * .30h);
                 }
                 albedo *= 1 - edge * edge * (.17 + .22 * anatomy.z);
                 half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .15);
