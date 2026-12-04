@@ -1,0 +1,6 @@
+<linker>
+  <assembly fullname="Evolution.Runtime">
+    <type fullname="Evolution.Runtime.EvolutionRunner" preserve="all" />
+    <type fullname="Evolution.Runtime.EvolutionPlayerBootstrap" preserve="all" />
+  </assembly>
+</linker>

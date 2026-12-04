@@ -11,6 +11,6 @@ half3 OceanFog(half3 color, float3 positionWS) {
     float distanceInWater = length(positionWS - GetCameraPositionWS());
     // Modest scattering retains readable organisms even at the overview zoom.
     half mist = 1 - exp(-distanceInWater * .0045);
-    return lerp(color, half3(.055,.22,.25), min(.6,mist));
+    return lerp(color, half3(.065,.24,.34), min(.52,mist));
 }
 #endif

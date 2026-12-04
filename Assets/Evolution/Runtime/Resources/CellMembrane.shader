@@ -77,9 +77,9 @@ Shader "Evolution/CellMembrane"
                 float sutures = smoothstep(.88,.98,abs(sin(i.uv.x*37.7+sin(i.uv.y*18)*.35)))*phenotype.z;
                 float front = saturate(cos(i.uv.x*6.283));
                 half3 albedo = color.rgb * (.82 + structure * .35);
-                albedo = lerp(albedo,half3(.16,.39,.19),plastids*.5);
-                albedo = lerp(albedo,half3(.73,.66,.43),sutures*.55);
-                albedo = lerp(albedo,half3(.5,.23,.13),front*front*phenotype.y*.3);
+                albedo = lerp(albedo,half3(.20,.72,.28),plastids*.42);
+                albedo = lerp(albedo,half3(.94,.80,.48),sutures*.48);
+                albedo = lerp(albedo,half3(.90,.34,.18),front*front*phenotype.y*.26);
                 half4 lit = CellLighting(i.positionWS,n,albedo,.7+phenotype.z*.13-structure*.1,.1+rim*.12);
                 float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
                 float2 bend = TransformWorldToViewDir(n).xy * .006 * (1 - rim);

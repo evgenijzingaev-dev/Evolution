@@ -21,11 +21,7 @@ namespace Evolution.Runtime
         public bool IsFreshColonyOcean { get; private set; }
         internal bool CanReloadColonyOcean => gameObject.scene.buildIndex >= 0
             && Application.CanStreamedLevelBeLoaded(gameObject.scene.buildIndex);
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetColonyOceanEntry() => pendingColonyOcean = null;
-
-        void Awake()
+void Awake()
         {
             var entry = pendingColonyOcean;
             if (entry == null || entry.ScenePath != gameObject.scene.path) return;
