@@ -155,6 +155,46 @@ namespace Evolution.Tests
             Assert.IsTrue(formed); Assert.AreEqual(1, world.Count); Assert.AreEqual(2, world.GetCell(0).Id);
             Assert.AreEqual(0, world.GetCell(0).BondParentId); Assert.AreEqual(0, world.ColonyCount);
         }
+        [TestCase(2)]
+        [TestCase(3)]
+        public void NewBudReusesTheFreeBranchDirectionAfterDeathAndCompaction(int dyingChild)
+        {
+            var cfg = Config();
+            cfg.StepSeconds = .5f;
+            cfg.MaxAge = 30;
+            cfg.InitialNutrients = 8;
+            var g = Genes();
+            g.Differentiation = g.Transport = 0;
+            g.Uptake = 3;
+            var world = new Simulation(cfg, 42, new[] {
+                Founder(g, energy: 24, age: 5),
+                Founder(g, 4.12f, age: dyingChild == 2 ? 29 : 0),
+                Founder(g, 4.24f, age: dyingChild == 3 ? 29 : 0)
+            });
+            Assert.IsTrue(world.TryControl(1));
+            world.Step();
+            Assert.AreEqual(3, world.LargestColony);
+            float left = world.GetCell(1).BondAngle, right = world.GetCell(2).BondAngle;
+            Assert.That(left, Is.EqualTo(-(.5f + .6f * g.Branching)));
+            Assert.That(right, Is.EqualTo(-left));
+
+            world.Step();
+            Assert.AreEqual(2, world.Count);
+            var survivor = world.GetCell(1);
+            float occupied = dyingChild == 2 ? right : left;
+            Assert.AreEqual(occupied, survivor.BondAngle);
+            Assert.IsTrue(world.RequestDivision(DivisionConnection.Retain));
+            world.Step();
+            Assert.IsTrue(Observation.TryFind(world, world.LastOffspringId, out var replacement));
+            Assert.AreEqual(1, replacement.BondParentId);
+            Assert.AreEqual(occupied, world.GetCell(1).BondAngle);
+            float dx = Distance(replacement.X, survivor.X, cfg.WorldSize);
+            float dz = Distance(replacement.Z, survivor.Z, cfg.WorldSize);
+            Assert.That(Math.Sqrt(dx * dx + dz * dz), Is.GreaterThan(.9), "Equal-sized siblings must not share a center.");
+            Assert.AreEqual(-occupied, replacement.BondAngle);
+            Assert.AreEqual(Multicellularity.BondCost, replacement.Budget.Contact);
+            AssertTopology(world);
+        }
         [TestCase(7u)] [TestCase(42u)] [TestCase(123u)]
         public void MulticellularClosedWorldConservesEnergyThroughBirthsTransportAndDeaths(uint seed)
         {
