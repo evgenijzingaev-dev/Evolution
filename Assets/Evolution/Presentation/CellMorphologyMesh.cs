@@ -19,8 +19,8 @@ namespace Evolution.Presentation
         const float Pi = (float)Math.PI;
         const float Tau = 2 * Pi;
 
-        static int PolarSegments(bool detailed) => detailed ? 20 : 10;
-        static int AzimuthSegments(bool detailed) => detailed ? 32 : 16;
+        static int PolarSegments(bool detailed) => detailed ? 28 : 14;
+        static int AzimuthSegments(bool detailed) => detailed ? 40 : 20;
 
         // Polar runs from +X to -X. Increasing azimuth rotates +Y toward +Z.
         public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
@@ -33,11 +33,12 @@ namespace Evolution.Presentation
 
             switch (descriptor.Family) {
                 case MorphologyFamily.Amoeba:
-                    float z = radius * horizontal;
-                    float plane = t * t + z * z;
-                    double angle = Math.Atan2(z, t);
-                    float lobes = (float)(.63 * Math.Cos(5 * angle + .45) + .27 * Math.Cos(3 * angle - .9));
-                    float stretch = 1 + descriptor.Protrusion * plane * plane * lobes;
+                    // An uneven cell body with several broad, tapered pseudopods.
+                    // The protrusions are part of the closed skin, not detached decorative meshes.
+                    float asymmetry = 1 + .075f * (float)Math.Sin(2.3f * azimuth + .5f + 1.1f * t)
+                        + .052f * (float)Math.Cos(3.7f * azimuth - 1.2f * t);
+                    float pseudopods = PseudopodExtension(descriptor, polar, azimuth);
+                    float stretch = asymmetry + pseudopods;
                     x *= stretch;
                     radius *= stretch;
                     break;
@@ -56,20 +57,24 @@ namespace Evolution.Presentation
                     break;
                 case MorphologyFamily.CurvedRod:
                     radius = CapsuleRadius(t, 5);
-                    offsetZ = descriptor.Bend * (1.55f * t * t - .28f);
+                    // A continuous bowed centerline: both poles taper naturally into the same arc.
+                    offsetZ = descriptor.Bend * .68f * (1 - t * t);
+                    offsetY = .06f * descriptor.Detail * t * (1 - t * t);
                     break;
                 case MorphologyFamily.Spiral:
                     radius = CapsuleRadius(t, 5);
-                    double twist = 4.65 * t;
-                    offsetY = (float)(.42 * descriptor.Bend * (Math.Cos(twist) - 1));
-                    offsetZ = (float)(1.18 * descriptor.Bend * Math.Sin(twist));
+                    // Three complete corkscrew turns along the cell's longitudinal axis.
+                    double twist = 9.8 * t;
+                    offsetY = (float)(.90 * descriptor.Bend * (Math.Cos(twist) - 1));
+                    offsetZ = (float)(1.02 * descriptor.Bend * Math.Sin(twist));
                     break;
                 case MorphologyFamily.Diatom:
-                    float girdle = 1 + (float)(.16 * descriptor.Protrusion * Math.Cos(12 * polar));
-                    float ridges = 1 + (float)(.22 * descriptor.Protrusion * Math.Cos(6 * azimuth));
-                    radius *= girdle * ridges;
-                    width = .77f + .23f * (1 - t * t);
-                    height = .93f + .07f * t * t;
+                    // Flattened, bilaterally symmetric frustule with regular silica striae.
+                    float girdle = 1 + (float)(.18 * descriptor.Protrusion * Math.Cos(16 * polar));
+                    float areolae = 1 + (float)(.11 * descriptor.Protrusion * Math.Cos(10 * azimuth + .7 * Math.Cos(4 * polar)));
+                    radius *= girdle * areolae;
+                    width = .82f + .18f * (1 - t * t);
+                    height = .80f + .20f * Math.Abs(t);
                     break;
             }
 
@@ -79,6 +84,30 @@ namespace Evolution.Presentation
         }
 
         static float CapsuleRadius(float axial, int exponent) => (float)Math.Sqrt(1 - Math.Pow(Math.Abs(axial), exponent));
+
+        static float PseudopodExtension(MorphologyDescriptor descriptor, float polar, float azimuth)
+        {
+            float phase = (descriptor.Detail - .5f) * .28f;
+            float strength = .32f + descriptor.Protrusion * 1.05f;
+            return
+                Lobe(polar, azimuth, 1.02f + phase, .35f, .50f, .30f, strength * .98f) +
+                Lobe(polar, azimuth, 1.72f - phase * .4f, 2.10f, .42f, .29f, strength * .76f) +
+                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .46f, .28f, strength * 1.08f) +
+                Lobe(polar, azimuth, 2.23f, 5.35f - phase, .36f, .31f, strength * .70f);
+        }
+
+        static float Lobe(float polar, float azimuth, float centerPolar, float centerAzimuth,
+            float sigmaPolar, float sigmaAzimuth, float amplitude)
+        {
+            float around = azimuth - centerAzimuth;
+            while (around > Pi) around -= Tau;
+            while (around < -Pi) around += Tau;
+            around *= (float)Math.Sin(centerPolar);
+            float along = polar - centerPolar;
+            float distance = along * along / (sigmaPolar * sigmaPolar)
+                + around * around / (sigmaAzimuth * sigmaAzimuth);
+            return amplitude * (float)Math.Exp(-2.2f * distance);
+        }
 
         // Interpolate on the exact selected LOD triangles when attaching a render detail to its skin.
         public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth, bool detailed)
