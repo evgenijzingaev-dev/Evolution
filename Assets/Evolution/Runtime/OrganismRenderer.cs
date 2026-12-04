@@ -372,17 +372,39 @@ namespace Evolution.Runtime
                 float length = .73f + .35f * Mathf.InverseLerp(1.2f, 2.8f, genes.Speed);
                 for (int motor = 0; motor < count; motor++) {
                     float tip = count == 1 ? 0 : (motor == 0 ? -.16f : .16f);
-                    Vector3 root = Socket(surface, pulse, Mathf.PI + tip, scale);
+                    // +X is the anterior pole: the flagellum must emerge from the front, not the rear.
+                    Vector3 root = Socket(surface, pulse, tip, scale, true);
                     Vector3 last = center + rotation * (root + Vector3.right * (.025f * size));
                     for (int j = 1; j <= 10; j++) {
                         float t = j / 10f;
                         float wave = Mathf.Sin(t * 10 - pulse.x + motor * 1.3f) * (.04f + .09f * animation.Drive) * t;
-                        Vector3 next = center + rotation * (root + new Vector3(-t * length, .06f * t, wave - tip * t) * size);
+                        Vector3 next = center + rotation * (root + new Vector3(t * length, .06f * t, wave + tip * t) * size);
                         Segment(last, next, .031f * size * (1 - .55f * t), color);
                         last = next;
                     }
                 }
             }
+
+            if (shape.Family == MorphologyFamily.Rod) {
+                // Short pili break up the smooth capsule wall and make the bacterial poles legible.
+                const int pili = 8;
+                for (int j = 0; j < pili; j++) {
+                    float angle = j < 4 ? 1.0f + j * .34f : 4.14f + (j - 4) * .34f;
+                    Vector3 root = Socket(surface, pulse, angle, scale, true);
+                    Vector3 outward = root.normalized;
+                    Vector3 last = center + rotation * root;
+                    for (int k = 1; k <= 2; k++) {
+                        float t = .5f * k;
+                        Vector3 bend = new Vector3(0,
+                            .035f * Mathf.Sin(angle * 2 + pulse.x) * t,
+                            .025f * Mathf.Cos(angle * 1.3f + pulse.x) * t);
+                        Vector3 next = center + rotation * (root + (outward * .13f + bend) * size * t);
+                        Segment(last, next, .012f * size * (1 - .3f * t), Color.Lerp(color, Color.white, .16f));
+                        last = next;
+                    }
+                }
+            }
+
             if (shape.Family != MorphologyFamily.Ciliate) return;
             int cilia = 16 + 2 * Mathf.RoundToInt(Mathf.Clamp01(genes.Sensitivity) * 7);
             for (int j = 0; j < cilia; j++) {
