@@ -99,7 +99,7 @@ namespace Evolution.Presentation
         {
             switch (family) {
                 case MorphologyFamily.Amoeba: length = 1.02f; height = .57f; width = .94f; break;
-                case MorphologyFamily.Ciliate: length = 1.57f; height = .69f; width = .94f; break;
+                case MorphologyFamily.Ciliate: length = 1.82f; height = .61f; width = .82f; break;
                 case MorphologyFamily.Flagellate: length = 1.66f; height = .58f; width = .68f; break;
                 case MorphologyFamily.Rod: length = 1.7f; height = .47f; width = .49f; break;
                 case MorphologyFamily.CurvedRod: length = 1.62f; height = .46f; width = .61f; break;
