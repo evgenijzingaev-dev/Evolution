@@ -35,6 +35,56 @@ namespace Evolution.Tests
             Assert.Greater(second.Protrusion, first.Protrusion);
         }
 
+        [Test]
+        public void AmoebaHasSeveralUnevenPseudopodsRatherThanRegularRadialLobes()
+        {
+            var descriptor = CellMorphology.DescribeVariant(0);
+            float phase = (descriptor.Detail - .5f) * .28f;
+            var anchors = new[] {
+                (1.02f + phase, .35f),
+                (1.72f - phase * .4f, 2.10f),
+                (1.31f + phase * .6f, 4.20f),
+                (2.23f, 5.35f - phase)
+            };
+            foreach (var anchor in anchors) {
+                float tip = Length(CellMorphology.SampleSurface(descriptor, anchor.Item1, anchor.Item2));
+                float shoulder = Length(CellMorphology.SampleSurface(descriptor, anchor.Item1, anchor.Item2 + .55f));
+                Assert.Greater(tip, shoulder * 1.08f, "Each pseudopod must project beyond its shoulder.");
+            }
+            float first = Length(CellMorphology.SampleSurface(descriptor, 1.02f + phase, .35f));
+            float opposite = Length(CellMorphology.SampleSurface(descriptor, 1.02f + phase, .35f + (float)Math.PI));
+            Assert.Greater(Math.Abs(first - opposite), .025f, "The amoeba body must remain asymmetric.");
+        }
+
+        [Test]
+        public void CurvedRodFormsAnArcAndSpiralHasAtLeastThreeTurns()
+        {
+            var curved = CellMorphology.DescribeVariant((int)MorphologyFamily.CurvedRod * 3);
+            float curvedCenter = CenterlineZ(curved, (float)Math.PI * .5f);
+            float curvedEnds = (CenterlineZ(curved, .2f) + CenterlineZ(curved, (float)Math.PI - .2f)) * .5f;
+            Assert.Greater(curvedCenter, curvedEnds + .04f, "Curved bacteria need a continuous bowed centerline.");
+
+            var spiral = CellMorphology.DescribeVariant((int)MorphologyFamily.Spiral * 3);
+            float previous = CenterlineZ(spiral, .1f);
+            int crossings = 0;
+            for (int i = 1; i <= 400; i++) {
+                float polar = .1f + ((float)Math.PI - .2f) * i / 400f;
+                float current = CenterlineZ(spiral, polar);
+                if (previous * current < 0) crossings++;
+                previous = current;
+            }
+            Assert.GreaterOrEqual(crossings, 6, "The spiral bacterium must show several complete turns.");
+        }
+
+        static float CenterlineZ(MorphologyDescriptor descriptor, float polar)
+        {
+            var positive = CellMorphology.SampleSurface(descriptor, polar, (float)Math.PI * .5f);
+            var negative = CellMorphology.SampleSurface(descriptor, polar, (float)Math.PI * 1.5f);
+            return (positive.Z + negative.Z) * .5f;
+        }
+
+        static float Length(MorphologyPoint point) => (float)Math.Sqrt(Dot(point, point));
+
         [TestCase(false)]
         [TestCase(true)]
         public void EveryMeshIsClosedOutwardAndFinite(bool detailed)
