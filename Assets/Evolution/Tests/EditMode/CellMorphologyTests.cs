@@ -9,6 +9,21 @@ namespace Evolution.Tests
     public sealed class CellMorphologyTests
     {
         [Test]
+        public void FlagellateRetainsItsFrontAppendageOnTheOverviewMesh()
+        {
+            int overview = CellMorphology.FlagellumSegments(MorphologyFamily.Flagellate, false);
+            int microscope = CellMorphology.FlagellumSegments(MorphologyFamily.Flagellate, true);
+            Assert.That(overview, Is.GreaterThan(0).And.LessThan(microscope));
+            Assert.AreEqual(0, microscope % overview, "Overview samples should be a subset of the detailed curve.");
+            var body = CellMorphology.Describe(new Genome { Speed = 1.5f, Sensitivity = .6f });
+            var frontOverview = CellMorphology.SampleSurface(body, 0, 0, false);
+            var frontMicroscope = CellMorphology.SampleSurface(body, 0, 0, true);
+            Assert.Greater(frontOverview.X, 0);
+            Assert.AreEqual(frontMicroscope, frontOverview);
+            Assert.AreEqual(0, CellMorphology.FlagellumSegments(MorphologyFamily.Ciliate, false));
+        }
+
+        [Test]
         public void SeededPopulationExpressesEveryFamilyAndKeepsContinuousInheritedProportions()
         {
             var simulation = new Simulation(new SimulationConfig { Ecosystem = true, InitialPopulation = 320 }, 42);

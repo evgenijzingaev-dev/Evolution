@@ -45,6 +45,9 @@ namespace Evolution.Presentation
         const int VariantsPerFamily = 3;
         public const int VariantCount = ((int)MorphologyFamily.Coccus + 1) * VariantsPerFamily;
 
+        public static int FlagellumSegments(MorphologyFamily family, bool detailed)
+            => family != MorphologyFamily.Flagellate ? 0 : detailed ? 10 : 5;
+
         public static MorphologyDescriptor Describe(Genome genes)
         {
             var family = FamilyOf(genes);

@@ -314,7 +314,11 @@ namespace Evolution.Runtime
                     Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, detail ? 1 : 0)
                 });
 
-                if (detail) DrawMotors(genes, shape, surface, pulse, animation, position, rotation, scale, size, color);
+                int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
+                if (flagellumSegments > 0)
+                    DrawFlagella(genes, surface, pulse, animation, position, rotation, scale, size, color, detail, flagellumSegments);
+                else if (detail)
+                    DrawSurfaceFilaments(genes, shape.Family, surface, pulse, position, rotation, scale, size, color);
                 if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
                     DrawSelection(surface, pulse, position, rotation, scale, size, detail);
@@ -371,28 +375,31 @@ namespace Evolution.Runtime
             }
         }
 
-        void DrawMotors(Genome genes, MorphologyDescriptor shape, MorphologyDescriptor surface, Vector4 pulse,
-            CellAnimation animation, Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color)
+        void DrawFlagella(Genome genes, MorphologyDescriptor surface, Vector4 pulse, CellAnimation animation,
+            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, bool detail, int segments)
         {
-            if (shape.Family == MorphologyFamily.Flagellate) {
-                int count = genes.Speed >= 1.85f ? 2 : 1;
-                float length = .73f + .35f * Mathf.InverseLerp(1.2f, 2.8f, genes.Speed);
-                for (int motor = 0; motor < count; motor++) {
-                    float tip = count == 1 ? 0 : (motor == 0 ? -.16f : .16f);
-                    // +X is the anterior pole: the flagellum must emerge from the front, not the rear.
-                    Vector3 root = Socket(surface, pulse, tip, scale, true);
-                    Vector3 last = center + rotation * (root + Vector3.right * (.025f * size));
-                    for (int j = 1; j <= 10; j++) {
-                        float t = j / 10f;
-                        float wave = Mathf.Sin(t * 10 - pulse.x + motor * 1.3f) * (.04f + .09f * animation.Drive) * t;
-                        Vector3 next = center + rotation * (root + new Vector3(t * length, .06f * t, wave + tip * t) * size);
-                        Segment(last, next, .031f * size * (1 - .55f * t), color);
-                        last = next;
-                    }
+            int count = genes.Speed >= 1.85f ? 2 : 1;
+            float length = .73f + .35f * Mathf.InverseLerp(1.2f, 2.8f, genes.Speed);
+            float amplitude = .04f + .09f * animation.Drive;
+            for (int motor = 0; motor < count; motor++) {
+                float tip = count == 1 ? 0 : (motor == 0 ? -.16f : .16f);
+                // Seat the root just inside the anterior pole of the selected mesh.
+                Vector3 root = Socket(surface, pulse, tip, scale, detail);
+                Vector3 last = center + rotation * (root - Vector3.right * (.025f * size));
+                for (int j = 1; j <= segments; j++) {
+                    float t = j / (float)segments;
+                    float wave = Mathf.Sin(t * 10 - pulse.x + motor * 1.3f) * amplitude * t;
+                    Vector3 next = center + rotation * (root + new Vector3(t * length, .06f * t, wave + tip * t) * size);
+                    Segment(last, next, .031f * size * (1 - .55f * t), color);
+                    last = next;
                 }
             }
+        }
 
-            if (shape.Family == MorphologyFamily.Rod) {
+        void DrawSurfaceFilaments(Genome genes, MorphologyFamily family, MorphologyDescriptor surface, Vector4 pulse,
+            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color)
+        {
+            if (family == MorphologyFamily.Rod) {
                 // Short pili are distributed around the complete cylindrical wall, not just
                 // along two visible meridians. Roots are sampled on the selected high-detail skin.
                 const int axialBands = 3;
@@ -418,7 +425,7 @@ namespace Evolution.Runtime
                 }
             }
 
-            if (shape.Family != MorphologyFamily.Ciliate) return;
+            if (family != MorphologyFamily.Ciliate) return;
             // Cilia encircle the whole elongated body in several axial bands.
             // This produces a true periphery rather than a single ring around its silhouette.
             const int bands = 4;
