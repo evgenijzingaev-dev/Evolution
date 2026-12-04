@@ -65,7 +65,13 @@ if ($evidence.commit -ne $ExpectedCommit -or $evidence.sourceCommit -ne $head -o
 if ($evidence.width -ne 1920 -or $evidence.height -ne 1080 -or $evidence.overviewFamilies -lt 5 -or $frames.Count -ne 17) {
     throw "The capture is incomplete or has unexpected dimensions."
 }
-if ($frames[0].visibleBodies -le 0) { throw "The game-world overview contains no rendered organisms." }
+if ($frames[0].file -ne "01-ocean.png" -or $frames[0].visibleBodies -le 0) {
+    throw "The game-world overview contains no rendered organisms."
+}
+$worldTick = $frames[0].tick
+for ($i = 0; $i -lt 17; $i++) {
+    if ($frames[$i].tick -ne $worldTick) { throw "The eight-family capture advanced simulation ticks between camera views." }
+}
 for ($i = 1; $i -lt 17; $i += 2) {
     $overview = $frames[$i]
     $microscope = $frames[$i + 1]
