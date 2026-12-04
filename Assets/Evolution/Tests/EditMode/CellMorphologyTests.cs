@@ -39,7 +39,7 @@ namespace Evolution.Tests
         public void AmoebaHasSeveralUnevenPseudopodsRatherThanRegularRadialLobes()
         {
             var descriptor = CellMorphology.DescribeVariant(0);
-            float phase = (descriptor.Detail - .5f) * .28f;
+            float phase = (.5f / 3f - .5f) * .28f; // DescribeVariant(0) uses the first of three contour levels.
             var anchors = new[] {
                 (1.02f + phase, .35f),
                 (1.72f - phase * .4f, 2.10f),
