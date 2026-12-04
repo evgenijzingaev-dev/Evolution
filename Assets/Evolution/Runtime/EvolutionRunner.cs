@@ -235,7 +235,7 @@ namespace Evolution.Runtime
                 Vector3 direction = rig.ControlDirection(new Vector2(x,z)*throttle); simulation.SetControlInput(direction.x,direction.z);
                 bool input = !overUI && Application.isFocused && !paused;
                 simulation.SetControlActions(input && Input.GetKey(KeyCode.E), input && Input.GetKey(KeyCode.LeftShift), input && Input.GetKey(KeyCode.Q));
-                if (input && Input.GetKeyDown(KeyCode.R)) simulation.RequestDivision();
+                if (input && Input.GetKeyDown(KeyCode.R)) simulation.RequestDivision(DivisionConnection.Separate);
             }
             if (Application.isFocused && Input.GetKeyDown(KeyCode.T)) {
                 if (IsControlling) PlayOffspring();
