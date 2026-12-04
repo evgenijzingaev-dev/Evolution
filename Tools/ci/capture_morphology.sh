@@ -29,6 +29,10 @@ evidence = json.loads((directory / "morphology.json").read_text())
 expected_commit = os.environ.get("EVOLUTION_PREVIEW_SHA")
 if expected_commit:
     assert evidence["commit"] == expected_commit, evidence
+for variable, field in (("EVOLUTION_BUILD_COMMIT", "sourceCommit"), ("EVOLUTION_BUILD_TREE", "sourceTree")):
+    expected = os.environ.get(variable)
+    if expected:
+        assert evidence[field] == expected, evidence
 frames = evidence["frames"]
 assert evidence["overviewFamilies"] >= 5 and len(frames) == 20, evidence
 assert (evidence["width"], evidence["height"]) == (1920, 1080), evidence

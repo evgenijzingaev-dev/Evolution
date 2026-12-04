@@ -20,7 +20,7 @@ namespace Evolution.Runtime
 
         [Serializable] sealed class MorphologyEvidence
         {
-            public string commit;
+            public string commit, sourceCommit, sourceTree;
             public int seed, width, height, overviewFamilies;
             public float liveFrameMsP95;
             public MorphologyFrame[] frames;
@@ -158,6 +158,8 @@ namespace Evolution.Runtime
 
             var evidence = new MorphologyEvidence {
                 commit = Environment.GetEnvironmentVariable("EVOLUTION_PREVIEW_SHA") ?? "",
+                sourceCommit = Environment.GetEnvironmentVariable("EVOLUTION_BUILD_COMMIT") ?? "",
+                sourceTree = Environment.GetEnvironmentVariable("EVOLUTION_BUILD_TREE") ?? "",
                 seed = Seed, width = Screen.width, height = Screen.height,
                 overviewFamilies = overviewFamilies, liveFrameMsP95 = frameMs[68], frames = frames.ToArray()
             };
