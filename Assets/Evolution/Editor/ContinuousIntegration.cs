@@ -23,6 +23,34 @@ namespace Evolution.Editor
             Debug.Log("CI: Core, Localization, Runtime and Editor assemblies loaded; prototype assets prepared.");
         }
 
+        public static void BuildWindows()
+        {
+            const BuildTarget target = BuildTarget.StandaloneWindows64;
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
+                throw new BuildFailedException("Windows build module is missing from the selected Unity Editor.");
+
+            PrototypeSetup.CreatePrototype();
+            var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+            if (scenes.Length == 0 || scenes.Any(scene => !File.Exists(scene)))
+                throw new BuildFailedException("Morphology capture requires existing, enabled scenes.");
+
+            var arguments = Environment.GetCommandLineArgs();
+            int index = Array.IndexOf(arguments, "-customBuildPath");
+            if (index < 0 || index + 1 >= arguments.Length || string.IsNullOrWhiteSpace(arguments[index + 1]))
+                throw new BuildFailedException("Unity must receive -customBuildPath with the Windows player .exe path.");
+
+            VisualPreviewBuild.ConfigurePlayerGraphics();
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes = scenes,
+                locationPathName = arguments[index + 1],
+                target = target,
+                options = BuildOptions.None
+            });
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new BuildFailedException("Windows morphology capture build failed: " + report.summary.result);
+            Debug.Log("CI: Windows morphology capture player build succeeded.");
+        }
+
         public static void BuildLinux()
         {
             const BuildTarget target = BuildTarget.StandaloneLinux64;
