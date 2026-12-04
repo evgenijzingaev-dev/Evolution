@@ -36,10 +36,11 @@ namespace Evolution.Runtime
                 Application.Quit(1);
                 return;
             }
-            StartCoroutine(CaptureMorphology(args[index + 1]));
+            bool morphologyOnly = Array.IndexOf(args, "-evolution-morphology-only") >= 0;
+            StartCoroutine(CaptureMorphology(args[index + 1], morphologyOnly));
         }
 
-        IEnumerator CaptureMorphology(string directory)
+        IEnumerator CaptureMorphology(string directory, bool morphologyOnly)
         {
             Directory.CreateDirectory(directory);
             IsPaused = true;
@@ -100,51 +101,53 @@ namespace Evolution.Runtime
                 CloseInspection();
             }
 
-            for (int i = 0; i < 140 && simulation.LargestColony < 4; i++) {
-                organismRenderer.Capture(simulation);
-                simulation.Step();
-                organismRenderer.ObserveTick(simulation);
-            }
-            if (simulation.LargestColony < 4 || !FindColonyExample(out Cell colony)) {
-                Debug.LogError("Visual Preview: no naturally formed colony of at least four cells.");
-                Application.Quit(1);
-                yield break;
-            }
-            SelectCell(colony.Id);
-            OrganismFrame(colony, out Vector3 colonyCenter, out float colonyRadius);
-            rig.FrameImmediately(colonyCenter, Mathf.Max(3.9f, colonyRadius * 3.2f));
-            yield return null;
-            yield return CaptureMorphologyFrame(directory, "10-colony.png", colony, frames);
-
-            Cell hub = default;
-            float largestGap = 0;
-            var liveCells = new Dictionary<int, Cell>();
-            var children = new Dictionary<int, (Cell First, Cell Second)>();
-            for (int batch = 0; batch < 24 && hub.Id == 0; batch++) {
-                for (int i = 0; i < 20; i++) {
+            if (!morphologyOnly) {
+                for (int i = 0; i < 140 && simulation.LargestColony < 4; i++) {
                     organismRenderer.Capture(simulation);
                     simulation.Step();
                     organismRenderer.ObserveTick(simulation);
                 }
-                TryFindRosette(liveCells, children, out hub, out largestGap);
+                if (simulation.LargestColony < 4 || !FindColonyExample(out Cell colony)) {
+                    Debug.LogError("Visual Preview: no naturally formed colony of at least four cells.");
+                    Application.Quit(1);
+                    yield break;
+                }
+                SelectCell(colony.Id);
+                OrganismFrame(colony, out Vector3 colonyCenter, out float colonyRadius);
+                rig.FrameImmediately(colonyCenter, Mathf.Max(3.9f, colonyRadius * 3.2f));
+                yield return null;
+                yield return CaptureMorphologyFrame(directory, "10-colony.png", colony, frames);
+    
+                Cell hub = default;
+                float largestGap = 0;
+                var liveCells = new Dictionary<int, Cell>();
+                var children = new Dictionary<int, (Cell First, Cell Second)>();
+                for (int batch = 0; batch < 24 && hub.Id == 0; batch++) {
+                    for (int i = 0; i < 20; i++) {
+                        organismRenderer.Capture(simulation);
+                        simulation.Step();
+                        organismRenderer.ObserveTick(simulation);
+                    }
+                    TryFindRosette(liveCells, children, out hub, out largestGap);
+                }
+                if (hub.Id == 0) {
+                    Debug.LogError("Visual Preview: no naturally formed radial colony.");
+                    Application.Quit(1);
+                    yield break;
+                }
+                SelectCell(hub.Id);
+                rig.FrameImmediately(organismRenderer.Position(hub), 3.9f);
+                yield return null;
+                yield return CaptureMorphologyFrame(directory, "11-rosette-overview.png", hub, frames, largestGap);
+                if (!InspectSelected()) {
+                    Debug.LogError("Visual Preview: could not enter the radial colony microscope.");
+                    Application.Quit(1);
+                    yield break;
+                }
+                yield return null;
+                yield return CaptureMorphologyFrame(directory, "11-rosette-microscope.png", hub, frames, largestGap);
+                CloseInspection();
             }
-            if (hub.Id == 0) {
-                Debug.LogError("Visual Preview: no naturally formed radial colony.");
-                Application.Quit(1);
-                yield break;
-            }
-            SelectCell(hub.Id);
-            rig.FrameImmediately(organismRenderer.Position(hub), 3.9f);
-            yield return null;
-            yield return CaptureMorphologyFrame(directory, "11-rosette-overview.png", hub, frames, largestGap);
-            if (!InspectSelected()) {
-                Debug.LogError("Visual Preview: could not enter the radial colony microscope.");
-                Application.Quit(1);
-                yield break;
-            }
-            yield return null;
-            yield return CaptureMorphologyFrame(directory, "11-rosette-microscope.png", hub, frames, largestGap);
-            CloseInspection();
 
             rig.FrameImmediately(focus, 18);
             IsPaused = false;
