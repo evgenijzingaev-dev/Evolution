@@ -58,10 +58,13 @@ namespace Evolution.Presentation
                     radius = CapsuleRadius(t, 6);
                     break;
                 case MorphologyFamily.CurvedRod:
-                    radius = CapsuleRadius(t, 5);
-                    // A continuous bowed centerline: both poles taper naturally into the same arc.
-                    offsetZ = descriptor.Bend * .68f * (1 - t * t);
-                    offsetY = .06f * descriptor.Detail * t * (1 - t * t);
+                    // A comma-shaped vibrio: its curved centerline and cross-section both vary
+                    // along the body, so it is not a uniformly bent capsule.
+                    radius = CapsuleRadius(t, 5) * (1 - .14f * t);
+                    offsetZ = descriptor.Bend * .68f * (1 - t * t) * (1 + .18f * t);
+                    offsetY = .08f * descriptor.Detail * t * (1 - t * t);
+                    height = 1 - .10f * t;
+                    width = 1 + .16f * t;
                     break;
                 case MorphologyFamily.Spiral:
                     radius = CapsuleRadius(t, 5);
