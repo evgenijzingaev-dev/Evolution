@@ -354,8 +354,8 @@ namespace Evolution.Runtime
             return Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail)), pulse), scale);
         }
 
-        static Vector3 SurfacePoint(MorphologyDescriptor surface, float polar, float azimuth, Vector3 scale)
-            => Vector3.Scale(Point(CellMorphology.SampleSurface(surface, polar, azimuth, true)), scale);
+        static Vector3 SurfacePoint(MorphologyDescriptor surface, float polar, float azimuth, Vector3 scale, Vector4 pulse)
+            => Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, true)), pulse), scale);
 
         static Vector3 SurfaceNormal(float azimuth, Vector3 scale)
             => new Vector3(0, Mathf.Cos(azimuth) / Mathf.Max(.001f, scale.y),
