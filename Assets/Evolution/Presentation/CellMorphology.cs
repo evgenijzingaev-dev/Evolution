@@ -48,6 +48,12 @@ namespace Evolution.Presentation
         public static int FlagellumSegments(MorphologyFamily family, bool detailed)
             => family != MorphologyFamily.Flagellate ? 0 : detailed ? 10 : 5;
 
+        public static (int Bands, int Around, int Segments) CiliumLayout(float sensitivity, bool detailed)
+        {
+            int around = 12 + 2 * (int)Math.Round(Unit(sensitivity) * 2);
+            return detailed ? (4, around, 2) : (2, around / 2, 1);
+        }
+
         public static MorphologyDescriptor Describe(Genome genes)
         {
             var family = FamilyOf(genes);

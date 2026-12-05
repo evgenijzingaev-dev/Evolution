@@ -23,6 +23,20 @@ namespace Evolution.Tests
             Assert.AreEqual(0, CellMorphology.FlagellumSegments(MorphologyFamily.Ciliate, false));
         }
 
+        [TestCase(0f, 12)]
+        [TestCase(.5f, 14)]
+        [TestCase(1f, 16)]
+        public void CiliateRetainsAPeripheralFringeAtOverviewDetail(float sensitivity, int overviewCilia)
+        {
+            var overview = CellMorphology.CiliumLayout(sensitivity, false);
+            var close = CellMorphology.CiliumLayout(sensitivity, true);
+            Assert.AreEqual(overviewCilia, overview.Bands * overview.Around);
+            Assert.AreEqual(close.Bands, overview.Bands * 2);
+            Assert.AreEqual(close.Around, overview.Around * 2);
+            Assert.AreEqual(1, overview.Segments);
+            Assert.AreEqual(2, close.Segments);
+        }
+
         [Test]
         public void SeededPopulationExpressesEveryFamilyAndKeepsContinuousInheritedProportions()
         {

@@ -317,8 +317,10 @@ namespace Evolution.Runtime
                 int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
                 if (flagellumSegments > 0)
                     DrawFlagella(genes, surface, pulse, animation, position, rotation, scale, size, color, detail, flagellumSegments);
-                else if (detail)
-                    DrawSurfaceFilaments(genes, shape.Family, surface, pulse, position, rotation, scale, size, color);
+                else if (shape.Family == MorphologyFamily.Ciliate)
+                    DrawCilia(genes.Sensitivity, surface, pulse, position, rotation, scale, size, color, detail);
+                else if (detail && shape.Family == MorphologyFamily.Rod)
+                    DrawPili(surface, pulse, position, rotation, scale, size, color);
                 if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
                     DrawSelection(surface, pulse, position, rotation, scale, size, detail);
@@ -358,8 +360,8 @@ namespace Evolution.Runtime
             return Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail)), pulse), scale);
         }
 
-        static Vector3 SurfacePoint(MorphologyDescriptor surface, float polar, float azimuth, Vector3 scale, Vector4 pulse)
-            => Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, true)), pulse), scale);
+        static Vector3 SurfacePoint(MorphologyDescriptor surface, float polar, float azimuth, Vector3 scale, Vector4 pulse, bool detail)
+            => Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail)), pulse), scale);
 
         static Vector3 SurfaceNormal(float azimuth, Vector3 scale)
             => new Vector3(0, Mathf.Cos(azimuth) / Mathf.Max(.001f, scale.y),
@@ -396,55 +398,56 @@ namespace Evolution.Runtime
             }
         }
 
-        void DrawSurfaceFilaments(Genome genes, MorphologyFamily family, MorphologyDescriptor surface, Vector4 pulse,
+        void DrawPili(MorphologyDescriptor surface, Vector4 pulse,
             Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color)
         {
-            if (family == MorphologyFamily.Rod) {
-                // Short pili are distributed around the complete cylindrical wall, not just
-                // along two visible meridians. Roots are sampled on the selected high-detail skin.
-                const int axialBands = 3;
-                const int around = 6;
-                for (int row = 0; row < axialBands; row++) {
-                    float polar = .68f + row * .88f;
-                    for (int j = 0; j < around; j++) {
-                        float azimuth = j * (2 * Mathf.PI / around);
-                        Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
-                        Vector3 normal = SurfaceNormal(azimuth, scale);
-                        Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
-                        Vector3 last = center + rotation * root;
-                        for (int k = 1; k <= 2; k++) {
-                            float t = .5f * k;
-                            float wave = Mathf.Sin(pulse.x + polar * 2.4f + azimuth * 1.7f) * .022f * t;
-                            Vector3 next = center + rotation * (root +
-                                (normal * .14f + tangent * wave) * size * t);
-                            Segment(last, next, .011f * size * (1 - .2f * t),
-                                Color.Lerp(color, Color.white, .16f));
-                            last = next;
-                        }
-                    }
-                }
-            }
-
-            if (family != MorphologyFamily.Ciliate) return;
-            // Cilia encircle the whole elongated body in several axial bands.
-            // This produces a true periphery rather than a single ring around its silhouette.
-            const int bands = 4;
-            int aroundCilia = 12 + 2 * Mathf.RoundToInt(Mathf.Clamp01(genes.Sensitivity) * 2);
-            for (int row = 0; row < bands; row++) {
-                float polar = Mathf.Lerp(.48f, Mathf.PI - .48f, (row + .5f) / bands);
-                for (int j = 0; j < aroundCilia; j++) {
-                    float azimuth = j * (2 * Mathf.PI / aroundCilia);
-                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
+            // Short pili are distributed around the complete cylindrical wall.
+            const int axialBands = 3;
+            const int around = 6;
+            Color pilusColor = Color.Lerp(color, Color.white, .16f);
+            for (int row = 0; row < axialBands; row++) {
+                float polar = .68f + row * .88f;
+                for (int j = 0; j < around; j++) {
+                    float azimuth = j * (2 * Mathf.PI / around);
+                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse, true);
                     Vector3 normal = SurfaceNormal(azimuth, scale);
                     Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
                     Vector3 last = center + rotation * root;
                     for (int k = 1; k <= 2; k++) {
                         float t = .5f * k;
+                        float wave = Mathf.Sin(pulse.x + polar * 2.4f + azimuth * 1.7f) * .022f * t;
+                        Vector3 next = center + rotation * (root +
+                            (normal * .14f + tangent * wave) * size * t);
+                        Segment(last, next, .011f * size * (1 - .2f * t), pilusColor);
+                        last = next;
+                    }
+                }
+            }
+        }
+
+        void DrawCilia(float sensitivity, MorphologyDescriptor surface, Vector4 pulse,
+            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, bool detail)
+        {
+            var (bands, around, segments) = CellMorphology.CiliumLayout(sensitivity, detail);
+            Color ciliumColor = Color.Lerp(color, Color.white, .12f);
+            float thickness = (detail ? .014f : .020f) * size;
+            for (int row = 0; row < bands; row++) {
+                // The overview keeps the outer bands and every second root from the same layout.
+                int fullRow = detail ? row : row * 3;
+                float polar = Mathf.Lerp(.48f, Mathf.PI - .48f, (fullRow + .5f) / 4);
+                for (int j = 0; j < around; j++) {
+                    float azimuth = j * (2 * Mathf.PI / around);
+                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse, detail);
+                    Vector3 normal = SurfaceNormal(azimuth, scale);
+                    Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
+                    Vector3 last = center + rotation * root;
+                    for (int k = 1; k <= segments; k++) {
+                        float t = k / (float)segments;
                         float wave = Mathf.Sin(pulse.x + polar * 3.2f + azimuth * 2 - t * 1.8f);
                         Vector3 bend = tangent * (.035f * wave) + Vector3.right * (.02f * wave);
                         Vector3 next = center + rotation * (root +
                             (normal * .12f + bend) * size * t);
-                        Segment(last, next, .014f * size, Color.Lerp(color, Color.white, .12f));
+                        Segment(last, next, thickness, ciliumColor);
                         last = next;
                     }
                 }
