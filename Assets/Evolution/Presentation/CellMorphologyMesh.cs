@@ -19,13 +19,20 @@ namespace Evolution.Presentation
         const float Pi = (float)Math.PI;
         const float Tau = 2 * Pi;
 
-        static int PolarSegments(bool detailed) => detailed ? 28 : 14;
-        static int AzimuthSegments(bool detailed) => detailed ? 40 : 20;
+        static int PolarSegments(MorphologyFamily family, bool detailed)
+            => (family == MorphologyFamily.Spiral ? 24 : 14) * (detailed ? 2 : 1);
+
+        static int AzimuthSegments(MorphologyFamily family, bool detailed)
+            => (family == MorphologyFamily.Spiral ? 12 : 20) * (detailed ? 2 : 1);
 
         // Polar runs from +X to -X. Increasing azimuth rotates +Y toward +Z.
         public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
         {
             float t = polar <= 0 ? 1 : polar >= Pi ? -1 : (float)Math.Cos(polar);
+            // A spiral needs equally spaced sections along its length so the middle turns
+            // receive the same geometric resolution as the tips.
+            if (descriptor.Family == MorphologyFamily.Spiral)
+                t = 1 - 2 * Math.Max(0, Math.Min(Pi, polar)) / Pi;
             float radius = (float)Math.Sqrt(Math.Max(0, 1 - t * t));
             float vertical = (float)Math.Cos(azimuth);
             float horizontal = (float)Math.Sin(azimuth);
@@ -67,8 +74,9 @@ namespace Evolution.Presentation
                     width = 1 + .16f * t;
                     break;
                 case MorphologyFamily.Spiral:
-                    radius = CapsuleRadius(t, 5);
-                    // Three complete corkscrew turns along the cell's longitudinal axis.
+                    // Keep the membrane thinner than the excursion of the centerline so
+                    // the three corkscrew turns remain visible in the full silhouette.
+                    radius = .55f * CapsuleRadius(t, 5);
                     double twist = 9.8 * t;
                     offsetY = (float)(.90 * descriptor.Bend * (Math.Cos(twist) - 1));
                     offsetZ = (float)(1.02 * descriptor.Bend * Math.Sin(twist));
@@ -122,7 +130,7 @@ namespace Evolution.Presentation
         public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth, bool detailed)
         {
             if (polar <= 0 || polar >= Pi) return SampleSurface(descriptor, polar, 0);
-            int rows = PolarSegments(detailed), columns = AzimuthSegments(detailed);
+            int rows = PolarSegments(descriptor.Family, detailed), columns = AzimuthSegments(descriptor.Family, detailed);
             float row = polar / Pi * rows;
             float wrapped = azimuth / Tau;
             float column = (wrapped - (float)Math.Floor(wrapped)) * columns;
@@ -147,7 +155,7 @@ namespace Evolution.Presentation
 
         public static MorphologyMesh Build(MorphologyDescriptor descriptor, bool detailed)
         {
-            int rows = PolarSegments(detailed), columns = AzimuthSegments(detailed);
+            int rows = PolarSegments(descriptor.Family, detailed), columns = AzimuthSegments(descriptor.Family, detailed);
             var vertices = new MorphologyPoint[2 + (rows - 1) * columns];
             var triangles = new int[6 * (rows - 1) * columns];
             int end = vertices.Length - 1;

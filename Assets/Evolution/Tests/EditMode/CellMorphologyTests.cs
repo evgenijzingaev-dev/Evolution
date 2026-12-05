@@ -109,15 +109,39 @@ namespace Evolution.Tests
             Assert.Greater(curvedCenter, curvedEnds + .04f, "Curved bacteria need a continuous bowed centerline.");
 
             var spiral = CellMorphology.DescribeVariant((int)MorphologyFamily.Spiral * 3);
-            float previous = CenterlineZ(spiral, .1f);
+            const float tipMargin = .025f;
+            float previous = CenterlineZ(spiral, tipMargin);
             int crossings = 0;
             for (int i = 1; i <= 400; i++) {
-                float polar = .1f + ((float)Math.PI - .2f) * i / 400f;
+                float polar = tipMargin + ((float)Math.PI - 2 * tipMargin) * i / 400f;
                 float current = CenterlineZ(spiral, polar);
                 if (previous * current < 0) crossings++;
                 previous = current;
             }
             Assert.GreaterOrEqual(crossings, 6, "The spiral bacterium must show several complete turns.");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SpiralMembraneShowsSixAlternatingLobesBeyondItsLongitudinalAxis(bool detailed)
+        {
+            int first = (int)MorphologyFamily.Spiral * 3;
+            float pi = (float)Math.PI;
+            for (int variant = first; variant < first + 3; variant++) {
+                var spiral = CellMorphology.DescribeVariant(variant);
+                int lobes = 0, lastSide = 0;
+                float clearance = spiral.Width * .025f;
+                for (int i = 0; i <= 240; i++) {
+                    float polar = i * pi / 240;
+                    var positive = CellMorphology.SampleSurface(spiral, polar, pi * .5f, detailed);
+                    var negative = CellMorphology.SampleSurface(spiral, polar, pi * 1.5f, detailed);
+                    int side = negative.Z > clearance ? 1 : positive.Z < -clearance ? -1 : 0;
+                    if (side == 0 || side == lastSide) continue;
+                    lastSide = side;
+                    lobes++;
+                }
+                Assert.GreaterOrEqual(lobes, 6, $"The edge of spiral variant {variant} hides a turn.");
+            }
         }
 
         static float CenterlineZ(MorphologyDescriptor descriptor, float polar)

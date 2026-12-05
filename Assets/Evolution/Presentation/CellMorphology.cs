@@ -34,7 +34,7 @@ namespace Evolution.Presentation
             Family == MorphologyFamily.CurvedRod ? .34f * Bend * Width : 0);
 
         public MorphologyPoint InteriorRadii => Family == MorphologyFamily.Spiral
-            ? new MorphologyPoint(.04f * Length, .2f * Height, .17f * Width)
+            ? new MorphologyPoint(.017f * Length, .11f * Height, .09f * Width)
             : new MorphologyPoint(.2f * Length, .24f * Height, .24f * Width);
     }
 
