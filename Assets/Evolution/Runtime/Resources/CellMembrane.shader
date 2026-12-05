@@ -82,6 +82,8 @@ Shader "Evolution/CellMembrane"
                 return output;
             }
 
+            static const float CoccusFamily = 7;
+
             // Integrate an ellipsoid on the viewing ray starting at the near membrane.
             // These structures are contained in the cytoplasm and never issue a draw or write depth.
             float Organelle(float3 origin, float3 direction, float3 center, float3 radii) {
@@ -96,22 +98,28 @@ Shader "Evolution/CellMembrane"
                 float family, half3 albedo) {
                 float3 origin = (position - cavity.xyz) / max(radii, .001);
                 float3 ray = normalize(direction / max(radii, .001));
-                // Prokaryotes have granules and a nucleoid, not a membrane-bound nucleus.
-                bool bacterium = (family >= 3 && family <= 5) || family == 7;
-                float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.34,.48,.42));
-                float core = Organelle(origin, ray, float3(-.27,.05,-.10), float3(.15,.23,.17));
-                if (bacterium) {
-                    albedo = lerp(albedo, albedo * .67, nucleus * .48);
+                if (family == CoccusFamily) {
+                    // The same diffuse nucleoid stays visible through the wall at either zoom.
+                    float nucleoid = Organelle(origin, ray, float3(-.16,.04,-.08), float3(.60,.54,.57));
+                    albedo = lerp(albedo, albedo * .49 + half3(.025,.008,.019), nucleoid * .72);
+                    if (cavity.w <= .5) return albedo;
                 } else {
-                    albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
-                    albedo = lerp(albedo, albedo * .65 + half3(.14,.08,.19), core * .67);
-                }
-                float vacuole = Organelle(origin, ray, float3(.48,-.10,.19), float3(.30,.38,.35));
-                albedo = lerp(albedo, albedo * .62 + half3(.14,.095,.05), vacuole * (.26 + anatomy.y * .55));
-                if (anatomy.x > .25) {
-                    float plastid = Organelle(origin, ray, float3(.25,.03,-.52), float3(.34,.27,.25));
-                    plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.52), float3(.46,.22,.22)));
-                    albedo = lerp(albedo, half3(.13,.5,.16) + albedo * .25, plastid * anatomy.x);
+                    bool bacterium = family >= 3 && family <= 5;
+                    float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.34,.48,.42));
+                    if (bacterium) {
+                        albedo = lerp(albedo, albedo * .67, nucleus * .48);
+                    } else {
+                        float core = Organelle(origin, ray, float3(-.27,.05,-.10), float3(.15,.23,.17));
+                        albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
+                        albedo = lerp(albedo, albedo * .65 + half3(.14,.08,.19), core * .67);
+                    }
+                    float vacuole = Organelle(origin, ray, float3(.48,-.10,.19), float3(.30,.38,.35));
+                    albedo = lerp(albedo, albedo * .62 + half3(.14,.095,.05), vacuole * (.26 + anatomy.y * .55));
+                    if (anatomy.x > .25) {
+                        float plastid = Organelle(origin, ray, float3(.25,.03,-.52), float3(.34,.27,.25));
+                        plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.52), float3(.46,.22,.22)));
+                        albedo = lerp(albedo, half3(.13,.5,.16) + albedo * .25, plastid * anatomy.x);
+                    }
                 }
                 int granules = 2 + (int)clamp(anatomy.w * 1.4, 0, 3);
                 for (int j = 0; j < granules; j++) {
@@ -145,7 +153,11 @@ Shader "Evolution/CellMembrane"
                 } else if (family == 2) {
                     half polarCollar = smoothstep(.56,.84,p.x);
                     albedo = lerp(albedo, tint * .82 + half3(.07,.12,.12), polarCollar * .16h);
-                } else if ((family >= 3 && family <= 5) || family == 7) {
+                } else if (family == CoccusFamily) {
+                    // A round cell has a continuous wall without the polar bands of a rod.
+                    half wall = smoothstep(.25h,.72h,edge);
+                    albedo = lerp(albedo, tint * .72 + half3(.14,.095,.075), wall * .48h);
+                } else if (family >= 3 && family <= 5) {
                     // Subtle peptidoglycan bands and thicker polar wall regions.
                     half wall = .5h + .5h * cos(p.x * 26 + sin(p.z * 14) * .45);
                     half poles = smoothstep(.60,.82,abs(p.x));
@@ -159,12 +171,9 @@ Shader "Evolution/CellMembrane"
                         // Helical surface ridges echo the organism's three-dimensional turns.
                         half spiralSheath = .5h + .5h * cos(p.x * 27 + p.y * 17 + p.z * 21);
                         albedo = lerp(albedo, tint * .55 + half3(.16,.13,.09), spiralSheath * .24h);
-                    } else if (family == 7) {
-                        half coccalWall = .5h + .5h * cos(length(p.xz) * 24);
-                        albedo = lerp(albedo, tint * .72 + half3(.12,.09,.06), coccalWall * .16h);
                     }
                 }
-                if (cavity.w > .5) {
+                if (cavity.w > .5 || family == CoccusFamily) {
                     float3 direction = TransformWorldToObjectDir(-eye);
                     float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                     albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, albedo);
