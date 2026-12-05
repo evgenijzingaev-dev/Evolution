@@ -20,7 +20,7 @@ namespace Evolution.Runtime
         Simulation simulation;
         OrganismRenderer organismRenderer;
         SimulationConfig activeSettings;
-        Mesh mesh, habitat, membraneMesh;
+        Mesh mesh, habitat;
         Material cellsMaterial, membraneMaterial;
         OceanRenderer ocean;
         OceanLook oceanLook;
@@ -83,7 +83,7 @@ namespace Evolution.Runtime
         }
         void Start()
         {
-            mesh = MicroMeshes.Cell(); membraneMesh = MicroMeshes.Cell(16, 24); habitat = MicroMeshes.Habitat();
+            mesh = MicroMeshes.Cell(); habitat = MicroMeshes.Habitat();
             cellsMaterial = MakeMaterial("InstancedCells"); membraneMaterial = MakeMaterial("CellMembrane");
             view = Camera.main;
             if (!view) { ownedCamera = new GameObject("Microscope Camera", typeof(Camera)); view = ownedCamera.GetComponent<Camera>(); view.tag = "MainCamera"; }
@@ -93,6 +93,7 @@ namespace Evolution.Runtime
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
             ResetWorld();
+            StartMorphologyCapture();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
@@ -110,7 +111,8 @@ namespace Evolution.Runtime
             simulation = new Simulation(activeSettings, unchecked((uint)Seed)); Journey = new EvolutionJourney();
             clock = default;
             visualTime = limitedUntil = 0;
-            organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity, membraneMesh);
+            organismRenderer?.Dispose();
+            organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity);
             ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
             survivalTick = -1; survivalId = 0;
@@ -244,7 +246,7 @@ namespace Evolution.Runtime
         }
         void OnDestroy()
         {
-            Destroy(mesh); Destroy(membraneMesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
+            organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
         }

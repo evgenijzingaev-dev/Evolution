@@ -152,6 +152,10 @@ namespace Evolution.Tests
             Vector3 focus = runner.CameraRig.FocusPoint;
             runner.CameraRig.FocusOn(focus + new Vector3(world.Config.WorldSize*3,0,-world.Config.WorldSize*2),true);
             Assert.That(Vector3.Distance(focus,runner.CameraRig.FocusPoint),Is.LessThan(.001f));
+            runner.CameraRig.FrameImmediately(focus, 4);
+            Assert.AreEqual(runner.CameraRig.FocusPoint, runner.CameraRig.RenderedFocus);
+            Assert.That(Vector3.Distance(Camera.main.transform.position, focus), Is.EqualTo(4).Within(.001f));
+            Assert.IsFalse(runner.CameraRig.Following);
             yield return null;
             Assert.AreEqual(tick,world.Tick); Assert.AreEqual(random,world.RandomState);
             Assert.AreEqual(count,world.Count); Assert.AreEqual(first,world.GetCell(0));

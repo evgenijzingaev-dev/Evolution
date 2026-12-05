@@ -1,93 +1,208 @@
 Shader "Evolution/CellMembrane"
 {
     Properties {
-        _InstanceColor("Color", Color) = (0.2,0.8,0.7,0.22)
+        _InstanceColor("Color", Color) = (0.2,0.8,0.7,1)
         _MicroTex("Membrane structure", 2D) = "gray" {}
-        _MicroNormal("Microrelief", 2D) = "bump" {}
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Cull Back
+        ZWrite On
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "CellSurface.hlsl"
+
+        UNITY_INSTANCING_BUFFER_START(Props)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _InstanceColor)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Pulse)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Anatomy)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Interior)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Cavity)
+        UNITY_INSTANCING_BUFFER_END(Props)
+
+        struct Attributes {
+            float4 positionOS : POSITION;
+            float3 normalOS : NORMAL;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        // Matches OrganismRenderer.Deform for picking and attachment sockets.
+        float3 PulsePoint(float3 p, float4 pulse) {
+            float radial = 1;
+            if (pulse.y > 0) {
+                float horizontal = dot(p.xz, p.xz);
+                float angle = horizontal > .000001 ? atan2(p.z, p.x) : 0;
+                float equator = horizontal / max(.000001, dot(p, p));
+                radial += pulse.y * equator * (sin(3 * angle - pulse.x) + .4 * cos(2 * angle + pulse.x));
+            }
+            float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
+            return p * float3(radial, pinch, radial * pinch);
+        }
+        ENDHLSL
+
         Pass
         {
             Tags { "LightMode"="UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
-            ZWrite Off
-            Cull Back
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #pragma instancing_options forcemaxcount:128
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
-            #include "CellSurface.hlsl"
-            #include "LivingMembrane.hlsl"
-            UNITY_INSTANCING_BUFFER_START(Props)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _InstanceColor)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Shape)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Motor)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Response)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Contact)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Vital)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Anatomy)
-                UNITY_DEFINE_INSTANCED_PROP(float4, _Phenotype)
-            UNITY_INSTANCING_BUFFER_END(Props)
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 tangentWS : TEXCOORD2; float2 uv : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            float _WorldSize;
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+
+            struct Varyings {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
+                float3 positionOS : TEXCOORD2;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
             Varyings Vert(Attributes input) {
-                Varyings o; UNITY_SETUP_INSTANCE_ID(input); UNITY_TRANSFER_INSTANCE_ID(input,o);
-                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props,_Shape);
-                float4 motor = UNITY_ACCESS_INSTANCED_PROP(Props,_Motor);
-                float4 response = UNITY_ACCESS_INSTANCED_PROP(Props,_Response);
-                float4 contact = UNITY_ACCESS_INSTANCED_PROP(Props,_Contact);
-                float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props,_Anatomy);
-                float4 phenotype = UNITY_ACCESS_INSTANCED_PROP(Props,_Phenotype);
-                float taper = UNITY_ACCESS_INSTANCED_PROP(Props,_Vital).w;
-                float breath = UNITY_ACCESS_INSTANCED_PROP(Props,_Vital).y;
-                float3 p = LivingPoint(input.positionOS.xyz,shape,motor,response,contact,anatomy,phenotype,taper,breath);
-                // Differentiate the displaced surface instead of shading the original rigid sphere.
-                float3 t = input.tangentOS.xyz;
-                float3 b = cross(input.normalOS,t);
-                float3 pt = LivingPoint(normalize(input.positionOS.xyz+t*.003)*.5,shape,motor,response,contact,anatomy,phenotype,taper,breath);
-                float3 pb = LivingPoint(normalize(input.positionOS.xyz+b*.003)*.5,shape,motor,response,contact,anatomy,phenotype,taper,breath);
-                float3 normal = normalize(cross(pt-p,pb-p));
-                o.positionWS = TransformObjectToWorld(p); o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = TransformObjectToWorldNormal(normal);
-                o.tangentWS = float4(TransformObjectToWorldDir(normalize(pt-p)),input.tangentOS.w * GetOddNegativeScale());
-                o.uv = input.uv; return o;
+                Varyings output;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
+                float3 source = input.positionOS.xyz;
+                float3 p = PulsePoint(source, pulse);
+                float3 normal = input.normalOS;
+                if (pulse.y + pulse.z > .001) {
+                    float3 tangent = normalize(cross(abs(normal.y) > .9 ? float3(1,0,0) : float3(0,1,0), normal));
+                    float3 bitangent = cross(normal, tangent);
+                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse) - p,
+                        PulsePoint(source + bitangent * .002, pulse) - p));
+                }
+                output.positionOS = p;
+                output.positionWS = TransformObjectToWorld(p);
+                output.positionCS = TransformWorldToHClip(output.positionWS);
+                output.normalWS = TransformObjectToWorldNormal(normal);
+                return output;
             }
-            half4 Frag(Varyings i) : SV_Target {
-                UNITY_SETUP_INSTANCE_ID(i);
-                half4 color = UNITY_ACCESS_INSTANCED_PROP(Props,_InstanceColor);
-                float4 phenotype = UNITY_ACCESS_INSTANCED_PROP(Props,_Phenotype);
-                float decay = UNITY_ACCESS_INSTANCED_PROP(Props,_Vital).z;
-                // Stable surface erosion only on confirmed dead-cell remnants.
-                float erosion = sin(i.uv.x*83)*sin(i.uv.y*61)*.25+.5;
-                clip(erosion-decay*.8);
-                half3 n = CellNormal(i.uv,i.normalWS,i.tangentWS);
-                half3 eye = GetWorldSpaceNormalizeViewDir(i.positionWS);
-                half rim = pow(1 - saturate(dot(n,eye)),2.5);
-                half structure = SAMPLE_TEXTURE2D(_MicroTex,sampler_MicroTex,i.uv * float2(3,2)).r;
-                // Pigment, plastid bands and shell sutures remain legible at medium distance.
-                float bands = .5+.5*sin(i.uv.y*56+phenotype.w*6+sin(i.uv.x*19)*1.2);
-                float plastids = smoothstep(.62,.88,bands)*phenotype.x;
-                float sutures = smoothstep(.88,.98,abs(sin(i.uv.x*37.7+sin(i.uv.y*18)*.35)))*phenotype.z;
-                float front = saturate(cos(i.uv.x*6.283));
-                half3 albedo = color.rgb * (.82 + structure * .35);
-                albedo = lerp(albedo,half3(.20,.72,.28),plastids*.42);
-                albedo = lerp(albedo,half3(.94,.80,.48),sutures*.48);
-                albedo = lerp(albedo,half3(.90,.34,.18),front*front*phenotype.y*.26);
-                half4 lit = CellLighting(i.positionWS,n,albedo,.7+phenotype.z*.13-structure*.1,.1+rim*.12);
-                float2 uv = GetNormalizedScreenSpaceUV(i.positionCS);
-                float2 bend = TransformWorldToViewDir(n).xy * .006 * (1 - rim);
-                half3 transmitted = SampleSceneColor(clamp(uv + bend,.001,.999));
-                half3 result = lerp(lit.rgb, transmitted * lerp(half3(1,1,1),color.rgb,.2),.17 * (1 - rim));
-                half coverage = color.a*(1+rim*.8)+(plastids*.12+sutures*.16)*(1-decay);
-                return half4(OceanFog(result,i.positionWS),saturate(coverage));
+
+            // Integrate an ellipsoid on the viewing ray starting at the near membrane.
+            // These structures are contained in the cytoplasm and never issue a draw or write depth.
+            float Organelle(float3 origin, float3 direction, float3 center, float3 radii) {
+                float3 offset = (origin - center) / radii;
+                float3 ray = normalize(direction / radii);
+                float projected = -dot(offset, ray);
+                float chord = 1 - dot(offset + projected * ray, offset + projected * ray);
+                return projected > 0 ? smoothstep(.02, .78, chord) : 0;
             }
+
+            half3 Cytoplasm(float3 position, float3 direction, float4 cavity, float3 radii, float4 anatomy,
+                float family, half3 albedo) {
+                float3 origin = (position - cavity.xyz) / max(radii, .001);
+                float3 ray = normalize(direction / max(radii, .001));
+                // Prokaryotes have granules and a nucleoid, not a membrane-bound nucleus.
+                bool bacterium = (family >= 3 && family <= 5) || family == 7;
+                float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.34,.48,.42));
+                float core = Organelle(origin, ray, float3(-.27,.05,-.10), float3(.15,.23,.17));
+                if (bacterium) {
+                    albedo = lerp(albedo, albedo * .67, nucleus * .48);
+                } else {
+                    albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
+                    albedo = lerp(albedo, albedo * .65 + half3(.14,.08,.19), core * .67);
+                }
+                float vacuole = Organelle(origin, ray, float3(.48,-.10,.19), float3(.30,.38,.35));
+                albedo = lerp(albedo, albedo * .62 + half3(.14,.095,.05), vacuole * (.26 + anatomy.y * .55));
+                if (anatomy.x > .25) {
+                    float plastid = Organelle(origin, ray, float3(.25,.03,-.52), float3(.34,.27,.25));
+                    plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.52), float3(.46,.22,.22)));
+                    albedo = lerp(albedo, half3(.13,.5,.16) + albedo * .25, plastid * anatomy.x);
+                }
+                int granules = 2 + (int)clamp(anatomy.w * 1.4, 0, 3);
+                for (int j = 0; j < granules; j++) {
+                    float angle = j * 2.399963;
+                    float3 center = float3(.54 * cos(angle), -.30, .51 * sin(angle));
+                    float granule = Organelle(origin, ray, center, float3(.14,.19,.15));
+                    albedo = lerp(albedo, albedo * .68 + half3(.13,.11,.08), granule * .55);
+                }
+                return albedo;
+            }
+
+            half4 Frag(Varyings input) : SV_Target {
+                UNITY_SETUP_INSTANCE_ID(input);
+                half3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).rgb;
+                float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
+                float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
+                float family = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse).w;
+                float3 p = input.positionOS;
+                half3 n = normalize(input.normalWS);
+                half3 eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                half edge = 1 - saturate(dot(n, eye));
+                half grain = SAMPLE_TEXTURE2D(_MicroTex, sampler_MicroTex, p.xz * 2.2 + p.y * float2(.76,.97)).r;
+                half3 albedo = tint * (.84 + .24 * grain);
+                // Each family has its own surface signature; avoid one generic membrane material.
+                if (family == 0) {
+                    half mottling = .5h + .5h * sin(p.x * 7.5 + sin(p.z * 8 + p.y * 5));
+                    albedo = lerp(albedo, tint * .78 + half3(.12,.07,.09), mottling * .14h);
+                } else if (family == 1) {
+                    half pellicle = .5h + .5h * cos(p.x * 18 + sin(p.z * 9) * .8);
+                    albedo = lerp(albedo, tint * .74 + half3(.07,.10,.11), pellicle * .12h);
+                } else if (family == 2) {
+                    half polarCollar = smoothstep(.56,.84,p.x);
+                    albedo = lerp(albedo, tint * .82 + half3(.07,.12,.12), polarCollar * .16h);
+                } else if ((family >= 3 && family <= 5) || family == 7) {
+                    // Subtle peptidoglycan bands and thicker polar wall regions.
+                    half wall = .5h + .5h * cos(p.x * 26 + sin(p.z * 14) * .45);
+                    half poles = smoothstep(.60,.82,abs(p.x));
+                    albedo = lerp(albedo, tint * .76 + half3(.09,.07,.045), wall * .12h);
+                    albedo = lerp(albedo, tint * .70 + half3(.14,.11,.07), poles * .18h);
+                    if (family == 4) {
+                        // A soft, offset sheath pattern follows the comma-shaped vibrio wall.
+                        half commaSheath = .5h + .5h * cos(p.x * 19 + p.z * 11 + sin(p.x * 8) * .7h);
+                        albedo = lerp(albedo, tint * .68 + half3(.12,.08,.04), commaSheath * .18h);
+                    } else if (family == 5) {
+                        // Helical surface ridges echo the organism's three-dimensional turns.
+                        half spiralSheath = .5h + .5h * cos(p.x * 27 + p.y * 17 + p.z * 21);
+                        albedo = lerp(albedo, tint * .55 + half3(.16,.13,.09), spiralSheath * .24h);
+                    } else if (family == 7) {
+                        half coccalWall = .5h + .5h * cos(length(p.xz) * 24);
+                        albedo = lerp(albedo, tint * .72 + half3(.12,.09,.06), coccalWall * .16h);
+                    }
+                }
+                if (cavity.w > .5) {
+                    float3 direction = TransformWorldToObjectDir(-eye);
+                    float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
+                    albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, albedo);
+                }
+                if (family == 6) {
+                    // Silica striae, fine areolae and a continuous longitudinal raphe.
+                    half ribPhase = cos(p.x * 92) * (.9h + .1h * cos(p.z * 18));
+                    half ribs = smoothstep(.58h,.94h,ribPhase);
+                    half porePhase = cos(p.x * 58) * cos(p.z * 62);
+                    half pores = smoothstep(.78h,.97h,porePhase);
+                    half raphe = 1 - smoothstep(.014h,.042h,abs(p.z));
+                    albedo = lerp(albedo, tint * .42 + half3(.29,.25,.125), ribs * .54h);
+                    albedo = lerp(albedo, tint * .30 + half3(.12,.15,.13), pores * .22h);
+                    albedo = lerp(albedo, half3(.66,.73,.68), raphe * .30h);
+                }
+                albedo *= 1 - edge * edge * (.17 + .22 * anatomy.z);
+                half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .15);
+                return half4(OceanFog(lit.rgb, input.positionWS), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DepthVertex
+            #pragma fragment DepthFragment
+            #pragma multi_compile_instancing
+            #pragma instancing_options forcemaxcount:128
+
+            float4 DepthVertex(Attributes input) : SV_POSITION {
+                UNITY_SETUP_INSTANCE_ID(input);
+                return TransformObjectToHClip(PulsePoint(input.positionOS.xyz, UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse)));
+            }
+            half4 DepthFragment() : SV_Target { return 0; }
             ENDHLSL
         }
     }

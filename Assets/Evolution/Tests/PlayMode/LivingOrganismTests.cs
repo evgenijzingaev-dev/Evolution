@@ -9,7 +9,7 @@ namespace Evolution.Tests
     public sealed class LivingOrganismTests
     {
         Evolution.Runtime.OrganismRenderer renderer;
-        Mesh low, high;
+        Mesh low;
         Material body, membrane;
         [SetUp]
         public void SetUp()
@@ -19,10 +19,12 @@ namespace Evolution.Tests
 #if UNITY_EDITOR
             Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader));
 #endif
-            low = Evolution.Runtime.MicroMeshes.Cell(); high = Evolution.Runtime.MicroMeshes.Cell(16,24);
+            low = Evolution.Runtime.MicroMeshes.Cell();
             body = new Material(Resources.Load<Shader>("InstancedCells")) { enableInstancing=true };
             membrane = new Material(shader) { enableInstancing=true };
-            renderer = new Evolution.Runtime.OrganismRenderer(low,body,membrane,512,high);
+            Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Geometry, membrane.renderQueue);
+            Assert.AreEqual("Opaque", membrane.GetTag("RenderType", false));
+            renderer = new Evolution.Runtime.OrganismRenderer(low,body,membrane,512);
         }
         static Simulation World(float maxAge = 180) => new Simulation(new SimulationConfig {
             InitialPopulation=0,Capacity=512,WorldSize=12,InitialNutrients=8,NutrientRegeneration=.5f,
@@ -46,6 +48,8 @@ namespace Evolution.Tests
             var world=World(6.1f); Tick(world); Tick(world); Tick(world);
             Assert.Greater(world.Deaths,0); Assert.AreEqual(world.Count,renderer.AnimatedCount);
             Assert.IsFalse(renderer.TryAnimation(1,out _));
+            renderer.Draw(world,4,12,0,.15,.5f,3,new Vector3(4,.54f,4),true);
+            Assert.AreEqual(world.Count,renderer.LastBodyCount);
         }
         [Test]
         public void RepeatedCloseAndOverviewDrawsCannotChangePausedWorld()
@@ -90,7 +94,7 @@ namespace Evolution.Tests
         [TearDown]
         public void TearDown()
         {
-            Object.DestroyImmediate(low); Object.DestroyImmediate(high); Object.DestroyImmediate(body); Object.DestroyImmediate(membrane);
+            renderer.Dispose(); Object.DestroyImmediate(low); Object.DestroyImmediate(body); Object.DestroyImmediate(membrane);
         }
     }
 }

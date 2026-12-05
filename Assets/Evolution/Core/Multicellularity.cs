@@ -64,6 +64,7 @@ namespace Evolution.Core
     {
         readonly Dictionary<int, int> indices;
         readonly int[] parent, root, size, children, heads, next, limits;
+        readonly bool[] positiveBranchOccupied;
         readonly float[] motors, defense;
         readonly int contactGrid;
         public int ColonyCount { get; private set; }
@@ -74,11 +75,13 @@ namespace Evolution.Core
             contactGrid = Math.Max(2, (int)Math.Min(512, worldSize / 1.4f));
             indices = new Dictionary<int, int>(capacity);
             limits = new int[capacity]; parent = new int[capacity]; root = new int[capacity]; size = new int[capacity]; children = new int[capacity];
+            positiveBranchOccupied = new bool[capacity];
             motors = new float[capacity]; defense = new float[capacity]; heads = new int[contactGrid * contactGrid]; next = new int[capacity];
         }
         public void Prepare(Cell[] cells, int count, SimulationConfig cfg)
         {
             indices.Clear(); Array.Clear(size, 0, count); Array.Clear(children, 0, count);
+            Array.Clear(positiveBranchOccupied, 0, count);
             Array.Clear(motors, 0, count); Array.Clear(defense, 0, count);
             for (int i = 0; i < count; i++) {
                 indices.Add(cells[i].Id, i);
@@ -87,7 +90,10 @@ namespace Evolution.Core
                     && indices.TryGetValue(cells[i].BondParentId, out p) && Multicellularity.Compatible(cells[i].Genes, cells[p].Genes) ? p : -1;
                 if (parent[i] < 0) { cells[i].BondParentId = 0; cells[i].BondAngle = 0; }
                 root[i] = parent[i] < 0 ? i : root[parent[i]];
-                if (parent[i] >= 0) children[parent[i]]++;
+                if (parent[i] >= 0) {
+                    children[parent[i]]++;
+                    if (cells[i].BondAngle > 0) positiveBranchOccupied[parent[i]] = true;
+                }
                 int r = root[i];
                 int limit = Multicellularity.SizeLimit(cells[i].Genes, cfg.MaxColonyCells);
                 limits[r] = size[r] == 0 ? limit : Math.Min(limits[r], limit);
@@ -120,8 +126,16 @@ namespace Evolution.Core
             int r = root[i];
             anchor.Energy -= Multicellularity.BondCost; bud.Energy -= Multicellularity.BondCost;
             anchor.Budget.Contact += Multicellularity.BondCost; bud.Budget.Contact += Multicellularity.BondCost;
-            bud.BondParentId = anchor.Id; bud.TissueSlot = anchor.TissueSlot + 1 + children[i];
-            bud.BondAngle = anchor.Genes.Branching > .45f ? (children[i] == 0 ? -1 : 1) * (.5f + anchor.Genes.Branching * .6f) : 0;
+            bud.BondParentId = anchor.Id;
+            bud.BondAngle = 0;
+            if (anchor.Genes.Branching > .45f) {
+                // Preserve both existing angles and the initial negative-first order. A surviving
+                // positive branch still occupies that direction after its sibling has vanished.
+                bool positive = children[i] != 0 && !positiveBranchOccupied[i];
+                bud.BondAngle = (positive ? 1 : -1) * (.5f + anchor.Genes.Branching * .6f);
+                if (positive) positiveBranchOccupied[i] = true;
+            }
+            bud.TissueSlot = anchor.TissueSlot + (bud.BondAngle > 0 ? 2 : 1);
             children[i]++; size[r]++; limits[r] = Math.Min(limits[r], Multicellularity.SizeLimit(bud.Genes, cfg.MaxColonyCells));
             return DivisionBlock.None;
         }
