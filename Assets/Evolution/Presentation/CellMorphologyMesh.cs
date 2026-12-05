@@ -42,8 +42,9 @@ namespace Evolution.Presentation
                 case MorphologyFamily.Amoeba:
                     // An uneven cell body with several broad, tapered pseudopods.
                     // The protrusions are part of the closed skin, not detached decorative meshes.
-                    float asymmetry = 1 + .075f * (float)Math.Sin(2.3f * azimuth + .5f + 1.1f * t)
-                        + .052f * (float)Math.Cos(3.7f * azimuth - 1.2f * t);
+                    // Whole angular harmonics keep the membrane continuous where the last sector meets the first.
+                    float asymmetry = 1 + .075f * (float)Math.Sin(2 * azimuth + .5f + 1.1f * t)
+                        + .052f * (float)Math.Cos(3 * azimuth - 1.2f * t);
                     float pseudopods = PseudopodExtension(descriptor, polar, azimuth);
                     float stretch = asymmetry + pseudopods;
                     // The polar caps are single shared vertices. Fade axial deformation to
