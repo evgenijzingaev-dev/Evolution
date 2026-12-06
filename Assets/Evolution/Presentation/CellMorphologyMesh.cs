@@ -70,13 +70,12 @@ namespace Evolution.Presentation
                     radius = (float)Math.Sqrt(1 - cap * cap);
                     break;
                 case MorphologyFamily.CurvedRod:
-                    // A comma-shaped vibrio: its curved centerline and cross-section both vary
-                    // along the body, so it is not a uniformly bent capsule.
-                    radius = CapsuleRadius(t, 5) * (1 - .14f * t);
-                    offsetZ = descriptor.Bend * .68f * (1 - t * t) * (1 + .18f * t);
+                    // Keep the inside edge of the crescent open and taper its forward arm.
+                    radius = .76f * CapsuleRadius(t, 5) * (1 - .22f * t);
+                    offsetZ = CurvedRodArc * descriptor.Bend * (1 - t * t) * (1 + .18f * t);
                     offsetY = .08f * descriptor.Detail * t * (1 - t * t);
                     height = 1 - .10f * t;
-                    width = 1 + .16f * t;
+                    width = 1 - .12f * t;
                     break;
                 case MorphologyFamily.Spiral:
                     // Keep the membrane thinner than the excursion of the centerline so

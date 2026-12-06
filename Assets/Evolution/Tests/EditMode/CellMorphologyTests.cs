@@ -179,6 +179,30 @@ namespace Evolution.Tests
 
         [TestCase(false)]
         [TestCase(true)]
+        public void CurvedRodSilhouetteHasAnOpenCrescentAndATaperedArm(bool detailed)
+        {
+            int first = (int)MorphologyFamily.CurvedRod * 3;
+            float pi = (float)Math.PI;
+            for (int variant = first; variant < first + 3; variant++) {
+                var curved = CellMorphology.DescribeVariant(variant);
+                float innerMiddle = CellMorphology.SampleSurface(curved, pi * .5f, pi * 1.5f, detailed).Z;
+                float firstTip = CellMorphology.SampleSurface(curved, 0, 0, detailed).Z;
+                float secondTip = CellMorphology.SampleSurface(curved, pi, 0, detailed).Z;
+                Assert.Greater(innerMiddle, Math.Max(firstTip, secondTip) + curved.Width * .04f,
+                    $"Curved rod variant {variant} fills the opening of its own arc.");
+
+                float front = (float)Math.Acos(.58);
+                float back = pi - front;
+                float frontWidth = CellMorphology.SampleSurface(curved, front, pi * .5f, detailed).Z
+                    - CellMorphology.SampleSurface(curved, front, pi * 1.5f, detailed).Z;
+                float backWidth = CellMorphology.SampleSurface(curved, back, pi * .5f, detailed).Z
+                    - CellMorphology.SampleSurface(curved, back, pi * 1.5f, detailed).Z;
+                Assert.Less(frontWidth, backWidth * .84f);
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
         public void SpiralMembraneShowsSixAlternatingLobesBeyondItsLongitudinalAxis(bool detailed)
         {
             int first = (int)MorphologyFamily.Spiral * 3;

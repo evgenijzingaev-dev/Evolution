@@ -31,7 +31,7 @@ namespace Evolution.Presentation
 
         // A conservative ellipsoid for organelles, including the offset of a bent cell.
         public MorphologyPoint InteriorCenter => new MorphologyPoint(0, 0,
-            Family == MorphologyFamily.CurvedRod ? .34f * Bend * Width : 0);
+            Family == MorphologyFamily.CurvedRod ? CellMorphology.CurvedRodArc * Bend * Width * .5f : 0);
 
         public MorphologyPoint InteriorRadii => Family == MorphologyFamily.Spiral
             ? new MorphologyPoint(.017f * Length, .11f * Height, .09f * Width)
@@ -43,6 +43,7 @@ namespace Evolution.Presentation
     public static partial class CellMorphology
     {
         const int VariantsPerFamily = 3;
+        internal const float CurvedRodArc = 1.2f;
         public const int VariantCount = ((int)MorphologyFamily.Coccus + 1) * VariantsPerFamily;
 
         public static int FlagellumSegments(MorphologyFamily family, bool detailed)
