@@ -114,6 +114,28 @@ namespace Evolution.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DiatomValvesHaveAContinuousTaperAtBothMeshDetails(bool detailed)
+        {
+            int first = (int)MorphologyFamily.Diatom * 3;
+            float halfPi = (float)Math.PI * .5f;
+            for (int variant = first; variant < first + 3; variant++) {
+                var diatom = CellMorphology.DescribeVariant(variant);
+                foreach (float azimuth in new[] { 0, halfPi * .5f, halfPi }) {
+                    float previous = 0;
+                    for (int i = 1; i <= 56; i++) {
+                        float polar = i * halfPi / 56;
+                        var point = CellMorphology.SampleSurface(diatom, polar, azimuth, detailed);
+                        float crossSection = point.Y * point.Y + point.Z * point.Z;
+                        Assert.GreaterOrEqual(crossSection, previous - 1e-6f,
+                            $"Diatom variant {variant} narrows again between the tip and the middle.");
+                        previous = crossSection;
+                    }
+                }
+            }
+        }
+
         [Test]
         public void CurvedRodFormsAnArcAndSpiralHasAtLeastThreeTurns()
         {

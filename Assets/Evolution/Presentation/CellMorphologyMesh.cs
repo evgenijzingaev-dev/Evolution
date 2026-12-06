@@ -83,16 +83,17 @@ namespace Evolution.Presentation
                     offsetZ = (float)(1.02 * descriptor.Bend * Math.Sin(twist));
                     break;
                 case MorphologyFamily.Diatom:
-                    // Lanceolate, bilaterally symmetric silica frustule. The elongated
-                    // capsule profile keeps the valve broad through its middle and tapered at both poles.
+                    // Broad valves and a low girdle define the lanceolate shell at either resolution.
+                    // Fine striae and pores are resolved in the material.
                     radius = CapsuleRadius(t, 4);
-                    float girdle = 1 + (float)(.28 * descriptor.Protrusion * Math.Cos(24 * polar));
-                    float areolae = 1 + (float)(.18 * descriptor.Protrusion *
-                        Math.Cos(12 * azimuth) * Math.Cos(.7 * Math.Cos(4 * polar)));
-                    float girdleBand = (float)Math.Exp(-Math.Pow(Math.Cos(azimuth) / .12, 2));
-                    radius *= girdle * areolae * (1 + .12f * descriptor.Protrusion * girdleBand);
-                    width = .78f + .22f * (1 - t * t);
-                    height = .72f + .28f * (1 - t * t);
+                    float middle = 1 - t * t;
+                    float side = horizontal * horizontal;
+                    float shoulders = 4 * side * vertical * vertical;
+                    float valveBevel = (.13f + .24f * descriptor.Protrusion) * shoulders;
+                    float girdle = .22f * descriptor.Protrusion * side * side * side;
+                    radius *= 1 + middle * (valveBevel + girdle);
+                    width = .78f + .22f * middle;
+                    height = .72f + .28f * middle;
                     break;
             }
 
