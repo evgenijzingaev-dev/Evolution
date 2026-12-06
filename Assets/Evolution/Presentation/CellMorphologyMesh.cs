@@ -63,7 +63,11 @@ namespace Evolution.Presentation
                     radius *= .94f + .06f * t * t;
                     break;
                 case MorphologyFamily.Rod:
-                    radius = CapsuleRadius(t, 6);
+                    // Match the axial depth of each rounded pole to the radius of the wall.
+                    float capDepth = (descriptor.Height + descriptor.Width) * .25f;
+                    float distanceFromPole = (1 - Math.Abs(t)) * descriptor.Length * .5f;
+                    float cap = Math.Max(0, 1 - distanceFromPole / capDepth);
+                    radius = (float)Math.Sqrt(1 - cap * cap);
                     break;
                 case MorphologyFamily.CurvedRod:
                     // A comma-shaped vibrio: its curved centerline and cross-section both vary

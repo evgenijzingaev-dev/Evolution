@@ -136,6 +136,26 @@ namespace Evolution.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RodHasAUniformFlankAndTwoShortRoundedPoles(bool detailed)
+        {
+            int first = (int)MorphologyFamily.Rod * 3;
+            float pi = (float)Math.PI;
+            for (int variant = first; variant < first + 3; variant++) {
+                var rod = CellMorphology.DescribeVariant(variant);
+                float middle = CellMorphology.SampleSurface(rod, pi * .5f, pi * .5f, detailed).Z;
+                float flank = CellMorphology.SampleSurface(rod, (float)Math.Acos(.58), pi * .5f, detailed).Z;
+                float shoulder = CellMorphology.SampleSurface(rod, (float)Math.Acos(.8), pi * .5f, detailed).Z;
+                float nearTip = CellMorphology.SampleSurface(rod, (float)Math.Acos(.98), pi * .5f, detailed).Z;
+                float oppositeShoulder = CellMorphology.SampleSurface(rod, (float)Math.Acos(-.8), pi * .5f, detailed).Z;
+                Assert.AreEqual(middle, flank, 1e-5f);
+                Assert.Greater(shoulder, middle * .91f);
+                Assert.Less(nearTip, middle * .6f);
+                Assert.AreEqual(shoulder, oppositeShoulder, 1e-5f);
+            }
+        }
+
         [Test]
         public void CurvedRodFormsAnArcAndSpiralHasAtLeastThreeTurns()
         {
