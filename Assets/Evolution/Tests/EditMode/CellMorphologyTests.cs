@@ -190,6 +190,9 @@ namespace Evolution.Tests
                 float secondTip = CellMorphology.SampleSurface(curved, pi, 0, detailed).Z;
                 Assert.Greater(innerMiddle, Math.Max(firstTip, secondTip) + curved.Width * .04f,
                     $"Curved rod variant {variant} fills the opening of its own arc.");
+                var mesh = CellMorphology.Build(curved, detailed);
+                Assert.IsFalse(IsInterior(mesh, default), "The simulation origin is in the crescent's opening.");
+                Assert.IsTrue(IsInterior(mesh, curved.InteriorCenter), "The microscope anchor lies inside the crescent.");
 
                 float front = (float)Math.Acos(.58);
                 float back = pi - front;

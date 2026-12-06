@@ -88,7 +88,7 @@ namespace Evolution.Runtime
                 string family = pair.Key.ToString().ToLowerInvariant();
                 string prefix = ((int)pair.Key + 2).ToString("00");
                 SelectCell(cell.Id);
-                rig.FrameImmediately(organismRenderer.Position(cell), 3.9f);
+                rig.FrameImmediately(organismRenderer.InspectionPoint(cell), 3.9f);
                 yield return null;
                 yield return CaptureMorphologyFrame(directory, prefix + "-" + family + "-overview.png", cell, frames);
                 if (!InspectSelected()) {
@@ -276,7 +276,7 @@ namespace Evolution.Runtime
             }
             int pickOwner = 0;
             if (cell.Id != 0) {
-                var point = view.WorldToScreenPoint(rig.NearestImage(organismRenderer.Position(cell)));
+                var point = view.WorldToScreenPoint(rig.NearestImage(organismRenderer.InspectionPoint(cell)));
                 pickOwner = Pick(new Vector2(point.x, point.y));
             }
             int colonyCells = 0;

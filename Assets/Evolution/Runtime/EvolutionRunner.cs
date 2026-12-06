@@ -74,7 +74,7 @@ namespace Evolution.Runtime
             if (IsInspecting || simulation == null || !rig ||
                 !Observation.TryFind(simulation, selectedId, out var cell)) return false;
 
-            Vector3 center = organismRenderer.Position(cell);
+            Vector3 center = organismRenderer.InspectionPoint(cell);
             return rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f));
         }
         public bool CloseInspection()

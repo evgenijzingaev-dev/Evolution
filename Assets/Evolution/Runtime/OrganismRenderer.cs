@@ -122,6 +122,22 @@ namespace Evolution.Runtime
         public static Vector3 Center(Cell c) => new Vector3(c.X, .54f, c.Z);
         public Vector3 Position(Cell c) => positions.TryGetValue(c.Id, out var p) ? p : Center(c);
         Quaternion Rotation(Cell c) => Quaternion.Euler(0, -(headings.TryGetValue(c.Id, out float h) ? h : c.Heading) * Mathf.Rad2Deg, 0);
+
+        internal Vector3 InspectionPoint(Cell cell)
+        {
+            Vector3 position = Position(cell);
+            var morphology = CellMorphology.Describe(cell.Genes);
+            var surface = CellMorphology.DescribeVariant(CellMorphology.Variant(morphology));
+            var interior = Point(surface.InteriorCenter);
+            if (interior == Vector3.zero) return position;
+
+            animations.TryGetValue(cell.Id, out var animation);
+            float size = BodySize(cell, morphology, animation == null ? cell.Growth : animation.Growth);
+            var offset = Vector3.Scale(Deform(interior, Pulse(morphology, animation, lastTime)),
+                Scale(morphology, surface, size));
+            return position + Rotation(cell) * offset;
+        }
+
         public float HitSurface(Cell c,Ray ray,Vector3 center)
         {
             Vector3 offset=ray.origin-center;

@@ -91,6 +91,24 @@ namespace Evolution.Tests
             Assert.IsTrue(float.IsPositiveInfinity(renderer.HitSurface(c,new Ray(center+new Vector3(0,4,1.5f),Vector3.down),center)));
             Assert.AreEqual(c,world.GetCell(0)); Assert.AreEqual(0,world.Tick);
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InspectionAnchorHitsTheCrescentInsteadOfItsOpening(bool detailed)
+        {
+            var config = new SimulationConfig { InitialPopulation = 0, Capacity = 16, WorldSize = 12 };
+            var genes = new Genome { Size = 1, Speed = 1.1f, Sensitivity = .7f, Uptake = .9f, PreferredTemperature = 22 };
+            var world = new Simulation(config, 42, new[] {
+                new Cell { Genes = genes, X = 4, Z = 4, Energy = 14 }
+            });
+            var cell = world.GetCell(0);
+            renderer.Draw(world, 4, 12, cell.Id, 0, 0, detailed ? 3 : 40, new Vector3(4, .54f, 4), detailed);
+            Vector3 origin = renderer.Position(cell);
+            Vector3 target = renderer.InspectionPoint(cell);
+            Assert.IsTrue(float.IsPositiveInfinity(renderer.HitSurface(cell, new Ray(origin + Vector3.up * 4, Vector3.down), origin)));
+            Assert.That(renderer.HitSurface(cell, new Ray(target + Vector3.up * 4, Vector3.down), origin), Is.InRange(3f, 4f));
+        }
+
         [TearDown]
         public void TearDown()
         {
