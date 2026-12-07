@@ -138,6 +138,7 @@ Shader "Evolution/CellMembrane"
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
                 float family = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse).w;
                 float3 p = input.positionOS;
+                float2 shellFootprint = fwidth(p.xz);
                 half3 n = normalize(input.normalWS);
                 half3 eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1 - saturate(dot(n, eye));
@@ -180,10 +181,13 @@ Shader "Evolution/CellMembrane"
                 }
                 if (family == 6) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
-                    half ribPhase = cos(p.x * 92) * (.9h + .1h * cos(p.z * 18));
-                    half ribs = smoothstep(.58h,.94h,ribPhase);
-                    half porePhase = cos(p.x * 58) * cos(p.z * 62);
-                    half pores = smoothstep(.78h,.97h,porePhase);
+                    float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));
+                    float porePhase = cos(p.x * 58) * cos(p.z * 62);
+                    // Blend narrow features to their average coverage before pixels undersample them.
+                    float ribDetail = 1 - smoothstep(1, 2.5, shellFootprint.x * 92);
+                    float poreDetail = 1 - smoothstep(1, 2.5, dot(shellFootprint, float2(58, 62)));
+                    half ribs = lerp(.16, smoothstep(.58,.94,ribPhase), ribDetail);
+                    half pores = lerp(.04, smoothstep(.78,.97,porePhase), poreDetail);
                     half raphe = 1 - smoothstep(.014h,.042h,abs(p.z));
                     albedo = lerp(albedo, tint * .42 + half3(.29,.25,.125), ribs * .54h);
                     albedo = lerp(albedo, tint * .30 + half3(.12,.15,.13), pores * .22h);
