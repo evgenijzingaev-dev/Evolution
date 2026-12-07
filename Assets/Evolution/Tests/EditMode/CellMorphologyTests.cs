@@ -313,6 +313,27 @@ namespace Evolution.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AttachmentsRemainOnTheDeformedTriangles(bool detailed)
+        {
+            int previousOrderMisses = 0;
+            foreach (var family in new[] { MorphologyFamily.Amoeba, MorphologyFamily.Ciliate, MorphologyFamily.Flagellate, MorphologyFamily.Rod }) {
+                var descriptor = CellMorphology.DescribeVariant((int)family * 3);
+                var deformation = new MembraneDeformation(.7f, family == MorphologyFamily.Amoeba ? .09f : 0, .16f);
+                var mesh = CellMorphology.Build(descriptor, detailed);
+                for (int i = 0; i < mesh.Vertices.Length; i++)
+                    mesh.Vertices[i] = deformation.Apply(mesh.Vertices[i]);
+                foreach (var (polar, azimuth) in new[] { (0f, .3f), (.16f, 1.57f), (1.34f, -.22f), (1.62f, 4.19f), (3.09f, 5.13f) }) {
+                    var attachment = CellMorphology.SampleSurface(descriptor, polar, azimuth, detailed, deformation);
+                    Assert.IsTrue(ContainsSurfacePoint(mesh, attachment), family.ToString());
+                    var previous = deformation.Apply(CellMorphology.SampleSurface(descriptor, polar, azimuth, detailed));
+                    if (!ContainsSurfacePoint(mesh, previous)) previousOrderMisses++;
+                }
+            }
+            Assert.Greater(previousOrderMisses, 0, "The sampled poses must reproduce attachment drift with the previous order.");
+        }
+
         [Test]
         public void InteriorEllipsoidsFitInsideEvenTheLowDetailMeshes()
         {

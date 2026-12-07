@@ -95,16 +95,8 @@ namespace Evolution.Runtime
         static Vector3 Scale(MorphologyDescriptor exact, MorphologyDescriptor mesh, float size)
             => new Vector3(exact.Length / mesh.Length, exact.Height / mesh.Height, exact.Width / mesh.Width) * size;
 
-        // Both picking and attachment sockets use the same deformation as the vertex shader.
         static Vector3 Deform(Vector3 p, Vector4 pulse)
-        {
-            float horizontal = p.x * p.x + p.z * p.z;
-            float angle = horizontal > .000001f ? Mathf.Atan2(p.z, p.x) : 0;
-            float equator = horizontal / Mathf.Max(.000001f, horizontal + p.y * p.y);
-            float radial = 1 + pulse.y * equator * (Mathf.Sin(3 * angle - pulse.x) + .4f * Mathf.Cos(2 * angle + pulse.x));
-            float pinch = 1 - pulse.z * Mathf.Exp(-p.x * p.x * 64);
-            return new Vector3(p.x * radial, p.y * pinch, p.z * radial * pinch);
-        }
+            => Point(new MembraneDeformation(pulse.x, pulse.y, pulse.z).Apply(new MorphologyPoint(p.x, p.y, p.z)));
 
         static Vector4 Pulse(MorphologyDescriptor descriptor, CellAnimation animation, double time)
         {
@@ -373,11 +365,12 @@ namespace Evolution.Runtime
         {
             float polar = Mathf.Acos(Mathf.Cos(angle));
             float azimuth = Mathf.Sin(angle) >= 0 ? Mathf.PI * .5f : Mathf.PI * 1.5f;
-            return Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail)), pulse), scale);
+            return SurfacePoint(surface, polar, azimuth, scale, pulse, detail);
         }
 
         static Vector3 SurfacePoint(MorphologyDescriptor surface, float polar, float azimuth, Vector3 scale, Vector4 pulse, bool detail)
-            => Vector3.Scale(Deform(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail)), pulse), scale);
+            => Vector3.Scale(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail,
+                new MembraneDeformation(pulse.x, pulse.y, pulse.z))), scale);
 
         static Vector3 SurfaceNormal(float azimuth, Vector3 scale)
             => new Vector3(0, Mathf.Cos(azimuth) / Mathf.Max(.001f, scale.y),

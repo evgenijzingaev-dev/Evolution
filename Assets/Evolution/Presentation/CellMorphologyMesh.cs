@@ -14,6 +14,33 @@ namespace Evolution.Presentation
         }
     }
 
+    public readonly struct MembraneDeformation
+    {
+        readonly float phase, amplitude, pinch;
+
+        public MembraneDeformation(float phase, float amplitude, float pinch)
+        {
+            this.phase = phase;
+            this.amplitude = amplitude;
+            this.pinch = pinch;
+        }
+
+        // Matches PulsePoint in CellMembrane.shader.
+        public MorphologyPoint Apply(MorphologyPoint point)
+        {
+            float radial = 1;
+            if (amplitude > 0) {
+                float horizontal = point.X * point.X + point.Z * point.Z;
+                float angle = horizontal > .000001f ? (float)Math.Atan2(point.Z, point.X) : 0;
+                float equator = horizontal / Math.Max(.000001f, horizontal + point.Y * point.Y);
+                radial += amplitude * equator *
+                    ((float)Math.Sin(3 * angle - phase) + .4f * (float)Math.Cos(2 * angle + phase));
+            }
+            float waist = pinch > 0 ? 1 - pinch * (float)Math.Exp(-point.X * point.X * 64) : 1;
+            return new MorphologyPoint(point.X * radial, point.Y * waist, point.Z * radial * waist);
+        }
+    }
+
     public static partial class CellMorphology
     {
         const float Pi = (float)Math.PI;
@@ -132,10 +159,11 @@ namespace Evolution.Presentation
             return amplitude * (float)Math.Exp(-2.2f * distance);
         }
 
-        // Interpolate on the exact selected LOD triangles when attaching a render detail to its skin.
-        public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth, bool detailed)
+        // Interpolate after deforming the triangle vertices, in the same order as the GPU.
+        public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth, bool detailed,
+            MembraneDeformation deformation = default)
         {
-            if (polar <= 0 || polar >= Pi) return SampleSurface(descriptor, polar, 0);
+            if (polar <= 0 || polar >= Pi) return deformation.Apply(SampleSurface(descriptor, polar, 0));
             int rows = PolarSegments(descriptor.Family, detailed), columns = AzimuthSegments(descriptor.Family, detailed);
             float row = polar / Pi * rows;
             float wrapped = azimuth / Tau;
@@ -144,10 +172,10 @@ namespace Evolution.Presentation
             float u = row - rowIndex, v = column - columnIndex;
             float p0 = rowIndex * Pi / rows, p1 = (rowIndex + 1) * Pi / rows;
             float a0 = columnIndex * Tau / columns, a1 = ((columnIndex + 1) % columns) * Tau / columns;
-            var a = SampleSurface(descriptor, p0, a0);
-            var b = SampleSurface(descriptor, p1, a0);
-            var c = SampleSurface(descriptor, p1, a1);
-            var d = SampleSurface(descriptor, p0, a1);
+            var a = deformation.Apply(SampleSurface(descriptor, p0, a0));
+            var b = deformation.Apply(SampleSurface(descriptor, p1, a0));
+            var c = deformation.Apply(SampleSurface(descriptor, p1, a1));
+            var d = deformation.Apply(SampleSurface(descriptor, p0, a1));
             if (rowIndex == 0) return Lerp(a, Lerp(b, c, v), u);
             if (rowIndex == rows - 1) return Lerp(Lerp(a, d, v), b, u);
             return u >= v ? Blend(a, 1 - u, b, u - v, c, v) : Blend(a, 1 - v, c, u, d, v - u);

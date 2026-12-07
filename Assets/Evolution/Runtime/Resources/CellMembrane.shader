@@ -28,7 +28,7 @@ Shader "Evolution/CellMembrane"
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
-        // Matches OrganismRenderer.Deform for picking and attachment sockets.
+        // Matches MembraneDeformation.Apply for picking and attachment sockets.
         float3 PulsePoint(float3 p, float4 pulse) {
             float radial = 1;
             if (pulse.y > 0) {
