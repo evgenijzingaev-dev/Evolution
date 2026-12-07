@@ -114,7 +114,8 @@ namespace Evolution.Presentation
             return
                 Lobe(polar, azimuth, 1.02f + phase, .35f, .40f, .22f, strength * 1.12f) +
                 Lobe(polar, azimuth, 1.72f - phase * .4f, 2.10f, .35f, .24f, strength * .86f) +
-                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .40f, .21f, strength * 1.18f) +
+                // A broader base keeps the strongest side lobe legible on the coarse mesh.
+                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .46f, .38f, strength * 1.18f) +
                 Lobe(polar, azimuth, 2.23f, 5.35f - phase, .30f, .24f, strength * .74f);
         }
 

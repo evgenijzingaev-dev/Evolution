@@ -68,21 +68,44 @@ namespace Evolution.Tests
         public void AmoebaHasSeveralUnevenPseudopodsRatherThanRegularRadialLobes()
         {
             var descriptor = CellMorphology.DescribeVariant(0);
-            float phase = (.5f / 3f - .5f) * .28f; // DescribeVariant(0) uses the first of three contour levels.
-            var anchors = new[] {
+            var anchors = PseudopodAngles(0);
+            foreach (var (polar, azimuth) in anchors) {
+                float tip = Length(CellMorphology.SampleSurface(descriptor, polar, azimuth));
+                float shoulder = Length(CellMorphology.SampleSurface(descriptor, polar, azimuth + .55f));
+                Assert.Greater(tip, shoulder * 1.08f, "Each pseudopod must project beyond its shoulder.");
+            }
+            var (firstPolar, firstAzimuth) = anchors[0];
+            float first = Length(CellMorphology.SampleSurface(descriptor, firstPolar, firstAzimuth));
+            float opposite = Length(CellMorphology.SampleSurface(descriptor, firstPolar, firstAzimuth + (float)Math.PI));
+            Assert.Greater(Math.Abs(first - opposite), .025f, "The amoeba body must remain asymmetric.");
+        }
+
+        [Test]
+        public void OverviewRetainsEachAmoebaPseudopod()
+        {
+            for (int variant = 0; variant < 3; variant++) {
+                var amoeba = CellMorphology.DescribeVariant(variant);
+                foreach (var (polar, azimuth) in PseudopodAngles(variant)) {
+                    float overview = Length(CellMorphology.SampleSurface(amoeba, polar, azimuth, false))
+                        - Length(CellMorphology.SampleSurface(amoeba, polar, azimuth + .55f, false));
+                    float microscope = Length(CellMorphology.SampleSurface(amoeba, polar, azimuth, true))
+                        - Length(CellMorphology.SampleSurface(amoeba, polar, azimuth + .55f, true));
+                    Assert.Greater(microscope, 0);
+                    Assert.GreaterOrEqual(overview, microscope * .64f,
+                        $"Amoeba variant {variant} loses a pseudopod at azimuth {azimuth} in the overview mesh.");
+                }
+            }
+        }
+
+        static (float Polar, float Azimuth)[] PseudopodAngles(int variant)
+        {
+            float phase = ((variant + .5f) / 3f - .5f) * .28f;
+            return new[] {
                 (1.02f + phase, .35f),
                 (1.72f - phase * .4f, 2.10f),
                 (1.31f + phase * .6f, 4.20f),
                 (2.23f, 5.35f - phase)
             };
-            foreach (var anchor in anchors) {
-                float tip = Length(CellMorphology.SampleSurface(descriptor, anchor.Item1, anchor.Item2));
-                float shoulder = Length(CellMorphology.SampleSurface(descriptor, anchor.Item1, anchor.Item2 + .55f));
-                Assert.Greater(tip, shoulder * 1.08f, "Each pseudopod must project beyond its shoulder.");
-            }
-            float first = Length(CellMorphology.SampleSurface(descriptor, 1.02f + phase, .35f));
-            float opposite = Length(CellMorphology.SampleSurface(descriptor, 1.02f + phase, .35f + (float)Math.PI));
-            Assert.Greater(Math.Abs(first - opposite), .025f, "The amoeba body must remain asymmetric.");
         }
 
         [Test]
