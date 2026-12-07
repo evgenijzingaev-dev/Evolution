@@ -35,8 +35,7 @@ namespace Evolution.Runtime
         {
             public Mesh Mesh;
             public MorphologyDescriptor Descriptor;
-            public Vector3[] Vertices;
-            public int[] Triangles;
+            public MorphologyMesh Geometry;
         }
 
         struct CellDraw
@@ -77,7 +76,7 @@ namespace Evolution.Runtime
             var bounds = mesh.bounds;
             bounds.Expand(bounds.size * .24f);
             mesh.bounds = bounds;
-            surface = new CellMesh { Mesh = mesh, Vertices = vertices, Triangles = shape.Triangles, Descriptor = descriptor };
+            surface = new CellMesh { Mesh = mesh, Geometry = shape, Descriptor = descriptor };
             surfaces[variant, lod] = surface;
             return surface;
         }
@@ -95,8 +94,7 @@ namespace Evolution.Runtime
         static Vector3 Scale(MorphologyDescriptor exact, MorphologyDescriptor mesh, float size)
             => new Vector3(exact.Length / mesh.Length, exact.Height / mesh.Height, exact.Width / mesh.Width) * size;
 
-        static Vector3 Deform(Vector3 p, Vector4 pulse)
-            => Point(new MembraneDeformation(pulse.x, pulse.y, pulse.z).Apply(new MorphologyPoint(p.x, p.y, p.z)));
+        static MembraneDeformation Deformation(Vector4 pulse) => new MembraneDeformation(pulse.x, pulse.y, pulse.z);
 
         static Vector4 Pulse(MorphologyDescriptor descriptor, CellAnimation animation, double time)
         {
@@ -125,7 +123,7 @@ namespace Evolution.Runtime
 
             animations.TryGetValue(cell.Id, out var animation);
             float size = BodySize(cell, morphology, animation == null ? cell.Growth : animation.Growth);
-            var offset = Vector3.Scale(Deform(interior, Pulse(morphology, animation, lastTime)),
+            var offset = Vector3.Scale(Point(Deformation(Pulse(morphology, animation, lastTime)).Apply(surface.InteriorCenter)),
                 Scale(morphology, surface, size));
             return position + Rotation(cell) * offset;
         }
@@ -146,10 +144,12 @@ namespace Evolution.Runtime
             origin = new Vector3(origin.x / scale.x, origin.y / scale.y, origin.z / scale.z);
             direction = new Vector3(direction.x / scale.x, direction.y / scale.y, direction.z / scale.z);
             float conversion = direction.magnitude; direction /= conversion;
-            if (pickSurface.Length < surface.Vertices.Length) pickSurface = new Vector3[surface.Vertices.Length];
-            for (int i = 0; i < surface.Vertices.Length; i++)
-                pickSurface[i] = Deform(surface.Vertices[i], pulse);
-            int[] pickTriangles = surface.Triangles;
+            var deformation = Deformation(pulse);
+            var vertices = surface.Geometry.Vertices;
+            if (pickSurface.Length < vertices.Length) pickSurface = new Vector3[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+                pickSurface[i] = Point(deformation.Apply(vertices[i]));
+            int[] pickTriangles = surface.Geometry.Triangles;
             float nearest=float.PositiveInfinity;
             for(int i=0;i<pickTriangles.Length;i+=3) {
                 var v0=pickSurface[pickTriangles[i]]; var edge1=pickSurface[pickTriangles[i+1]]-v0;
@@ -304,7 +304,8 @@ namespace Evolution.Runtime
                 if (detail) detailedIds.Add(cell.Id);
                 int lod = detail ? 1 : 0;
                 int variant = CellMorphology.Variant(shape);
-                var surface = SurfaceMesh(variant, lod).Descriptor;
+                var mesh = SurfaceMesh(variant, lod);
+                var surface = mesh.Descriptor;
                 var scale = Scale(shape, surface, size);
                 var pulse = Pulse(shape, animation, time);
                 Color color = Tint(cell, mode);
@@ -324,14 +325,14 @@ namespace Evolution.Runtime
 
                 int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
                 if (flagellumSegments > 0)
-                    DrawFlagella(genes, surface, pulse, animation, position, rotation, scale, size, color, detail, flagellumSegments);
+                    DrawFlagella(genes, mesh.Geometry, pulse, animation, position, rotation, scale, size, color, flagellumSegments);
                 else if (shape.Family == MorphologyFamily.Ciliate)
-                    DrawCilia(genes.Sensitivity, surface, pulse, position, rotation, scale, size, color, detail);
+                    DrawCilia(genes.Sensitivity, mesh.Geometry, pulse, position, rotation, scale, size, color, detail);
                 else if (detail && shape.Family == MorphologyFamily.Rod)
-                    DrawPili(surface, pulse, position, rotation, scale, size, color);
+                    DrawPili(mesh.Geometry, pulse, position, rotation, scale, size, color);
                 if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
-                    DrawSelection(surface, pulse, position, rotation, scale, size, detail);
+                    DrawSelection(mesh.Geometry, pulse, position, rotation, scale, size);
             }
             Flush();
             current = membrane;
@@ -361,33 +362,32 @@ namespace Evolution.Runtime
             return Mathf.Min(size, Mathf.Max(.12f * size, spacing * .92f / diameter));
         }
 
-        static Vector3 Socket(MorphologyDescriptor surface, Vector4 pulse, float angle, Vector3 scale, bool detail)
+        static Vector3 Socket(MorphologyMesh surface, Vector4 pulse, float angle, Vector3 scale)
         {
             float polar = Mathf.Acos(Mathf.Cos(angle));
             float azimuth = Mathf.Sin(angle) >= 0 ? Mathf.PI * .5f : Mathf.PI * 1.5f;
-            return SurfacePoint(surface, polar, azimuth, scale, pulse, detail);
+            return SurfacePoint(surface, polar, azimuth, scale, pulse);
         }
 
-        static Vector3 SurfacePoint(MorphologyDescriptor surface, float polar, float azimuth, Vector3 scale, Vector4 pulse, bool detail)
-            => Vector3.Scale(Point(CellMorphology.SampleSurface(surface, polar, azimuth, detail,
-                new MembraneDeformation(pulse.x, pulse.y, pulse.z))), scale);
+        static Vector3 SurfacePoint(MorphologyMesh surface, float polar, float azimuth, Vector3 scale, Vector4 pulse)
+            => Vector3.Scale(Point(surface.SampleSurface(polar, azimuth, Deformation(pulse))), scale);
 
         static Vector3 SurfaceNormal(float azimuth, Vector3 scale)
             => new Vector3(0, Mathf.Cos(azimuth) / Mathf.Max(.001f, scale.y),
                 Mathf.Sin(azimuth) / Mathf.Max(.001f, scale.z)).normalized;
 
-        void DrawSelection(MorphologyDescriptor surface, Vector4 pulse, Vector3 position, Quaternion rotation, Vector3 scale, float size, bool detail)
+        void DrawSelection(MorphologyMesh surface, Vector4 pulse, Vector3 position, Quaternion rotation, Vector3 scale, float size)
         {
             for (int j = 0; j < 12; j++) {
                 float angle = j * Mathf.PI / 6;
-                Vector3 socket = Socket(surface, pulse, angle, scale, detail);
+                Vector3 socket = Socket(surface, pulse, angle, scale);
                 Vector3 mark = socket + new Vector3(Mathf.Cos(angle), .08f, Mathf.Sin(angle)) * (.08f * size);
                 Add(position + rotation * mark, Quaternion.identity, Vector3.one * (.045f * size), new Color(.55f, 1, 1));
             }
         }
 
-        void DrawFlagella(Genome genes, MorphologyDescriptor surface, Vector4 pulse, CellAnimation animation,
-            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, bool detail, int segments)
+        void DrawFlagella(Genome genes, MorphologyMesh surface, Vector4 pulse, CellAnimation animation,
+            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, int segments)
         {
             int count = genes.Speed >= 1.85f ? 2 : 1;
             float length = .73f + .35f * Mathf.InverseLerp(1.2f, 2.8f, genes.Speed);
@@ -395,7 +395,7 @@ namespace Evolution.Runtime
             for (int motor = 0; motor < count; motor++) {
                 float tip = count == 1 ? 0 : (motor == 0 ? -.16f : .16f);
                 // Seat the root just inside the anterior pole of the selected mesh.
-                Vector3 root = Socket(surface, pulse, tip, scale, detail);
+                Vector3 root = Socket(surface, pulse, tip, scale);
                 Vector3 last = center + rotation * (root - Vector3.right * (.025f * size));
                 for (int j = 1; j <= segments; j++) {
                     float t = j / (float)segments;
@@ -407,7 +407,7 @@ namespace Evolution.Runtime
             }
         }
 
-        void DrawPili(MorphologyDescriptor surface, Vector4 pulse,
+        void DrawPili(MorphologyMesh surface, Vector4 pulse,
             Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color)
         {
             // Short pili are distributed around the complete cylindrical wall.
@@ -418,7 +418,7 @@ namespace Evolution.Runtime
                 float polar = .68f + row * .88f;
                 for (int j = 0; j < around; j++) {
                     float azimuth = j * (2 * Mathf.PI / around);
-                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse, true);
+                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
                     Vector3 normal = SurfaceNormal(azimuth, scale);
                     Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
                     Vector3 last = center + rotation * root;
@@ -434,7 +434,7 @@ namespace Evolution.Runtime
             }
         }
 
-        void DrawCilia(float sensitivity, MorphologyDescriptor surface, Vector4 pulse,
+        void DrawCilia(float sensitivity, MorphologyMesh surface, Vector4 pulse,
             Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, bool detail)
         {
             var (bands, around, segments) = CellMorphology.CiliumLayout(sensitivity, detail);
@@ -446,7 +446,7 @@ namespace Evolution.Runtime
                 float polar = Mathf.Lerp(.48f, Mathf.PI - .48f, (fullRow + .5f) / 4);
                 for (int j = 0; j < around; j++) {
                     float azimuth = j * (2 * Mathf.PI / around);
-                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse, detail);
+                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
                     Vector3 normal = SurfaceNormal(azimuth, scale);
                     Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
                     Vector3 last = center + rotation * root;

@@ -16,8 +16,8 @@ namespace Evolution.Tests
             Assert.That(overview, Is.GreaterThan(0).And.LessThan(microscope));
             Assert.AreEqual(0, microscope % overview, "Overview samples should be a subset of the detailed curve.");
             var body = CellMorphology.Describe(new Genome { Speed = 1.5f, Sensitivity = .6f });
-            var frontOverview = CellMorphology.SampleSurface(body, 0, 0, false);
-            var frontMicroscope = CellMorphology.SampleSurface(body, 0, 0, true);
+            var frontOverview = CellMorphology.Build(body, false).SampleSurface(0, 0);
+            var frontMicroscope = CellMorphology.Build(body, true).SampleSurface(0, 0);
             Assert.Greater(frontOverview.X, 0);
             Assert.AreEqual(frontMicroscope, frontOverview);
             Assert.AreEqual(0, CellMorphology.FlagellumSegments(MorphologyFamily.Ciliate, false));
@@ -85,11 +85,13 @@ namespace Evolution.Tests
         {
             for (int variant = 0; variant < 3; variant++) {
                 var amoeba = CellMorphology.DescribeVariant(variant);
+                var overviewMesh = CellMorphology.Build(amoeba, false);
+                var microscopeMesh = CellMorphology.Build(amoeba, true);
                 foreach (var (polar, azimuth) in PseudopodAngles(variant)) {
-                    float overview = Length(CellMorphology.SampleSurface(amoeba, polar, azimuth, false))
-                        - Length(CellMorphology.SampleSurface(amoeba, polar, azimuth + .55f, false));
-                    float microscope = Length(CellMorphology.SampleSurface(amoeba, polar, azimuth, true))
-                        - Length(CellMorphology.SampleSurface(amoeba, polar, azimuth + .55f, true));
+                    float overview = Length(overviewMesh.SampleSurface(polar, azimuth))
+                        - Length(overviewMesh.SampleSurface(polar, azimuth + .55f));
+                    float microscope = Length(microscopeMesh.SampleSurface(polar, azimuth))
+                        - Length(microscopeMesh.SampleSurface(polar, azimuth + .55f));
                     Assert.Greater(microscope, 0);
                     Assert.GreaterOrEqual(overview, microscope * .64f,
                         $"Amoeba variant {variant} loses a pseudopod at azimuth {azimuth} in the overview mesh.");
@@ -145,11 +147,12 @@ namespace Evolution.Tests
             float halfPi = (float)Math.PI * .5f;
             for (int variant = first; variant < first + 3; variant++) {
                 var diatom = CellMorphology.DescribeVariant(variant);
+                var mesh = CellMorphology.Build(diatom, detailed);
                 foreach (float azimuth in new[] { 0, halfPi * .5f, halfPi }) {
                     float previous = 0;
                     for (int i = 1; i <= 56; i++) {
                         float polar = i * halfPi / 56;
-                        var point = CellMorphology.SampleSurface(diatom, polar, azimuth, detailed);
+                        var point = mesh.SampleSurface(polar, azimuth);
                         float crossSection = point.Y * point.Y + point.Z * point.Z;
                         Assert.GreaterOrEqual(crossSection, previous - 1e-6f,
                             $"Diatom variant {variant} narrows again between the tip and the middle.");
@@ -167,11 +170,12 @@ namespace Evolution.Tests
             float pi = (float)Math.PI;
             for (int variant = first; variant < first + 3; variant++) {
                 var rod = CellMorphology.DescribeVariant(variant);
-                float middle = CellMorphology.SampleSurface(rod, pi * .5f, pi * .5f, detailed).Z;
-                float flank = CellMorphology.SampleSurface(rod, (float)Math.Acos(.58), pi * .5f, detailed).Z;
-                float shoulder = CellMorphology.SampleSurface(rod, (float)Math.Acos(.8), pi * .5f, detailed).Z;
-                float nearTip = CellMorphology.SampleSurface(rod, (float)Math.Acos(.98), pi * .5f, detailed).Z;
-                float oppositeShoulder = CellMorphology.SampleSurface(rod, (float)Math.Acos(-.8), pi * .5f, detailed).Z;
+                var mesh = CellMorphology.Build(rod, detailed);
+                float middle = mesh.SampleSurface(pi * .5f, pi * .5f).Z;
+                float flank = mesh.SampleSurface((float)Math.Acos(.58), pi * .5f).Z;
+                float shoulder = mesh.SampleSurface((float)Math.Acos(.8), pi * .5f).Z;
+                float nearTip = mesh.SampleSurface((float)Math.Acos(.98), pi * .5f).Z;
+                float oppositeShoulder = mesh.SampleSurface((float)Math.Acos(-.8), pi * .5f).Z;
                 Assert.AreEqual(middle, flank, 1e-5f);
                 Assert.Greater(shoulder, middle * .91f);
                 Assert.Less(nearTip, middle * .6f);
@@ -208,21 +212,21 @@ namespace Evolution.Tests
             float pi = (float)Math.PI;
             for (int variant = first; variant < first + 3; variant++) {
                 var curved = CellMorphology.DescribeVariant(variant);
-                float innerMiddle = CellMorphology.SampleSurface(curved, pi * .5f, pi * 1.5f, detailed).Z;
-                float firstTip = CellMorphology.SampleSurface(curved, 0, 0, detailed).Z;
-                float secondTip = CellMorphology.SampleSurface(curved, pi, 0, detailed).Z;
+                var mesh = CellMorphology.Build(curved, detailed);
+                float innerMiddle = mesh.SampleSurface(pi * .5f, pi * 1.5f).Z;
+                float firstTip = mesh.SampleSurface(0, 0).Z;
+                float secondTip = mesh.SampleSurface(pi, 0).Z;
                 Assert.Greater(innerMiddle, Math.Max(firstTip, secondTip) + curved.Width * .04f,
                     $"Curved rod variant {variant} fills the opening of its own arc.");
-                var mesh = CellMorphology.Build(curved, detailed);
                 Assert.IsFalse(IsInterior(mesh, default), "The simulation origin is in the crescent's opening.");
                 Assert.IsTrue(IsInterior(mesh, curved.InteriorCenter), "The microscope anchor lies inside the crescent.");
 
                 float front = (float)Math.Acos(.58);
                 float back = pi - front;
-                float frontWidth = CellMorphology.SampleSurface(curved, front, pi * .5f, detailed).Z
-                    - CellMorphology.SampleSurface(curved, front, pi * 1.5f, detailed).Z;
-                float backWidth = CellMorphology.SampleSurface(curved, back, pi * .5f, detailed).Z
-                    - CellMorphology.SampleSurface(curved, back, pi * 1.5f, detailed).Z;
+                float frontWidth = mesh.SampleSurface(front, pi * .5f).Z
+                    - mesh.SampleSurface(front, pi * 1.5f).Z;
+                float backWidth = mesh.SampleSurface(back, pi * .5f).Z
+                    - mesh.SampleSurface(back, pi * 1.5f).Z;
                 Assert.Less(frontWidth, backWidth * .84f);
             }
         }
@@ -235,12 +239,13 @@ namespace Evolution.Tests
             float pi = (float)Math.PI;
             for (int variant = first; variant < first + 3; variant++) {
                 var spiral = CellMorphology.DescribeVariant(variant);
+                var mesh = CellMorphology.Build(spiral, detailed);
                 int lobes = 0, lastSide = 0;
                 float clearance = spiral.Width * .025f;
                 for (int i = 0; i <= 240; i++) {
                     float polar = i * pi / 240;
-                    var positive = CellMorphology.SampleSurface(spiral, polar, pi * .5f, detailed);
-                    var negative = CellMorphology.SampleSurface(spiral, polar, pi * 1.5f, detailed);
+                    var positive = mesh.SampleSurface(polar, pi * .5f);
+                    var negative = mesh.SampleSurface(polar, pi * 1.5f);
                     int side = negative.Z > clearance ? 1 : positive.Z < -clearance ? -1 : 0;
                     if (side == 0 || side == lastSide) continue;
                     lastSide = side;
@@ -305,8 +310,8 @@ namespace Evolution.Tests
                     }), descriptor.Family.ToString());
                 }
                 foreach (var parameter in new[] { (.13f, -.34f), (.81f, 6.21f), (1.97f, 1.42f), (3.09f, 4.65f) }) {
-                    var highPoint = CellMorphology.SampleSurface(descriptor, parameter.Item1, parameter.Item2, true);
-                    var lowPoint = CellMorphology.SampleSurface(descriptor, parameter.Item1, parameter.Item2, false);
+                    var highPoint = near.SampleSurface(parameter.Item1, parameter.Item2);
+                    var lowPoint = far.SampleSurface(parameter.Item1, parameter.Item2);
                     Assert.IsTrue(ContainsSurfacePoint(near, highPoint), descriptor.Family.ToString());
                     Assert.IsTrue(ContainsSurfacePoint(far, lowPoint), descriptor.Family.ToString());
                 }
@@ -321,13 +326,14 @@ namespace Evolution.Tests
             foreach (var family in new[] { MorphologyFamily.Amoeba, MorphologyFamily.Ciliate, MorphologyFamily.Flagellate, MorphologyFamily.Rod }) {
                 var descriptor = CellMorphology.DescribeVariant((int)family * 3);
                 var deformation = new MembraneDeformation(.7f, family == MorphologyFamily.Amoeba ? .09f : 0, .16f);
+                var rest = CellMorphology.Build(descriptor, detailed);
                 var mesh = CellMorphology.Build(descriptor, detailed);
                 for (int i = 0; i < mesh.Vertices.Length; i++)
                     mesh.Vertices[i] = deformation.Apply(mesh.Vertices[i]);
                 foreach (var (polar, azimuth) in new[] { (0f, .3f), (.16f, 1.57f), (1.34f, -.22f), (1.62f, 4.19f), (3.09f, 5.13f) }) {
-                    var attachment = CellMorphology.SampleSurface(descriptor, polar, azimuth, detailed, deformation);
+                    var attachment = rest.SampleSurface(polar, azimuth, deformation);
                     Assert.IsTrue(ContainsSurfacePoint(mesh, attachment), family.ToString());
-                    var previous = deformation.Apply(CellMorphology.SampleSurface(descriptor, polar, azimuth, detailed));
+                    var previous = deformation.Apply(rest.SampleSurface(polar, azimuth));
                     if (!ContainsSurfacePoint(mesh, previous)) previousOrderMisses++;
                 }
             }

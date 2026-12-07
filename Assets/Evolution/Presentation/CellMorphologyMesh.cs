@@ -4,14 +4,53 @@ namespace Evolution.Presentation
 {
     public sealed class MorphologyMesh
     {
+        const float Pi = (float)Math.PI;
+        const float Tau = 2 * Pi;
+        readonly int rows, columns;
         public readonly MorphologyPoint[] Vertices;
         public readonly int[] Triangles;
 
-        internal MorphologyMesh(MorphologyPoint[] vertices, int[] triangles)
+        internal MorphologyMesh(MorphologyPoint[] vertices, int[] triangles, int rows, int columns)
         {
             Vertices = vertices;
             Triangles = triangles;
+            this.rows = rows;
+            this.columns = columns;
         }
+
+        // Deform the cached triangle vertices before interpolating, in the same order as the GPU.
+        public MorphologyPoint SampleSurface(float polar, float azimuth, MembraneDeformation deformation = default)
+        {
+            if (polar <= 0) return deformation.Apply(Vertices[0]);
+            if (polar >= Pi) return deformation.Apply(Vertices[Vertices.Length - 1]);
+
+            float row = polar / Pi * rows;
+            float wrapped = azimuth / Tau;
+            float column = (wrapped - (float)Math.Floor(wrapped)) * columns;
+            int rowIndex = Math.Min((int)row, rows - 1), columnIndex = Math.Min((int)column, columns - 1);
+            int nextColumn = (columnIndex + 1) % columns;
+            float u = row - rowIndex, v = column - columnIndex;
+
+            if (rowIndex == 0)
+                return Blend(deformation.Apply(Vertices[0]), 1 - u,
+                    deformation.Apply(Vertices[1 + columnIndex]), u * (1 - v),
+                    deformation.Apply(Vertices[1 + nextColumn]), u * v);
+
+            int ring = 1 + (rowIndex - 1) * columns;
+            var a = deformation.Apply(Vertices[ring + columnIndex]);
+            if (rowIndex == rows - 1)
+                return Blend(a, (1 - u) * (1 - v),
+                    deformation.Apply(Vertices[ring + nextColumn]), (1 - u) * v,
+                    deformation.Apply(Vertices[Vertices.Length - 1]), u);
+
+            var c = deformation.Apply(Vertices[ring + columns + nextColumn]);
+            return u >= v
+                ? Blend(a, 1 - u, deformation.Apply(Vertices[ring + columns + columnIndex]), u - v, c, v)
+                : Blend(a, 1 - v, c, u, deformation.Apply(Vertices[ring + nextColumn]), v - u);
+        }
+
+        static MorphologyPoint Blend(MorphologyPoint a, float wa, MorphologyPoint b, float wb, MorphologyPoint c, float wc)
+            => new MorphologyPoint(a.X * wa + b.X * wb + c.X * wc, a.Y * wa + b.Y * wb + c.Y * wc, a.Z * wa + b.Z * wb + c.Z * wc);
     }
 
     public readonly struct MembraneDeformation
@@ -159,34 +198,6 @@ namespace Evolution.Presentation
             return amplitude * (float)Math.Exp(-2.2f * distance);
         }
 
-        // Interpolate after deforming the triangle vertices, in the same order as the GPU.
-        public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth, bool detailed,
-            MembraneDeformation deformation = default)
-        {
-            if (polar <= 0 || polar >= Pi) return deformation.Apply(SampleSurface(descriptor, polar, 0));
-            int rows = PolarSegments(descriptor.Family, detailed), columns = AzimuthSegments(descriptor.Family, detailed);
-            float row = polar / Pi * rows;
-            float wrapped = azimuth / Tau;
-            float column = (wrapped - (float)Math.Floor(wrapped)) * columns;
-            int rowIndex = Math.Min((int)row, rows - 1), columnIndex = (int)column;
-            float u = row - rowIndex, v = column - columnIndex;
-            float p0 = rowIndex * Pi / rows, p1 = (rowIndex + 1) * Pi / rows;
-            float a0 = columnIndex * Tau / columns, a1 = ((columnIndex + 1) % columns) * Tau / columns;
-            var a = deformation.Apply(SampleSurface(descriptor, p0, a0));
-            var b = deformation.Apply(SampleSurface(descriptor, p1, a0));
-            var c = deformation.Apply(SampleSurface(descriptor, p1, a1));
-            var d = deformation.Apply(SampleSurface(descriptor, p0, a1));
-            if (rowIndex == 0) return Lerp(a, Lerp(b, c, v), u);
-            if (rowIndex == rows - 1) return Lerp(Lerp(a, d, v), b, u);
-            return u >= v ? Blend(a, 1 - u, b, u - v, c, v) : Blend(a, 1 - v, c, u, d, v - u);
-        }
-
-        static MorphologyPoint Lerp(MorphologyPoint a, MorphologyPoint b, float weight)
-            => new MorphologyPoint(a.X + (b.X - a.X) * weight, a.Y + (b.Y - a.Y) * weight, a.Z + (b.Z - a.Z) * weight);
-
-        static MorphologyPoint Blend(MorphologyPoint a, float wa, MorphologyPoint b, float wb, MorphologyPoint c, float wc)
-            => new MorphologyPoint(a.X * wa + b.X * wb + c.X * wc, a.Y * wa + b.Y * wb + c.Y * wc, a.Z * wa + b.Z * wb + c.Z * wc);
-
         public static MorphologyMesh Build(MorphologyDescriptor descriptor, bool detailed)
         {
             int rows = PolarSegments(descriptor.Family, detailed), columns = AzimuthSegments(descriptor.Family, detailed);
@@ -215,7 +226,7 @@ namespace Evolution.Presentation
                 int lastRing = end - columns;
                 WriteTriangle(triangles, ref written, lastRing + column, end, lastRing + next);
             }
-            return new MorphologyMesh(vertices, triangles);
+            return new MorphologyMesh(vertices, triangles, rows, columns);
         }
 
         static void WriteTriangle(int[] triangles, ref int index, int a, int b, int c)
