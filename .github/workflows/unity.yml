@@ -5,6 +5,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
     inputs:
+      windows_package:
+        description: 'Build a downloadable Windows x64 player only'
+        required: false
+        default: false
+        type: boolean
       linux_player_capture:
         description: 'Also build a Linux player and capture morphology screenshots'
         required: false
@@ -27,7 +32,7 @@ jobs:
     # Linux player capture is a separate opt-in input/label.
     # Fork PRs and Dependabot do not receive account secrets. Never use pull_request_target.
     if: >-
-      github.actor != 'dependabot[bot]' &&
+      !inputs.windows_package && github.actor != 'dependabot[bot]' &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'unity-editor-ci')) &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
@@ -211,3 +216,40 @@ jobs:
           free -h
           sudo dmesg | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 20 || true
 
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_package
+    name: Package Evolution for Windows x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: evolution-unity-personal
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash Tools/ci/prepare_unity_runner.sh
+      - name: Build Windows player
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          versioning: None
+          buildMethod: Evolution.Editor.LocalWindowsPackage.Build
+          customParameters: -evolutionOutput build/StandaloneWindows64/Evolution.exe -job-worker-count 2
+      - name: Verify Windows player files
+        working-directory: build/StandaloneWindows64
+        run: |
+          test -s Evolution.exe
+          test -s UnityPlayer.dll
+          test -d Evolution_Data
+          test -d MonoBleedingEdge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Evolution-Windows-x64
+          path: build/StandaloneWindows64/
+          if-no-files-found: error
