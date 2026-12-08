@@ -114,7 +114,7 @@ namespace Evolution.Core
                 }
                 int r = root[i];
                 if (cells[i].Specialization >= Multicellularity.TissueMaturity) roles[r] |= 1 << (int)cells[i].Role;
-                if (parent[i] >= 0) organs[r] |= Multicellularity.Organ(cells[i], cells[parent[i]]);
+                if (parent[i] >= 0 && cells[i].TissueCommitted && cells[parent[i]].TissueCommitted) organs[r] |= Multicellularity.Organ(cells[i], cells[parent[i]]);
                 reserves[r] += cells[i].Energy; capacities[r] += Biology.Capacity(cells[i].Genes);
                 int limit = Multicellularity.SizeLimit(cells[i].Genes, cfg.MaxColonyCells);
                 limits[r] = size[r] == 0 ? limit : Math.Min(limits[r], limit);

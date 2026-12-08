@@ -7,6 +7,7 @@ namespace Evolution.Runtime
 {
     public sealed partial class EvolutionRunner : MonoBehaviour
     {
+        internal bool StartFromOneCell { get; set; }
         public int Seed = 42;
         public bool LivingOcean = true;
         public bool DynamicEcosystem = true;
@@ -108,13 +109,33 @@ namespace Evolution.Runtime
                     activeSettings.InitialPopulation, Mathf.Max(activeSettings.InitialPopulation, activeSettings.Capacity / 2));
             }
             activeSettings.Ecosystem = DynamicEcosystem; activeSettings.NaturalEvents = DynamicEcosystem;
-            simulation = new Simulation(activeSettings, unchecked((uint)Seed)); Journey = new EvolutionJourney();
+            uint seed = unchecked((uint)Seed);
+            if (StartFromOneCell) {
+                activeSettings.InitialPopulation = 1;
+                var random = new RandomSource(seed);
+                var genes = Genome.Founder(ref random);
+                if (DynamicEcosystem) genes = Genome.EcologicalFounder(genes, random.State);
+                // Supply the capacity for a lineage to develop. Roles and bonds arise during play.
+                genes.Adhesion = Mathf.Max(.65f, genes.Adhesion);
+                genes.ColonySize = Mathf.Max(.6f, genes.ColonySize);
+                genes.Branching = Mathf.Max(.6f, genes.Branching);
+                genes.Differentiation = Mathf.Max(.75f, genes.Differentiation);
+                genes.Transport = Mathf.Max(.5f, genes.Transport);
+                float center = activeSettings.WorldSize * .5f;
+                var founder = new Cell { Genes = genes, X = center, Z = center, Energy = Biology.Capacity(genes) * .6f };
+                simulation = new Simulation(activeSettings, seed, new[] { founder });
+            } else simulation = new Simulation(activeSettings, seed);
+            Journey = new EvolutionJourney();
             clock = default;
             visualTime = limitedUntil = 0;
             organismRenderer?.Dispose();
             organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity);
             ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
+            if (StartFromOneCell) {
+                SelectCell(simulation.GetCell(0).Id);
+                PlaySelected();
+            }
             survivalTick = -1; survivalId = 0;
             CautiousSwimming=false;
             pendingTemperature = activeSettings.Temperature; pendingFood = activeSettings.NutrientRegeneration; environmentPending = false;
