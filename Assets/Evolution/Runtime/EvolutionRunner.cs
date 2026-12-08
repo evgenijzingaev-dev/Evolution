@@ -16,6 +16,8 @@ namespace Evolution.Runtime
         public bool HudVisible = true;
         public bool WorldHints = true;
         public bool CautiousSwimming { get; set; }
+        bool tutorialVisible, tutorialSwam;
+        public float MusicVolume = .25f;
         public float SoundVolume = .3f;
         public SimulationConfig Settings = new SimulationConfig();
         Simulation simulation;
@@ -126,6 +128,7 @@ namespace Evolution.Runtime
                 simulation = new Simulation(activeSettings, seed, new[] { founder });
             } else simulation = new Simulation(activeSettings, seed);
             Journey = new EvolutionJourney();
+            tutorialVisible = StartFromOneCell; tutorialSwam = false;
             clock = default;
             visualTime = limitedUntil = 0;
             organismRenderer?.Dispose();
@@ -220,6 +223,7 @@ namespace Evolution.Runtime
                     if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) z++;
                     if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) z--;
                 }
+                if (x != 0 || z != 0) tutorialSwam = true;
                 bool cautious=(CautiousSwimming || Input.GetKey(KeyCode.LeftControl)) && !Input.GetKey(KeyCode.LeftShift);
                 float throttle=cautious ? .38f : 1;
                 Vector3 direction = rig.ControlDirection(new Vector2(x,z)*throttle); simulation.SetControlInput(direction.x,direction.z);
@@ -254,7 +258,7 @@ namespace Evolution.Runtime
                     clock.Blend, rig.Distance, rig.RenderedFocus, true);
                 ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
                 if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-                sound.Tick(simulation, selectedId, SoundVolume, true);
+                sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, true);
                 return;
             }
             float interpolation = clock.Blend;
@@ -263,7 +267,7 @@ namespace Evolution.Runtime
                 interpolation, rig.Distance, rig.RenderedFocus, DetailedOrganisms);
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-            sound.Tick(simulation, selectedId, SoundVolume, paused);
+            sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, paused);
         }
         void OnDestroy()
         {

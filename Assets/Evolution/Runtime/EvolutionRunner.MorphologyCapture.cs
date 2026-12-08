@@ -45,7 +45,7 @@ namespace Evolution.Runtime
             Directory.CreateDirectory(directory);
             IsPaused = true;
             HudVisible = false;
-            SoundVolume = 0;
+            SoundVolume = MusicVolume = 0;
             var examples = new SortedDictionary<MorphologyFamily, Cell>();
             var scores = new Dictionary<MorphologyFamily, float>();
             for (int i = 0; i < simulation.Count; i++) {

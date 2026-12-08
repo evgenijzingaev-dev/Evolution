@@ -111,6 +111,9 @@ namespace Evolution.Runtime
                 if (GUILayout.Button(GameText.Get(DetailedOrganisms ? TextKey.DetailOn : TextKey.DetailOff))) DetailedOrganisms = !DetailedOrganisms;
                 if (GUILayout.Button(GameText.Get(WorldHints ? TextKey.WorldHintsOn : TextKey.WorldHintsOff))) WorldHints=!WorldHints;
                 GUILayout.Label(GameText.Get(TextKey.SoundSetting)); SoundVolume = GUILayout.HorizontalSlider(SoundVolume, 0, 1);
+                GUILayout.Label(GameText.Get(TextKey.MusicSetting));
+                MusicVolume = GUILayout.HorizontalSlider(MusicVolume, 0, 1);
+                tutorialVisible = GUILayout.Toggle(tutorialVisible, GameText.Get(TextKey.Tutorial));
             }
             if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
             if (showGoals) DrawJourney();
@@ -268,6 +271,14 @@ namespace Evolution.Runtime
                 GUILayout.EndHorizontal();
             }
             if (IsControlling) {
+                if (tutorialVisible) {
+                    var lesson = c.ColonyId != 0 ? TextKey.TutorialColony
+                        : !tutorialSwam ? TextKey.TutorialSwim
+                        : simulation.GetDivisionBlock(DivisionConnection.Retain) == DivisionBlock.None
+                            ? TextKey.TutorialDivide : TextKey.TutorialFeed;
+                    GUILayout.Label(GameText.Get(lesson), hintStyle);
+                    if (GUILayout.Button(GameText.Get(TextKey.HideTutorial))) tutorialVisible = false;
+                }
                 DrawDivisionOptions(c);
             } else if (GUILayout.Button(GameText.Get(TextKey.PlayOrganism))) PlaySelected();
             if (Journey.LivingOffspringOf(c.Id) != 0) {
