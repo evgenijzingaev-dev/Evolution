@@ -257,6 +257,7 @@ namespace Evolution.Runtime
                 }
             }
             GUILayout.Label(GameText.Format(TextKey.OrganismTitle, c.ColonyId == 0 ? c.Id : c.ColonyId, count), titleStyle);
+            GUILayout.Label(GameText.Get(c.Stage == BodyStage.Solitary ? TextKey.SolitaryStage : c.Stage == BodyStage.Colony ? TextKey.ColonyStage : c.Stage == BodyStage.Differentiated ? TextKey.TissueStage : TextKey.OrganStage));
             if (GUILayout.Button(GameText.Get(TextKey.InspectIn3D))) inspectionToggleRequested = true;
             if (!IsControlling || showSelectionDetails) {
                 GUILayout.BeginHorizontal();
@@ -353,6 +354,7 @@ namespace Evolution.Runtime
             switch (block) {
                 case DivisionBlock.NoControl: key = TextKey.ActionNoControl; break;
                 case DivisionBlock.PopulationFull: key = TextKey.ActionFull; break;
+                case DivisionBlock.Somatic: key = TextKey.SomaticDivision; break;
                 case DivisionBlock.Immature: key = TextKey.ActionImmature; break;
                 case DivisionBlock.Growing: key = TextKey.DivisionNeedsGrowth; break;
                 case DivisionBlock.Energy: key = TextKey.ActionEnergy; break;

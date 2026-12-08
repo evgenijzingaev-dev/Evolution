@@ -2,10 +2,22 @@ using System;
 using System.Collections.Generic;
 namespace Evolution.Core
 {
+    public enum BodyStage { Solitary, Colony, Differentiated, Multicellular }
     public enum CellRole { Generalist, Feeding, Movement, Defense, Reproduction }
 
     public static class Multicellularity
     {
+        // Two interacting tissues form a functional unit across a real cell bond.
+        public static int Organ(Cell a, Cell b)
+        {
+            if (a.Specialization < TissueMaturity || b.Specialization < TissueMaturity) return 0;
+            int pair = (1 << (int)a.Role) | (1 << (int)b.Role);
+            if (pair == ((1 << (int)CellRole.Feeding) | (1 << (int)CellRole.Movement))) return 1;
+            if (pair == ((1 << (int)CellRole.Defense) | (1 << (int)CellRole.Reproduction))) return 2;
+            return 0;
+        }
+
+        public const float TissueMaturity = .5f;
         public const float BondCost = .15f;
         public static int SizeLimit(Genome g, int maximum) => Math.Min(maximum, 2 + (int)(g.ColonySize * 10));
         public static bool Compatible(Genome a, Genome b) => a.Adhesion >= .35f && b.Adhesion >= .35f
@@ -64,6 +76,8 @@ namespace Evolution.Core
     {
         readonly Dictionary<int, int> indices;
         readonly int[] parent, root, size, children, heads, next, limits;
+        readonly int[] roles, organs;
+        readonly float[] reserves, capacities;
         readonly bool[] positiveBranchOccupied;
         readonly float[] motors, defense;
         readonly int contactGrid;
@@ -74,12 +88,16 @@ namespace Evolution.Core
         {
             contactGrid = Math.Max(2, (int)Math.Min(512, worldSize / 1.4f));
             indices = new Dictionary<int, int>(capacity);
+            roles = new int[capacity]; organs = new int[capacity];
+            reserves = new float[capacity]; capacities = new float[capacity];
             limits = new int[capacity]; parent = new int[capacity]; root = new int[capacity]; size = new int[capacity]; children = new int[capacity];
             positiveBranchOccupied = new bool[capacity];
             motors = new float[capacity]; defense = new float[capacity]; heads = new int[contactGrid * contactGrid]; next = new int[capacity];
         }
         public void Prepare(Cell[] cells, int count, SimulationConfig cfg)
         {
+            Array.Clear(roles, 0, count); Array.Clear(organs, 0, count);
+            Array.Clear(reserves, 0, count); Array.Clear(capacities, 0, count);
             indices.Clear(); Array.Clear(size, 0, count); Array.Clear(children, 0, count);
             Array.Clear(positiveBranchOccupied, 0, count);
             Array.Clear(motors, 0, count); Array.Clear(defense, 0, count);
@@ -95,6 +113,9 @@ namespace Evolution.Core
                     if (cells[i].BondAngle > 0) positiveBranchOccupied[parent[i]] = true;
                 }
                 int r = root[i];
+                if (cells[i].Specialization >= Multicellularity.TissueMaturity) roles[r] |= 1 << (int)cells[i].Role;
+                if (parent[i] >= 0) organs[r] |= Multicellularity.Organ(cells[i], cells[parent[i]]);
+                reserves[r] += cells[i].Energy; capacities[r] += Biology.Capacity(cells[i].Genes);
                 int limit = Multicellularity.SizeLimit(cells[i].Genes, cfg.MaxColonyCells);
                 limits[r] = size[r] == 0 ? limit : Math.Min(limits[r], limit);
                 size[r]++; motors[r] += Ecology.Mobility(cells[i].Genes) * Multicellularity.Motor(cells[i]);
@@ -102,6 +123,9 @@ namespace Evolution.Core
             }
             ColonyCount = ColonialCells = 0; LargestColony = 0;
             for (int i = 0; i < count; i++) {
+                int r = root[i];
+                cells[i].Stage = size[r] == 1 ? BodyStage.Solitary : organs[r] == 3 ? BodyStage.Multicellular
+                    : (roles[r] & (roles[r] - 1)) != 0 ? BodyStage.Differentiated : BodyStage.Colony;
                 cells[i].ColonyId = size[root[i]] > 1 ? cells[root[i]].Id : 0;
                 if (root[i] == i && size[i] > 1) { ColonyCount++; ColonialCells += size[i]; LargestColony = Math.Max(LargestColony, size[i]); }
             }
@@ -182,7 +206,7 @@ namespace Evolution.Core
             if (c.ColonyId != 0) {
                 c.Role = c.Genes.Differentiation > 0 ? Multicellularity.Role(c.Genes, c.TissueSlot) : CellRole.Generalist;
                 c.Specialization = Math.Min(c.Genes.Differentiation, c.Specialization + dt * .08f * c.Genes.Differentiation);
-            } else {
+            } else if (c.Specialization < Multicellularity.TissueMaturity) {
                 c.Specialization = Math.Max(0, c.Specialization - dt * .2f);
                 if (c.Specialization == 0) c.Role = CellRole.Generalist;
             }
@@ -194,6 +218,7 @@ namespace Evolution.Core
                 float autonomousTurn = rng.Range(-1, 1) * cfg.StepSeconds * 2 / (1 + .15f * (size[i] - 1));
                 if (i != controlledRoot && !directed) cells[i].TargetHeading += autonomousTurn;
                 float speed = motors[i] / size[i] / (1 + .09f * (size[i] - 1));
+                if (cells[i].Stage == BodyStage.Multicellular) speed *= .5f + .5f * Math.Min(1, Math.Max(0, reserves[i] / capacities[i]));
                 if (i == controlledRoot) {
                     float throttle = (float)Math.Sqrt(inputX * inputX + inputZ * inputZ);
                     if (throttle > 0) cells[i].TargetHeading = (float)Math.Atan2(inputZ, inputX);

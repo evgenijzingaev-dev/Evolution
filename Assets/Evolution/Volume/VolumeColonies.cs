@@ -4,7 +4,7 @@ using Evolution.Core;
 
 namespace Evolution.Volume
 {
-    public enum BodyStage { Solitary, Colony, Differentiated, Multicellular }
+
 
     public enum BirthConnection { Natural, Separate, Retain }
 
@@ -18,7 +18,7 @@ namespace Evolution.Volume
         float[] colonyEffort=Array.Empty<float>(),colonyMass=Array.Empty<float>(),colonyMotor=Array.Empty<float>(),colonyDefense=Array.Empty<float>();
         bool[] colonyNear=Array.Empty<bool>();
         V3[] colonyVelocity=Array.Empty<V3>(),colonyDirection=Array.Empty<V3>();
-        const float TissueMaturity = .5f;
+        const float TissueMaturity = Multicellularity.TissueMaturity;
         int[] tissueRoles = Array.Empty<int>(), organs = Array.Empty<int>();
         float[] reserve = Array.Empty<float>(), capacity = Array.Empty<float>();
 
@@ -28,16 +28,6 @@ namespace Evolution.Volume
             int root = colonyRoot[index], roles = tissueRoles[root];
             if (organs[root] == 3) return BodyStage.Multicellular;
             return (roles & (roles - 1)) != 0 ? BodyStage.Differentiated : BodyStage.Colony;
-        }
-
-        // Two interacting tissues form a functional unit across a real cell bond.
-        static int Organ(Cell a, Cell b)
-        {
-            if (a.Specialization < TissueMaturity || b.Specialization < TissueMaturity) return 0;
-            int pair = (1 << (int)a.Role) | (1 << (int)b.Role);
-            if (pair == ((1 << (int)CellRole.Feeding) | (1 << (int)CellRole.Movement))) return 1;
-            if (pair == ((1 << (int)CellRole.Defense) | (1 << (int)CellRole.Reproduction))) return 2;
-            return 0;
         }
 
         public int OrganismRoot(int index)=>index>=0&&index<Count?colonyRoot[index]:-1;
@@ -71,7 +61,7 @@ namespace Evolution.Volume
                 var a=agents[i];int r=colonyRoot[i];a.Biology.ColonyId=colonySize[r]>1?agents[r].Biology.Id:0;agents[i]=a;
                 if(!a.Alive)continue;
                 if(a.Biology.Specialization>=TissueMaturity)tissueRoles[r]|=1<<(int)a.Biology.Role;
-                if(bondParent[i]>=0)organs[r]|=Organ(a.Biology,agents[bondParent[i]].Biology);
+                if(bondParent[i]>=0)organs[r]|=Multicellularity.Organ(a.Biology,agents[bondParent[i]].Biology);
                 reserve[r]+=a.Biology.Energy;
                 capacity[r]+=Biology.Capacity(a.Biology.Genes);
                 colonyMass[r]+=a.Biology.Genes.Size;

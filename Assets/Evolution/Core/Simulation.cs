@@ -42,6 +42,7 @@ namespace Evolution.Core
         // Persistent tree edge uses IDs, never dense array indices. ColonyId is derived.
         public int BondParentId, ColonyId, TissueSlot;
         public float BondAngle, Specialization;
+        public BodyStage Stage;
         public CellRole Role;
     }
     // Dense storage, stable iteration and deferred births. No engine references or per-cell objects.
@@ -181,7 +182,7 @@ namespace Evolution.Core
                 Cell c = cells[i];
                 bool controlled = c.Id == ControlledId;
                 int tile = Tile(c);
-                if (c.Energy <= 0 || c.Age >= config.MaxAge) {
+                if (c.Energy <= 0 || c.Age >= config.MaxAge || (c.ColonyId == 0 && c.Specialization >= Multicellularity.TissueMaturity)) {
                     if (controlled && requestedDivision.HasValue) LastDivisionBlock = DivisionBlock.NoControl;
                     History.Death(c.Id, Tick + 1);
                     if (!c.Consumed) pendingRemains[tile] += Biology.CarcassEnergy(c); Deaths++; continue;
