@@ -147,6 +147,9 @@ namespace Evolution.Volume
                             else if(ControlColony)target=a.Direction;
                             throttle=1-influence+influence*Math.Min(1,Input.Length);
                         }
+                        // Shared reserve regulates propulsion across the mature body.
+                        if (Stage(i)==BodyStage.Multicellular)
+                            throttle *= .5f + .5f * Math.Min(1,Math.Max(0,reserve[root]/capacity[root]));
                         colonyEffort[root]=throttle;
                         target=(target.Unit+Current(a.Position)*.15f).Unit;
                         a.Direction=V3.Turn(a.Direction,target,dt*1.6f/(float)Math.Sqrt(colonyMass[root])/(1+.1f*(members-1)));
@@ -246,7 +249,7 @@ namespace Evolution.Volume
             ResolveContacts();ExchangeColonies();
             for(int i=0;i<originalCount;i++) {
                 var a=agents[i];if(!a.Alive)continue;
-                if(a.Biology.Energy<=0) {
+                if(a.Biology.Energy<=0 || (OrganismSize(i)==1 && a.Biology.Specialization>=TissueMaturity)) {
                     int remnant=NearestFood(a.Position);
                     if(!a.Biology.Consumed) {
                         float biomass=Math.Max(0,a.Biology.Energy)+Biology.StructureEnergy(a.Biology.Genes);
@@ -275,6 +278,8 @@ namespace Evolution.Volume
         {
             if(index<0||index>=Count||!agents[index].Alive)return "Выбери живую клетку";
             var a=agents[index];var c=a.Biology;
+            if(Stage(index)==BodyStage.Multicellular && (c.Role!=CellRole.Reproduction || c.Specialization<TissueMaturity))
+                return "Потомство образуют зрелые половые клетки организма";
             if(a.PlannedConnection==BirthConnection.Retain) {
                 string block=ConnectionBlock(index);if(block!=null)return block;
                 var child=PreviewChild(index);

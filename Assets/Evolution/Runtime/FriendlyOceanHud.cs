@@ -391,9 +391,10 @@ namespace Evolution.Runtime
             var old=GUI.color;if(colour.HasValue)GUI.color=colour.Value;
             GUI.Label(new Rect(r.x+143,y,r.width-156,28),new GUIContent(value,tip),value.Length>15?valueText:text);GUI.color=old;
         }
+        static readonly string[] BodyStageNames = { "Одиночная клетка", "Колония клеток", "Разделение труда", "Многоклеточный организм" };
         void DrawCell()
         {
-            var r=Right;Box(r,Detail==HudDetail.Scientific?"Научные данные":water.SelectedIndex>=0?"Организм · "+water.World.OrganismSize(water.SelectedIndex)+" клеток":"Твоя клетка");
+            var r=Right;Box(r,Detail==HudDetail.Scientific?"Научные данные":water.SelectedIndex>=0?BodyStageNames[(int)water.World.Stage(water.SelectedIndex)]+" · "+water.World.OrganismSize(water.SelectedIndex):"Твоя клетка");
             if(water.SelectedIndex<0){DrawFamilyRecovery(r);return;}
             var a=water.World.Get(water.SelectedIndex);var c=a.Biology;
             if(!a.Alive){DrawFamilyRecovery(r);return;}
