@@ -327,19 +327,26 @@ namespace Evolution.Runtime
             var retain = simulation.GetDivisionBlock(DivisionConnection.Retain);
             bool wasEnabled = GUI.enabled;
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(GameText.Get(TextKey.ObserveCompact))) ObserveWorld();
-            GUI.enabled = wasEnabled && IsControlling && !paused && separate == DivisionBlock.None;
-            if (GUILayout.Button(GameText.Get(TextKey.DivisionSeparate)))
-                simulation.RequestDivision(DivisionConnection.Separate);
-            GUILayout.EndHorizontal();
-
             GUI.enabled = wasEnabled && IsControlling && !paused && retain == DivisionBlock.None;
             if (GUILayout.Button(GameText.Format(TextKey.DivisionRetain, 2 * Multicellularity.BondCost)))
                 simulation.RequestDivision(DivisionConnection.Retain);
+            GUI.enabled = wasEnabled && IsControlling && !paused && separate == DivisionBlock.None;
+            if (GUILayout.Button(GameText.Get(TextKey.DivisionSeparate)))
+                simulation.RequestDivision(DivisionConnection.Separate);
             GUI.enabled = wasEnabled;
 
-            if (simulation.LastDivisionBlock != DivisionBlock.None)
+            if (paused)
+                GUILayout.Label(GameText.Get(TextKey.DivisionPaused), hintStyle);
+            else if (separate == DivisionBlock.Immature)
+                GUILayout.Label(GameText.Format(TextKey.ReproductionYoung, Multicellularity.MaturityAge(cell) - cell.Age), hintStyle);
+            else if (separate == DivisionBlock.Growing)
+                GUILayout.Label(GameText.Format(TextKey.ReproductionGrowth, cell.Growth), hintStyle);
+            else if (separate == DivisionBlock.Energy) {
+                float target = Biology.Capacity(cell.Genes) * Multicellularity.DivisionThreshold(cell);
+                GUILayout.Label(GameText.Format(TextKey.ReproductionEnergy, Mathf.Clamp01(cell.Energy / target)), hintStyle);
+            } else if (separate != DivisionBlock.None)
+                GUILayout.Label(DivisionBlockText(separate), hintStyle);
+            else if (simulation.LastDivisionBlock != DivisionBlock.None)
                 GUILayout.Label(GameText.Format(TextKey.DivisionCancelled, DivisionBlockText(simulation.LastDivisionBlock)), hintStyle);
             else if (separate == DivisionBlock.None && retain != DivisionBlock.None)
                 GUILayout.Label(GameText.Format(TextKey.DivisionRetainBlocked, DivisionBlockText(retain)), hintStyle);
@@ -348,6 +355,7 @@ namespace Evolution.Runtime
                     ? TextKey.DivisionLinkedResult : TextKey.DivisionSeparateResult), hintStyle);
             else if (retain == DivisionBlock.None)
                 GUILayout.Label(GameText.Get(TextKey.DivisionChoiceHelp), hintStyle);
+            if (GUILayout.Button(GameText.Get(TextKey.ObserveCompact))) ObserveWorld();
         }
 
         static string DivisionBlockText(DivisionBlock block)
