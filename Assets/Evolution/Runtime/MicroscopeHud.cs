@@ -258,6 +258,8 @@ namespace Evolution.Runtime
             }
             GUILayout.Label(GameText.Format(TextKey.OrganismTitle, c.ColonyId == 0 ? c.Id : c.ColonyId, count), titleStyle);
             GUILayout.Label(GameText.Get(c.Stage == BodyStage.Solitary ? TextKey.SolitaryStage : c.Stage == BodyStage.Colony ? TextKey.ColonyStage : c.Stage == BodyStage.Differentiated ? TextKey.TissueStage : TextKey.OrganStage));
+            if (c.Stage == BodyStage.Multicellular)
+                GUILayout.Label(GameText.Format(TextKey.BodyRegulation, c.HungerSignal), hintStyle);
             if (GUILayout.Button(GameText.Get(TextKey.InspectIn3D))) inspectionToggleRequested = true;
             if (!IsControlling || showSelectionDetails) {
                 GUILayout.BeginHorizontal();

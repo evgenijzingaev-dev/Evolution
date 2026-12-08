@@ -24,9 +24,9 @@ namespace Evolution.Core
             && Math.Abs(a.PreferredTemperature - b.PreferredTemperature) <= 8
             && Math.Abs(a.Size - b.Size) <= .6f && Math.Abs(a.OrganicSpecialization - b.OrganicSpecialization) <= .4f;
         public static CellRole Role(Genome g, int slot) => (CellRole)(1 + (slot + Math.Min(3, (int)(g.RolePattern * 4))) % 4);
-        public static float Feeding(Cell c) => 1 + c.Specialization * (c.Role == CellRole.Feeding ? 1.2f : -.35f);
+        public static float Feeding(Cell c) => 1 + c.Specialization * (c.Role == CellRole.Feeding ? 1.2f + .5f * c.HungerSignal : -.35f);
         public static float Motor(Cell c) => 1 + c.Specialization * (c.Role == CellRole.Movement ? 1.6f : -.4f);
-        public static float DivisionThreshold(Cell c) => .85f + c.Specialization * (c.Role == CellRole.Reproduction ? -.12f : .1f);
+        public static float DivisionThreshold(Cell c) => .85f + c.Specialization * (c.Role == CellRole.Reproduction ? -.12f + .22f * c.HungerSignal : .1f);
         public static float MaturityAge(Cell c) => 5 * (1 + c.Specialization * (c.Role == CellRole.Reproduction ? -.35f : 2));
         public static float Cost(Cell c, float temperature, float protection = 0)
         {
@@ -126,6 +126,12 @@ namespace Evolution.Core
                 int r = root[i];
                 cells[i].Stage = size[r] == 1 ? BodyStage.Solitary : organs[r] == 3 ? BodyStage.Multicellular
                     : (roles[r] & (roles[r] - 1)) != 0 ? BodyStage.Differentiated : BodyStage.Colony;
+                if ((cells[i].Stage == BodyStage.Differentiated || cells[i].Stage == BodyStage.Multicellular)
+                    && cells[i].Specialization >= Multicellularity.TissueMaturity) {
+                    cells[i].TissueCommitted = true;
+                    if (cells[i].Stage == BodyStage.Multicellular && cells[i].Role != CellRole.Reproduction)
+                        cells[i].Somatic = true;
+                }
                 cells[i].ColonyId = size[root[i]] > 1 ? cells[root[i]].Id : 0;
                 if (root[i] == i && size[i] > 1) { ColonyCount++; ColonialCells += size[i]; LargestColony = Math.Max(LargestColony, size[i]); }
             }
@@ -201,12 +207,18 @@ namespace Evolution.Core
             }
         }
         public float Protection(int i) => .8f * defense[root[i]] / Math.Max(1, size[root[i]]);
-        public void Develop(ref Cell c, float dt)
+        public void Develop(ref Cell c, int index, float dt)
         {
+            int r = root[index];
+            if (c.Stage == BodyStage.Multicellular) {
+                // A slow endocrine response coordinates feeding and reproduction across the body.
+                float deficit = Math.Max(0, Math.Min(1, 1 - reserves[r] / (.6f * capacities[r])));
+                c.HungerSignal += (deficit - c.HungerSignal) * Math.Min(1, dt * .5f);
+            } else c.HungerSignal = 0;
             if (c.ColonyId != 0) {
-                c.Role = c.Genes.Differentiation > 0 ? Multicellularity.Role(c.Genes, c.TissueSlot) : CellRole.Generalist;
+                if (!c.TissueCommitted) c.Role = c.Genes.Differentiation > 0 ? Multicellularity.Role(c.Genes, c.TissueSlot) : CellRole.Generalist;
                 c.Specialization = Math.Min(c.Genes.Differentiation, c.Specialization + dt * .08f * c.Genes.Differentiation);
-            } else if (c.Specialization < Multicellularity.TissueMaturity) {
+            } else if (!c.TissueCommitted) {
                 c.Specialization = Math.Max(0, c.Specialization - dt * .2f);
                 if (c.Specialization == 0) c.Role = CellRole.Generalist;
             }
