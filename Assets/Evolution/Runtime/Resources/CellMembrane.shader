@@ -82,6 +82,7 @@ Shader "Evolution/CellMembrane"
                 return output;
             }
 
+            static const float RodFamily = 3;
             static const float DiatomFamily = 6;
             static const float CoccusFamily = 7;
 
@@ -149,6 +150,9 @@ Shader "Evolution/CellMembrane"
                 float family = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse).w;
                 float3 p = input.positionOS;
                 float2 shellFootprint = fwidth(p.xz);
+                // Estimate pixel coverage before branching on the instanced family.
+                float rodBandPhase = p.x * 26 + sin(p.z * 14) * .45;
+                float rodBandDetail = 1 - smoothstep(1, 2.5, dot(shellFootprint, float2(26, 6.3)));
                 half3 n = normalize(input.normalWS);
                 half3 eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1 - saturate(dot(n, eye));
@@ -170,7 +174,8 @@ Shader "Evolution/CellMembrane"
                     albedo = lerp(albedo, tint * .72 + half3(.14,.095,.075), wall * .48h);
                 } else if (family >= 3 && family <= 5) {
                     // Subtle peptidoglycan bands and thicker polar wall regions.
-                    half wall = .5h + .5h * cos(p.x * 26 + sin(p.z * 14) * .45);
+                    half wall = .5h + .5h * cos(rodBandPhase);
+                    if (family == RodFamily) wall = lerp(.5h, wall, rodBandDetail);
                     half poles = smoothstep(.60,.82,abs(p.x));
                     albedo = lerp(albedo, tint * .76 + half3(.09,.07,.045), wall * .12h);
                     albedo = lerp(albedo, tint * .70 + half3(.14,.11,.07), poles * .18h);
