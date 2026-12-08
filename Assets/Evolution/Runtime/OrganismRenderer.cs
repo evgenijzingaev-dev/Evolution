@@ -444,8 +444,11 @@ namespace Evolution.Runtime
                 // The overview keeps the outer bands and every second root from the same layout.
                 int fullRow = detail ? row : row * 3;
                 float polar = Mathf.Lerp(.48f, Mathf.PI - .48f, (fullRow + .5f) / 4);
+                // Offset alternate bands by half a detailed socket spacing at both zoom levels.
+                int fullAround = detail ? around : around * 2;
+                float rowOffset = (fullRow % 2) * Mathf.PI / fullAround;
                 for (int j = 0; j < around; j++) {
-                    float azimuth = j * (2 * Mathf.PI / around);
+                    float azimuth = rowOffset + j * (2 * Mathf.PI / around);
                     Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
                     Vector3 normal = SurfaceNormal(azimuth, scale);
                     Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
