@@ -82,6 +82,7 @@ Shader "Evolution/CellMembrane"
                 return output;
             }
 
+            static const float DiatomFamily = 6;
             static const float CoccusFamily = 7;
 
             // Integrate an ellipsoid on the viewing ray starting at the near membrane.
@@ -98,7 +99,16 @@ Shader "Evolution/CellMembrane"
                 float family, half3 albedo) {
                 float3 origin = (position - cavity.xyz) / max(radii, .001);
                 float3 ray = normalize(direction / max(radii, .001));
-                if (family == CoccusFamily) {
+                if (family == DiatomFamily) {
+                    // Paired golden-brown plastids flank the clear axis beneath the silica valves.
+                    float3 shape = float3(1.65,.48,.45);
+                    float plastids = max(
+                        Organelle(origin, ray, float3(0,0,-.92), shape),
+                        Organelle(origin, ray, float3(0,0, .92), shape));
+                    albedo = lerp(albedo, albedo * .40 + half3(.32,.16,.035),
+                        plastids * (.50 + .30 * saturate(anatomy.x)));
+                    if (cavity.w <= .5) return albedo;
+                } else if (family == CoccusFamily) {
                     // The same diffuse nucleoid stays visible through the wall at either zoom.
                     float nucleoid = Organelle(origin, ray, float3(-.16,.04,-.08), float3(.60,.54,.57));
                     albedo = lerp(albedo, albedo * .49 + half3(.025,.008,.019), nucleoid * .72);
@@ -174,12 +184,12 @@ Shader "Evolution/CellMembrane"
                         albedo = lerp(albedo, tint * .55 + half3(.16,.13,.09), spiralSheath * .24h);
                     }
                 }
-                if (cavity.w > .5 || family == CoccusFamily) {
+                if (cavity.w > .5 || family == DiatomFamily || family == CoccusFamily) {
                     float3 direction = TransformWorldToObjectDir(-eye);
                     float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                     albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, albedo);
                 }
-                if (family == 6) {
+                if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));
                     float porePhase = cos(p.x * 58) * cos(p.z * 62);
