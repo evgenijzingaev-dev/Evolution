@@ -134,18 +134,18 @@ namespace Evolution.Runtime
         static Color StrategyColor(Cell c)
         {
             var g = c.Genes;
-            Color color = Color.Lerp(new Color(.10f, .62f, .96f), new Color(.26f, .94f, .34f), g.Photosynthesis);
-            color = Color.Lerp(color, new Color(1f, .28f, .15f), g.Predation);
-            return Color.Lerp(color, new Color(1f, .78f, .32f), g.Membrane * .48f);
+            Color color = Color.Lerp(OrganicPalette.CoolPigment, OrganicPalette.GreenPigment, g.Photosynthesis);
+            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .72f);
+            return Color.Lerp(color, OrganicPalette.Membrane, g.Membrane * .32f);
         }
         static Color NaturalColor(Cell c)
         {
-            var g=c.Genes;
-            Color color=Color.Lerp(new Color(.20f,.72f,.88f),new Color(.36f,.90f,.34f),g.Photosynthesis);
-            color=Color.Lerp(color,new Color(.98f,.38f,.22f),g.Predation*.9f);
-            color=Color.Lerp(color,new Color(.96f,.76f,.34f),g.Membrane*.58f);
-            color=Color.Lerp(color,new Color(.28f,.68f,.98f),Mathf.Clamp01((g.Speed-1)/2)*.32f);
-            return Color.Lerp(color,RoleColor(c.Role),c.Specialization*.24f);
+            var g = c.Genes;
+            Color color = Color.Lerp(OrganicPalette.CoolPigment, OrganicPalette.GreenPigment, g.Photosynthesis);
+            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .62f);
+            color = Color.Lerp(color, OrganicPalette.Membrane, g.Membrane * .34f);
+            color = Color.Lerp(color, OrganicPalette.Cytoplasm, Mathf.Clamp01((g.Speed - 1) / 2) * .22f);
+            return Color.Lerp(color, RoleColor(c.Role), c.Specialization * .18f);
         }
         Color Tint(Cell c, int mode) => mode == 4 ? NaturalColor(c) : mode == 3 ? Color.Lerp(StrategyColor(c), RoleColor(c.Role), c.Specialization * .55f) : mode == 1 ? Color.Lerp(new Color(.18f, .9f, .55f), new Color(1, .52f, .24f), c.Genes.OrganicSpecialization)
             : mode == 2 ? Color.Lerp(RoleColor(CellRole.Generalist), RoleColor(c.Role), c.Specialization)
