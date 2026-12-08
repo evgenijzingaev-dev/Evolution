@@ -111,6 +111,9 @@ namespace Evolution.Runtime
                 if (GUILayout.Button(GameText.Get(DetailedOrganisms ? TextKey.DetailOn : TextKey.DetailOff))) DetailedOrganisms = !DetailedOrganisms;
                 if (GUILayout.Button(GameText.Get(WorldHints ? TextKey.WorldHintsOn : TextKey.WorldHintsOff))) WorldHints=!WorldHints;
                 GUILayout.Label(GameText.Get(TextKey.SoundSetting)); SoundVolume = GUILayout.HorizontalSlider(SoundVolume, 0, 1);
+                GUILayout.Label(GameText.Get(TextKey.MusicSetting));
+                MusicVolume = GUILayout.HorizontalSlider(MusicVolume, 0, 1);
+                if (GUILayout.Button(GameText.Get(tutorialVisible ? TextKey.HideTutorial : TextKey.Tutorial))) tutorialVisible = !tutorialVisible;
             }
             if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
             if (showGoals) DrawJourney();
@@ -257,6 +260,9 @@ namespace Evolution.Runtime
                 }
             }
             GUILayout.Label(GameText.Format(TextKey.OrganismTitle, c.ColonyId == 0 ? c.Id : c.ColonyId, count), titleStyle);
+            GUILayout.Label(GameText.Get(c.Stage == BodyStage.Solitary ? TextKey.SolitaryStage : c.Stage == BodyStage.Colony ? TextKey.ColonyStage : c.Stage == BodyStage.Differentiated ? TextKey.TissueStage : TextKey.OrganStage));
+            if (c.Stage == BodyStage.Multicellular)
+                GUILayout.Label(GameText.Format(TextKey.BodyRegulation, c.HungerSignal), hintStyle);
             if (GUILayout.Button(GameText.Get(TextKey.InspectIn3D))) inspectionToggleRequested = true;
             if (!IsControlling || showSelectionDetails) {
                 GUILayout.BeginHorizontal();
@@ -265,6 +271,14 @@ namespace Evolution.Runtime
                 GUILayout.EndHorizontal();
             }
             if (IsControlling) {
+                if (tutorialVisible) {
+                    var lesson = c.ColonyId != 0 ? TextKey.TutorialColony
+                        : !tutorialSwam ? TextKey.TutorialSwim
+                        : simulation.GetDivisionBlock(DivisionConnection.Retain) == DivisionBlock.None
+                            ? TextKey.TutorialDivide : TextKey.TutorialFeed;
+                    GUILayout.Label(GameText.Get(lesson), hintStyle);
+                    if (GUILayout.Button(GameText.Get(TextKey.HideTutorial))) tutorialVisible = false;
+                }
                 DrawDivisionOptions(c);
             } else if (GUILayout.Button(GameText.Get(TextKey.PlayOrganism))) PlaySelected();
             if (Journey.LivingOffspringOf(c.Id) != 0) {
@@ -324,35 +338,44 @@ namespace Evolution.Runtime
             var retain = simulation.GetDivisionBlock(DivisionConnection.Retain);
             bool wasEnabled = GUI.enabled;
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(GameText.Get(TextKey.ObserveCompact))) ObserveWorld();
-            GUI.enabled = wasEnabled && IsControlling && !paused && separate == DivisionBlock.None;
-            if (GUILayout.Button(GameText.Get(TextKey.DivisionSeparate)))
-                simulation.RequestDivision(DivisionConnection.Separate);
-            GUILayout.EndHorizontal();
-
             GUI.enabled = wasEnabled && IsControlling && !paused && retain == DivisionBlock.None;
             if (GUILayout.Button(GameText.Format(TextKey.DivisionRetain, 2 * Multicellularity.BondCost)))
                 simulation.RequestDivision(DivisionConnection.Retain);
+            GUI.enabled = wasEnabled && IsControlling && !paused && separate == DivisionBlock.None;
+            if (GUILayout.Button(GameText.Get(TextKey.DivisionSeparate)))
+                simulation.RequestDivision(DivisionConnection.Separate);
             GUI.enabled = wasEnabled;
 
-            if (simulation.LastDivisionBlock != DivisionBlock.None)
-                GUILayout.Label(GameText.Format(TextKey.DivisionCancelled, DivisionBlockText(simulation.LastDivisionBlock)), hintStyle);
+            if (paused)
+                GUILayout.Label(GameText.Get(TextKey.DivisionPaused), hintStyle);
+            else if (separate == DivisionBlock.Immature)
+                GUILayout.Label(GameText.Format(TextKey.ReproductionYoung, Multicellularity.MaturityAge(cell) - cell.Age), hintStyle);
+            else if (separate == DivisionBlock.Growing)
+                GUILayout.Label(GameText.Format(TextKey.ReproductionGrowth, cell.Growth), hintStyle);
+            else if (separate == DivisionBlock.Energy) {
+                float target = Biology.Capacity(cell.Genes) * Multicellularity.DivisionThreshold(cell);
+                GUILayout.Label(GameText.Format(TextKey.ReproductionEnergy, Mathf.Clamp01(cell.Energy / target)), hintStyle);
+            } else if (separate != DivisionBlock.None)
+                GUILayout.Label(GameText.Get(DivisionBlockKey(separate)), hintStyle);
+            else if (simulation.LastDivisionBlock != DivisionBlock.None)
+                GUILayout.Label(GameText.Format(TextKey.DivisionCancelled, GameText.Get(DivisionBlockKey(simulation.LastDivisionBlock))), hintStyle);
             else if (separate == DivisionBlock.None && retain != DivisionBlock.None)
-                GUILayout.Label(GameText.Format(TextKey.DivisionRetainBlocked, DivisionBlockText(retain)), hintStyle);
+                GUILayout.Label(GameText.Format(TextKey.DivisionRetainBlocked, GameText.Get(DivisionBlockKey(retain))), hintStyle);
             else if (simulation.LastDivisionParentId == cell.Id && Journey.LivingOffspringOf(cell.Id) == simulation.LastOffspringId)
                 GUILayout.Label(GameText.Get(simulation.LastDivisionConnection == DivisionConnection.Retain
                     ? TextKey.DivisionLinkedResult : TextKey.DivisionSeparateResult), hintStyle);
             else if (retain == DivisionBlock.None)
                 GUILayout.Label(GameText.Get(TextKey.DivisionChoiceHelp), hintStyle);
+            if (GUILayout.Button(GameText.Get(TextKey.ObserveCompact))) ObserveWorld();
         }
 
-        static string DivisionBlockText(DivisionBlock block)
+        static TextKey DivisionBlockKey(DivisionBlock block)
         {
             TextKey key;
             switch (block) {
                 case DivisionBlock.NoControl: key = TextKey.ActionNoControl; break;
                 case DivisionBlock.PopulationFull: key = TextKey.ActionFull; break;
+                case DivisionBlock.Somatic: key = TextKey.SomaticDivision; break;
                 case DivisionBlock.Immature: key = TextKey.ActionImmature; break;
                 case DivisionBlock.Growing: key = TextKey.DivisionNeedsGrowth; break;
                 case DivisionBlock.Energy: key = TextKey.ActionEnergy; break;
@@ -362,7 +385,7 @@ namespace Evolution.Runtime
                 case DivisionBlock.Incompatible: key = TextKey.DivisionIncompatible; break;
                 default: key = TextKey.ActionReady; break;
             }
-            return GameText.Get(key);
+            return key;
         }
     }
 }

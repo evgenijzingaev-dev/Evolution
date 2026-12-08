@@ -7,6 +7,7 @@ namespace Evolution.Runtime
 {
     public sealed partial class EvolutionRunner : MonoBehaviour
     {
+        internal bool StartFromOneCell { get; set; }
         public int Seed = 42;
         public bool LivingOcean = true;
         public bool DynamicEcosystem = true;
@@ -15,12 +16,14 @@ namespace Evolution.Runtime
         public bool HudVisible = true;
         public bool WorldHints = true;
         public bool CautiousSwimming { get; set; }
+        bool tutorialVisible, tutorialSwam;
+        public float MusicVolume = .25f;
         public float SoundVolume = .3f;
         public SimulationConfig Settings = new SimulationConfig();
         Simulation simulation;
         OrganismRenderer organismRenderer;
         SimulationConfig activeSettings;
-        Mesh mesh, habitat, membraneMesh;
+        Mesh mesh, habitat;
         Material cellsMaterial, membraneMaterial;
         OceanRenderer ocean;
         OceanLook oceanLook;
@@ -74,7 +77,7 @@ namespace Evolution.Runtime
             if (IsInspecting || simulation == null || !rig ||
                 !Observation.TryFind(simulation, selectedId, out var cell)) return false;
 
-            Vector3 center = organismRenderer.Position(cell);
+            Vector3 center = organismRenderer.InspectionPoint(cell);
             return rig.BeginInspection(center, Mathf.Max(3, cell.Genes.Size * 2.4f));
         }
         public bool CloseInspection()
@@ -83,7 +86,7 @@ namespace Evolution.Runtime
         }
         void Start()
         {
-            mesh = MicroMeshes.Cell(); membraneMesh = MicroMeshes.Cell(16, 24); habitat = MicroMeshes.Habitat();
+            mesh = MicroMeshes.Cell(); habitat = MicroMeshes.Habitat();
             cellsMaterial = MakeMaterial("InstancedCells"); membraneMaterial = MakeMaterial("CellMembrane");
             view = Camera.main;
             if (!view) { ownedCamera = new GameObject("Microscope Camera", typeof(Camera)); view = ownedCamera.GetComponent<Camera>(); view.tag = "MainCamera"; }
@@ -93,6 +96,7 @@ namespace Evolution.Runtime
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
             ResetWorld();
+            StartMorphologyCapture();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
@@ -107,12 +111,34 @@ namespace Evolution.Runtime
                     activeSettings.InitialPopulation, Mathf.Max(activeSettings.InitialPopulation, activeSettings.Capacity / 2));
             }
             activeSettings.Ecosystem = DynamicEcosystem; activeSettings.NaturalEvents = DynamicEcosystem;
-            simulation = new Simulation(activeSettings, unchecked((uint)Seed)); Journey = new EvolutionJourney();
+            uint seed = unchecked((uint)Seed);
+            if (StartFromOneCell) {
+                activeSettings.InitialPopulation = 1;
+                var random = new RandomSource(seed);
+                var genes = Genome.Founder(ref random);
+                if (DynamicEcosystem) genes = Genome.EcologicalFounder(genes, random.State);
+                // Supply the capacity for a lineage to develop. Roles and bonds arise during play.
+                genes.Adhesion = Mathf.Max(.65f, genes.Adhesion);
+                genes.ColonySize = Mathf.Max(.6f, genes.ColonySize);
+                genes.Branching = Mathf.Max(.6f, genes.Branching);
+                genes.Differentiation = Mathf.Max(.75f, genes.Differentiation);
+                genes.Transport = Mathf.Max(.5f, genes.Transport);
+                float center = activeSettings.WorldSize * .5f;
+                var founder = new Cell { Genes = genes, X = center, Z = center, Energy = Biology.Capacity(genes) * .6f };
+                simulation = new Simulation(activeSettings, seed, new[] { founder });
+            } else simulation = new Simulation(activeSettings, seed);
+            Journey = new EvolutionJourney();
+            tutorialVisible = StartFromOneCell; tutorialSwam = false;
             clock = default;
             visualTime = limitedUntil = 0;
-            organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity, membraneMesh);
+            organismRenderer?.Dispose();
+            organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity);
             ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
+            if (StartFromOneCell) {
+                SelectCell(simulation.GetCell(0).Id);
+                PlaySelected();
+            }
             survivalTick = -1; survivalId = 0;
             CautiousSwimming=false;
             pendingTemperature = activeSettings.Temperature; pendingFood = activeSettings.NutrientRegeneration; environmentPending = false;
@@ -197,6 +223,7 @@ namespace Evolution.Runtime
                     if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) z++;
                     if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) z--;
                 }
+                if (x != 0 || z != 0) tutorialSwam = true;
                 bool cautious=(CautiousSwimming || Input.GetKey(KeyCode.LeftControl)) && !Input.GetKey(KeyCode.LeftShift);
                 float throttle=cautious ? .38f : 1;
                 Vector3 direction = rig.ControlDirection(new Vector2(x,z)*throttle); simulation.SetControlInput(direction.x,direction.z);
@@ -231,7 +258,7 @@ namespace Evolution.Runtime
                     clock.Blend, rig.Distance, rig.RenderedFocus, true);
                 ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
                 if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-                sound.Tick(simulation, selectedId, SoundVolume, true);
+                sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, true);
                 return;
             }
             float interpolation = clock.Blend;
@@ -240,11 +267,11 @@ namespace Evolution.Runtime
                 interpolation, rig.Distance, rig.RenderedFocus, DetailedOrganisms);
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-            sound.Tick(simulation, selectedId, SoundVolume, paused);
+            sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, paused);
         }
         void OnDestroy()
         {
-            Destroy(mesh); Destroy(membraneMesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
+            organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
         }

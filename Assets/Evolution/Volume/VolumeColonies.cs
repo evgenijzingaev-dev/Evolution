@@ -4,6 +4,8 @@ using Evolution.Core;
 
 namespace Evolution.Volume
 {
+
+
     public enum BirthConnection { Natural, Separate, Retain }
 
     // Stable identity edges, never list indices. A birth can only attach to its own older parent.
@@ -16,6 +18,18 @@ namespace Evolution.Volume
         float[] colonyEffort=Array.Empty<float>(),colonyMass=Array.Empty<float>(),colonyMotor=Array.Empty<float>(),colonyDefense=Array.Empty<float>();
         bool[] colonyNear=Array.Empty<bool>();
         V3[] colonyVelocity=Array.Empty<V3>(),colonyDirection=Array.Empty<V3>();
+        const float TissueMaturity = Multicellularity.TissueMaturity;
+        int[] tissueRoles = Array.Empty<int>(), organs = Array.Empty<int>();
+        float[] reserve = Array.Empty<float>(), capacity = Array.Empty<float>();
+
+        public BodyStage Stage(int index)
+        {
+            if (OrganismSize(index) <= 1) return BodyStage.Solitary;
+            int root = colonyRoot[index], roles = tissueRoles[root];
+            if (organs[root] == 3) return BodyStage.Multicellular;
+            return (roles & (roles - 1)) != 0 ? BodyStage.Differentiated : BodyStage.Colony;
+        }
+
         public int OrganismRoot(int index)=>index>=0&&index<Count?colonyRoot[index]:-1;
         public int OrganismSize(int index)=>index>=0&&index<Count?colonySize[colonyRoot[index]]:0;
         public int BondParent(int index)=>index>=0&&index<Count?bondParent[index]:-1;
@@ -25,8 +39,10 @@ namespace Evolution.Volume
         {
             if(colonyRoot.Length<Count) {
                 int n=Math.Max(Count,PopulationLimit);bondParent=new int[n];colonyRoot=new int[n];colonySize=new int[n];sockets=new int[n];
+                tissueRoles=new int[n];organs=new int[n];reserve=new float[n];capacity=new float[n];
                 colonyEffort=new float[n];colonyMass=new float[n];colonyMotor=new float[n];colonyDefense=new float[n];colonyNear=new bool[n];colonyVelocity=new V3[n];colonyDirection=new V3[n];
             }
+            Array.Clear(tissueRoles,0,Count);Array.Clear(organs,0,Count);Array.Clear(reserve,0,Count);Array.Clear(capacity,0,Count);
             colonyIndices.Clear();Array.Clear(colonySize,0,Count);Array.Clear(sockets,0,Count);
             Array.Clear(colonyMass,0,Count);Array.Clear(colonyMotor,0,Count);Array.Clear(colonyDefense,0,Count);Array.Clear(colonyNear,0,Count);
             for(int i=0;i<Count;i++) {
@@ -44,6 +60,10 @@ namespace Evolution.Volume
             for(int i=0;i<Count;i++) {
                 var a=agents[i];int r=colonyRoot[i];a.Biology.ColonyId=colonySize[r]>1?agents[r].Biology.Id:0;agents[i]=a;
                 if(!a.Alive)continue;
+                if(a.Biology.Specialization>=TissueMaturity)tissueRoles[r]|=1<<(int)a.Biology.Role;
+                if(bondParent[i]>=0)organs[r]|=Multicellularity.Organ(a.Biology,agents[bondParent[i]].Biology);
+                reserve[r]+=a.Biology.Energy;
+                capacity[r]+=Biology.Capacity(a.Biology.Genes);
                 colonyMass[r]+=a.Biology.Genes.Size;
                 colonyMotor[r]+=Ecology.Mobility(a.Biology.Genes)*Multicellularity.Motor(a.Biology)*a.Biology.Genes.Size;
                 if(a.Biology.Role==CellRole.Defense)colonyDefense[r]+=a.Biology.Specialization;
@@ -111,7 +131,7 @@ namespace Evolution.Volume
             if(c.ColonyId!=0) {
                 c.Role=c.Genes.Differentiation>0?Multicellularity.Role(c.Genes,c.TissueSlot):CellRole.Generalist;
                 c.Specialization=Math.Min(c.Genes.Differentiation,c.Specialization+dt*.08f*c.Genes.Differentiation);
-            }else {c.Specialization=Math.Max(0,c.Specialization-dt*.2f);if(c.Specialization==0)c.Role=CellRole.Generalist;}
+            }else if(c.Specialization<TissueMaturity){c.Specialization=Math.Max(0,c.Specialization-dt*.2f);if(c.Specialization==0)c.Role=CellRole.Generalist;}
         }
         void ExchangeColonies()
         {

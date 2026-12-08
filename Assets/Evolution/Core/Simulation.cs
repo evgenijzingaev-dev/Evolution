@@ -42,6 +42,9 @@ namespace Evolution.Core
         // Persistent tree edge uses IDs, never dense array indices. ColonyId is derived.
         public int BondParentId, ColonyId, TissueSlot;
         public float BondAngle, Specialization;
+        public BodyStage Stage;
+        public bool TissueCommitted, Somatic;
+        public float HungerSignal;
         public CellRole Role;
     }
     // Dense storage, stable iteration and deferred births. No engine references or per-cell objects.
@@ -95,7 +98,7 @@ namespace Evolution.Core
                     f.AttackTargetId = f.DamageSourceId = 0;
                     f.Id = ++nextId; f.LineageId = f.Id; f.Integrity = 1; f.Consumed = false; f.TargetId = 0; f.AttackLastStep = f.DamageLastStep = f.TransportLastStep = 0; f.Activity = CellActivity.Wandering; f.ParentId = -1; f.BondParentId = f.ColonyId = f.TissueSlot = 0;
                     f.TargetHeading = f.Heading; f.AngularVelocity = f.VelocityX = f.VelocityZ = f.SwimSpeed = 0; f.Growth = 1; f.Digestion = 0; f.Budget = default;
-                    f.BirthMutationMask = 0; f.AssimilatedEnergy = f.FoodLastStep = 0; f.Specialization = 0; f.Role = CellRole.Generalist; f.BondAngle = 0; f.Generation = 0;
+                    f.BirthMutationMask = 0; f.AssimilatedEnergy = f.FoodLastStep = 0; f.TissueCommitted = f.Somatic = false; f.HungerSignal = 0; f.Specialization = 0; f.Role = CellRole.Generalist; f.BondAngle = 0; f.Generation = 0;
                     cells[Count++] = f; continue;
                 }
                 var g = Genome.Founder(ref random);
@@ -140,7 +143,7 @@ namespace Evolution.Core
                 int i = config.Ecosystem ? (int)((n + Tick) % Count) : n;
                 Cell c = cells[i]; c.Age += dt; c.AttackLastStep = c.DamageLastStep = c.TransportLastStep = 0;
                 c.AttackTargetId = c.DamageSourceId = 0;
-                colonies.Develop(ref c, dt);
+                colonies.Develop(ref c, i, dt);
                 int tile = Tile(c);
                 var local = EnvironmentAt(c.X, c.Z);
                 float localTemperature = local.Temperature;
@@ -181,7 +184,7 @@ namespace Evolution.Core
                 Cell c = cells[i];
                 bool controlled = c.Id == ControlledId;
                 int tile = Tile(c);
-                if (c.Energy <= 0 || c.Age >= config.MaxAge) {
+                if (c.Energy <= 0 || c.Age >= config.MaxAge || (c.ColonyId == 0 && c.TissueCommitted)) {
                     if (controlled && requestedDivision.HasValue) LastDivisionBlock = DivisionBlock.NoControl;
                     History.Death(c.Id, Tick + 1);
                     if (!c.Consumed) pendingRemains[tile] += Biology.CarcassEnergy(c); Deaths++; continue;

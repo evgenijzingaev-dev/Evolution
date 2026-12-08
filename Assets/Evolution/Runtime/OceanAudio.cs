@@ -8,7 +8,7 @@ namespace Evolution.Runtime
     internal sealed class OceanAudio : IDisposable
     {
         readonly GameObject root;
-        readonly AudioSource ambient, effects;
+        readonly AudioSource ambient, effects, music;
         readonly AudioClip drone, feeding, division, bite, hurt, warning, climate, click, brace, boost;
         long lastTick = -1;
         int lastSelected;
@@ -21,6 +21,10 @@ namespace Evolution.Runtime
             ambient = root.AddComponent<AudioSource>(); effects = root.AddComponent<AudioSource>();
             ambient.spatialBlend = effects.spatialBlend = 0;
             ambient.playOnAwake = effects.playOnAwake = false;
+            music = root.AddComponent<AudioSource>();
+            music.playOnAwake = false; music.loop = true; music.volume = 0;
+            music.clip = Resources.Load<AudioClip>("FirstTide");
+            if (music.clip) music.Play();
             drone = Synthesize("Underwater drift",OceanSound.LoopSeconds,0,0,true);
             feeding = Synthesize("Assimilation",.18f,320,150);
             division = Synthesize("Cell division",.7f,180,110);
@@ -42,9 +46,10 @@ namespace Evolution.Runtime
                 samples[i*channels+c]=loop?OceanSound.Ambience(i/(double)rate,c):OceanSound.Interaction(i/(double)rate,duration,frequency,sweep);
             var clip = AudioClip.Create(name,frames,channels,rate,false); clip.SetData(samples,0); return clip;
         }
-        public void Tick(Simulation world, int selected, float volume, bool paused)
+        public void Tick(Simulation world, int selected, float volume, float musicVolume, bool paused)
         {
             ambient.volume = volume<=0?0:Mathf.MoveTowards(ambient.volume,Mathf.Clamp01(volume) * (paused ? .12f : .65f),Time.unscaledDeltaTime*.7f);
+            music.volume = Mathf.Clamp01(musicVolume) * (paused ? .45f : 1f);
             effects.volume = Mathf.Clamp01(volume);
             if (selected != lastSelected) { if (selected != 0) effects.PlayOneShot(click,.18f); lastSelected = selected; wasDefending=wasBoosting=false; }
             if (world.Tick == lastTick || paused) return;
