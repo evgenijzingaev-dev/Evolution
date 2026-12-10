@@ -5,14 +5,14 @@ namespace Evolution.Runtime
     internal static class MicroMeshes
     {
         // 117 vertices instead of a built-in sphere for every organelle and mote.
-        public static Mesh Cell(int rings = 8, int sides = 12, bool amoeba = false)
+        public static Mesh Cell(int rings = 8, int sides = 12, bool amoeba = false, bool ciliate = false)
         {
             var vertices = new List<Vector3>(); var normals = new List<Vector3>(); var triangles = new List<int>();
             var uv = new List<Vector2>(); var tangents = new List<Vector4>();
             for (int y = 0; y <= rings; y++) for (int x = 0; x <= sides; x++) {
                 float latitude = Mathf.PI * y / rings, longitude = 2 * Mathf.PI * x / sides;
                 var n = new Vector3(Mathf.Sin(latitude) * Mathf.Cos(longitude), Mathf.Cos(latitude), Mathf.Sin(latitude) * Mathf.Sin(longitude));
-                vertices.Add(amoeba ? AmoebaVertex(n) : n * .5f); normals.Add(n); uv.Add(new Vector2(x / (float)sides, y / (float)rings));
+                vertices.Add(amoeba ? AmoebaVertex(n) : ciliate ? CiliateVertex(n) : n * .5f); normals.Add(n); uv.Add(new Vector2(x / (float)sides, y / (float)rings));
                 tangents.Add(new Vector4(-Mathf.Sin(longitude), 0, Mathf.Cos(longitude), 1));
                 if (y < rings && x < sides) {
                     int a = y * (sides + 1) + x, b = a + sides + 1;
@@ -23,9 +23,18 @@ namespace Evolution.Runtime
             var mesh = new Mesh { name = "Micro cell (low polygon)" };
             mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetUVs(0, uv); mesh.SetTangents(tangents); mesh.SetTriangles(triangles, 0); mesh.RecalculateBounds();
             // Includes inherited axial growth plus the largest animated division stretch.
-            if (amoeba) mesh.RecalculateNormals();
+            if (amoeba || ciliate) mesh.RecalculateNormals();
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4.2f); return mesh;
         }
+        // Taper and bend the elongated body as in the shared ciliate morphology.
+        static Vector3 CiliateVertex(Vector3 n)
+        {
+            float axial = n.x;
+            float curve = .31f * (1 - axial * axial) * (axial + .13f);
+            return .5f * new Vector3(1.55f * axial, n.y * (1 - .16f * axial),
+                n.z * (1.07f - .29f * axial) + curve);
+        }
+
         // Port the four tapered lobes from the shared morphology generator.
         static Vector3 AmoebaVertex(Vector3 n)
         {
