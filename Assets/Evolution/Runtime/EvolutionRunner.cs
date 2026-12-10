@@ -93,6 +93,7 @@ namespace Evolution.Runtime
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
             ResetWorld();
+            StartMorphologyCapture();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
