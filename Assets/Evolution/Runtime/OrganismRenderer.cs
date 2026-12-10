@@ -8,7 +8,9 @@ namespace Evolution.Runtime
     // Persistent state per real ID, shared meshes/materials, fixed instancing buffers.
     internal sealed class OrganismRenderer
     {
-        readonly Mesh mesh, membraneMesh;
+        readonly Mesh mesh, membraneMesh, amoebaMesh, ciliateMesh, rodMesh;
+        readonly Vector3[] amoebaVertices, ciliateVertices, rodVertices;
+        Mesh shapedMembrane;
         readonly Vector3[] pickVertices, pickSurface;
         readonly int[] pickTriangles;
         readonly Material body, membrane;
@@ -36,11 +38,47 @@ namespace Evolution.Runtime
         public OrganismRenderer(Mesh mesh, Material body, Material membrane, int capacity, Mesh membraneMesh)
         {
             this.mesh = mesh; this.membraneMesh = membraneMesh; this.body = body; this.membrane = membrane;
+            amoebaMesh = MicroMeshes.Cell(16, 24, amoeba: true);
+            rodMesh = MicroMeshes.Cell(16, 24, rod: true);
+            rodVertices = rodMesh.vertices;
+            ciliateMesh = MicroMeshes.Cell(16, 24, ciliate: true);
+            ciliateVertices = ciliateMesh.vertices;
+            amoebaVertices = amoebaMesh.vertices;
             pickVertices=membraneMesh.vertices; pickTriangles=membraneMesh.triangles; pickSurface=new Vector3[pickVertices.Length];
             previousTick = new Dictionary<int, Cell>(capacity); byId = new Dictionary<int, Cell>(capacity);
             animations = new Dictionary<int, CellAnimation>(capacity); positions = new Dictionary<int, Vector3>(capacity);
             headings = new Dictionary<int, float>(capacity); expired = new List<int>(capacity); detailedIds = new HashSet<int>(128);
         }
+        public void Dispose()
+        {
+            Object.Destroy(amoebaMesh);
+            Object.Destroy(ciliateMesh);
+            Object.Destroy(rodMesh);
+        }
+
+        internal static bool IsCiliate(Cell cell)
+        {
+            var g = cell.Genes;
+            return !IsAmoeba(cell) && g.Uptake >= 1.04f && g.Sensitivity >= .42f && g.Speed >= .83f;
+        }
+
+        internal static bool IsRod(Cell cell)
+        {
+            var g = cell.Genes;
+            return !IsAmoeba(cell) && !IsCiliate(cell) && g.Speed < 1.18f
+                && g.Membrane < .69f && g.Sensitivity < .42f && g.Predation < .43f;
+        }
+
+        Mesh ShapedMembrane(Cell cell) => IsAmoeba(cell) ? amoebaMesh : IsCiliate(cell) ? ciliateMesh
+            : IsRod(cell) ? rodMesh : null;
+
+        internal static bool IsAmoeba(Cell cell)
+        {
+            var g = cell.Genes;
+            return g.Speed <= .96f && g.Membrane < .62f && g.Uptake >= .9f
+                && (g.OrganicSpecialization >= .45f || g.Adhesion >= .60f);
+        }
+
         internal int AnimatedCount => animations.Count;
         internal bool TryAnimation(int id, out CellAnimation animation) => animations.TryGetValue(id,out animation);
         public static Vector3 Center(Cell c) => new Vector3(c.X, .54f, c.Z);
@@ -60,8 +98,9 @@ namespace Evolution.Runtime
             origin=new Vector3(origin.x/scale.x,origin.y/scale.y,origin.z/scale.z);
             direction=new Vector3(direction.x/scale.x,direction.y/scale.y,direction.z/scale.z);
             float conversion=direction.magnitude; direction/=conversion;
-            for(int i=0;i<pickVertices.Length;i++) {
-                var v=pickVertices[i]; shape.Deform(ref v.x,ref v.y,ref v.z); pickSurface[i]=v;
+            var vertices = IsAmoeba(c) ? amoebaVertices : IsCiliate(c) ? ciliateVertices : IsRod(c) ? rodVertices : pickVertices;
+            for(int i=0;i<vertices.Length;i++) {
+                var v=vertices[i]; shape.Deform(ref v.x,ref v.y,ref v.z); pickSurface[i]=v;
             }
             float nearest=float.PositiveInfinity;
             for(int i=0;i<pickTriangles.Length;i+=3) {
@@ -134,18 +173,18 @@ namespace Evolution.Runtime
         static Color StrategyColor(Cell c)
         {
             var g = c.Genes;
-            Color color = Color.Lerp(new Color(.10f, .62f, .96f), new Color(.26f, .94f, .34f), g.Photosynthesis);
-            color = Color.Lerp(color, new Color(1f, .28f, .15f), g.Predation);
-            return Color.Lerp(color, new Color(1f, .78f, .32f), g.Membrane * .48f);
+            Color color = Color.Lerp(OrganicPalette.CoolPigment, OrganicPalette.GreenPigment, g.Photosynthesis);
+            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .72f);
+            return Color.Lerp(color, OrganicPalette.Membrane, g.Membrane * .32f);
         }
         static Color NaturalColor(Cell c)
         {
-            var g=c.Genes;
-            Color color=Color.Lerp(new Color(.20f,.72f,.88f),new Color(.36f,.90f,.34f),g.Photosynthesis);
-            color=Color.Lerp(color,new Color(.98f,.38f,.22f),g.Predation*.9f);
-            color=Color.Lerp(color,new Color(.96f,.76f,.34f),g.Membrane*.58f);
-            color=Color.Lerp(color,new Color(.28f,.68f,.98f),Mathf.Clamp01((g.Speed-1)/2)*.32f);
-            return Color.Lerp(color,RoleColor(c.Role),c.Specialization*.24f);
+            var g = c.Genes;
+            Color color = Color.Lerp(OrganicPalette.CoolPigment, OrganicPalette.GreenPigment, g.Photosynthesis);
+            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .62f);
+            color = Color.Lerp(color, OrganicPalette.Membrane, g.Membrane * .34f);
+            color = Color.Lerp(color, OrganicPalette.Cytoplasm, Mathf.Clamp01((g.Speed - 1) / 2) * .22f);
+            return Color.Lerp(color, RoleColor(c.Role), c.Specialization * .18f);
         }
         Color Tint(Cell c, int mode) => mode == 4 ? NaturalColor(c) : mode == 3 ? Color.Lerp(StrategyColor(c), RoleColor(c.Role), c.Specialization * .55f) : mode == 1 ? Color.Lerp(new Color(.18f, .9f, .55f), new Color(1, .52f, .24f), c.Genes.OrganicSpecialization)
             : mode == 2 ? Color.Lerp(RoleColor(CellRole.Generalist), RoleColor(c.Role), c.Specialization)
@@ -214,6 +253,21 @@ namespace Evolution.Runtime
                 bool detail = closeView && (c.Id == selectedId || (cameraDelta.sqrMagnitude < 120 && detailedCount < 64));
                 if (detail) { detailedCount++; detailedIds.Add(c.Id); }
                 var cellPose = MembranePose.From(a, time, phase).WithGenome(c.Genes); Color color = Tint(c, mode);
+                if (IsRod(c)) {
+                    if (detail) {
+                        // An elongated, diffuse nucleoid and a few cytoplasmic granules.
+                        var nucleoid = Color.Lerp(color, new Color(.32f, .29f, .35f), .48f);
+                        Add(p + r * Interior(cellPose, new Vector3(-.06f,.03f,0), s),
+                            r, new Vector3(.39f,.075f,.10f)*s, nucleoid);
+                        for (int j = 0; j < 4; j++) {
+                            float axial = -.24f + j * .16f;
+                            var point = new Vector3(axial, .08f, (j % 2 == 0 ? .07f : -.07f));
+                            Add(p + r * Interior(cellPose, point, s), r,
+                                Vector3.one * .045f * s, Color.Lerp(color, Color.white, .24f));
+                        }
+                    }
+                    continue;
+                }
                 float streaming = .008f * a.Activity * (1 - a.Stress * .6f);
                 var drift = new Vector3(Mathf.Sin(phase * .3f), .3f * Mathf.Sin(phase * .2f), Mathf.Cos(phase * .3f)) * streaming;
                 var nucleus = new Vector3(.20f+.06f*c.Genes.Predation,.19f,.15f+.04f*c.Genes.Membrane)*s;
@@ -287,10 +341,11 @@ namespace Evolution.Runtime
                 Add(remnant.Position,remnant.Rotation,new Vector3(.82f,.65f*(1-age*.3f),.76f)*remnant.Size,color,age/1.4f);
             }
             Flush();
-            for (int tier = 0; tier < 2; tier++) {
-                highMembrane = tier == 1;
+            for (int pass = 0; pass < 5; pass++) {
+                highMembrane = pass == 1;
+                shapedMembrane = pass == 2 ? amoebaMesh : pass == 3 ? ciliateMesh : pass == 4 ? rodMesh : null;
                 for (int i = 0; i < simulation.Count; i++) {
-                    var c = simulation.GetCell(i); if (!Visible(c) || detailedIds.Contains(c.Id) != highMembrane) continue;
+                    var c = simulation.GetCell(i); if (!Visible(c) || (shapedMembrane == null && detailedIds.Contains(c.Id) != highMembrane)) continue;
                     var a = animations[c.Id]; var p = Position(c); var r = Rotation(c);
                     float s = c.Genes.Size*Mathf.Lerp(.55f,1,a.Growth);
                     pose = MembranePose.From(a,time,Phase(c,a)).WithGenome(c.Genes);
@@ -300,7 +355,9 @@ namespace Evolution.Runtime
                     color = Color.Lerp(color,new Color(.4f,1,.8f),a.Repair*.2f);
                     color = Color.Lerp(color,new Color(1,.18f,.1f),a.Damage(time)*.4f);
                     color *= .82f+.18f*a.Activity; color.a = .43f+.2f*c.Genes.Membrane;
-                    Add(p,r,new Vector3(.82f,.65f,.76f)*s,color);
+                    if (ShapedMembrane(c) == shapedMembrane)
+                        Add(p,r,new Vector3(.82f,.65f,.76f)*s,color);
+                    if (shapedMembrane != null) continue;
                     pose = default;
                     if (c.BondParentId > 0 && byId.TryGetValue(c.BondParentId,out var parent)) {
                         Vector3 delta = Periodic(Position(parent)-p);
@@ -318,9 +375,27 @@ namespace Evolution.Runtime
                 }
                 Flush();
             }
+            shapedMembrane = null;
         }
         void DrawMotors(Cell c, CellAnimation a, MembranePose p, Vector3 center, Quaternion rotation, float size, float phase, Color color)
         {
+            if (IsCiliate(c)) {
+                // Use actual vertices from the same membrane mesh as both cameras.
+                var scale = new Vector3(.82f, .65f, .76f) * size;
+                for (int band = 0; band < 4; band++) {
+                    int ring = 3 + band * 3;
+                    for (int socket = 0; socket < 24; socket += 2) {
+                        var vertex = ciliateVertices[ring * 25 + (socket + band % 2) % 24];
+                        var outward = new Vector3(vertex.x * .45f, vertex.y, vertex.z).normalized;
+                        p.Deform(ref vertex.x, ref vertex.y, ref vertex.z);
+                        var root = center + rotation * Vector3.Scale(vertex, scale);
+                        float beat = Mathf.Sin(phase + band * .8f + socket * .42f);
+                        var tip = root + rotation * (outward * .095f + Vector3.right * (.026f * beat)) * size;
+                        Segment(root, tip, .017f * size, color);
+                    }
+                }
+                return;
+            }
             if (a.Target.Flagellum) {
                 Vector3 last = center+rotation*Surface(p,-.5f,0,0,size);
                 for (int j = 1; j <= 12; j++) {
@@ -373,7 +448,7 @@ namespace Evolution.Runtime
             properties.SetVectorArray("_Anatomy",anatomies);
             properties.SetVectorArray("_Phenotype",phenotypes);
             properties.SetVectorArray("_InstanceColor",colors); properties.SetFloat("_WorldSize",world);
-            Graphics.DrawMeshInstanced(current == membrane && highMembrane ? membraneMesh : mesh,0,current,matrices,used,properties,ShadowCastingMode.Off,false);
+            Graphics.DrawMeshInstanced(shapedMembrane != null ? shapedMembrane : current == membrane && highMembrane ? membraneMesh : mesh,0,current,matrices,used,properties,ShadowCastingMode.Off,false);
             used = 0;
         }
     }

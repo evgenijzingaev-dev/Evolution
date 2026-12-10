@@ -41,6 +41,13 @@ namespace Evolution.Editor
                 throw new BuildFailedException("Windows output path is missing.");
             string outputPath = args[outputIndex + 1];
 
+            // Opt-in provenance for the existing morphology evidence format.
+            string sourceCommit = null, sourceTree = null;
+            if (Array.IndexOf(args, "-evolutionCaptureProvenance") >= 0) {
+                sourceCommit = GitObject("HEAD");
+                sourceTree = GitObject("HEAD^{tree}");
+            }
+
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = scenes, locationPathName = outputPath, target = target, options = BuildOptions.None
             });
@@ -59,7 +66,33 @@ namespace Evolution.Editor
                 !File.ReadAllText(initializerPath).Contains("EvolutionPlayerBootstrap"))
                 throw new BuildFailedException("EvolutionPlayerBootstrap was not included in the Windows player.");
 
+            if (sourceCommit != null) {
+                string dataDirectory = Path.GetDirectoryName(initializerPath);
+                File.WriteAllText(Path.Combine(dataDirectory, "morphology-source.json"),
+                    JsonUtility.ToJson(new MorphologySource { sourceCommit = sourceCommit, sourceTree = sourceTree }));
+            }
+
             Debug.Log("EVOLUTION_WINDOWS_BUILD_VALIDATED " + report.summary.totalSize + " bytes; single simulation scene; bootstrap registered.");
+        }
+
+        [Serializable]
+        sealed class MorphologySource
+        {
+            public string sourceCommit, sourceTree;
+        }
+
+        static string GitObject(string revision)
+        {
+            using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+                FileName = "git", Arguments = "rev-parse " + revision,
+                WorkingDirectory = Path.GetDirectoryName(Application.dataPath),
+                UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+            });
+            string value = git.StandardOutput.ReadToEnd().Trim();
+            git.WaitForExit();
+            if (git.ExitCode != 0 || !System.Text.RegularExpressions.Regex.IsMatch(value, "^[0-9a-f]{40}$"))
+                throw new BuildFailedException("Cannot record morphology build source: " + revision);
+            return value;
         }
 
         static void ValidateWindowsScene(string path, string objectName)

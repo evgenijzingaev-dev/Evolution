@@ -93,6 +93,7 @@ namespace Evolution.Runtime
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
             ResetWorld();
+            StartMorphologyCapture();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
@@ -110,6 +111,7 @@ namespace Evolution.Runtime
             simulation = new Simulation(activeSettings, unchecked((uint)Seed)); Journey = new EvolutionJourney();
             clock = default;
             visualTime = limitedUntil = 0;
+            organismRenderer?.Dispose();
             organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity, membraneMesh);
             ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
@@ -244,6 +246,7 @@ namespace Evolution.Runtime
         }
         void OnDestroy()
         {
+            organismRenderer?.Dispose();
             Destroy(mesh); Destroy(membraneMesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
