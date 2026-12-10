@@ -5,14 +5,14 @@ namespace Evolution.Runtime
     internal static class MicroMeshes
     {
         // 117 vertices instead of a built-in sphere for every organelle and mote.
-        public static Mesh Cell(int rings = 8, int sides = 12, bool amoeba = false, bool ciliate = false)
+        public static Mesh Cell(int rings = 8, int sides = 12, bool amoeba = false, bool ciliate = false, bool rod = false)
         {
             var vertices = new List<Vector3>(); var normals = new List<Vector3>(); var triangles = new List<int>();
             var uv = new List<Vector2>(); var tangents = new List<Vector4>();
             for (int y = 0; y <= rings; y++) for (int x = 0; x <= sides; x++) {
                 float latitude = Mathf.PI * y / rings, longitude = 2 * Mathf.PI * x / sides;
                 var n = new Vector3(Mathf.Sin(latitude) * Mathf.Cos(longitude), Mathf.Cos(latitude), Mathf.Sin(latitude) * Mathf.Sin(longitude));
-                vertices.Add(amoeba ? AmoebaVertex(n) : ciliate ? CiliateVertex(n) : n * .5f); normals.Add(n); uv.Add(new Vector2(x / (float)sides, y / (float)rings));
+                vertices.Add(amoeba ? AmoebaVertex(n) : ciliate ? CiliateVertex(n) : rod ? RodVertex(n) : n * .5f); normals.Add(n); uv.Add(new Vector2(x / (float)sides, y / (float)rings));
                 tangents.Add(new Vector4(-Mathf.Sin(longitude), 0, Mathf.Cos(longitude), 1));
                 if (y < rings && x < sides) {
                     int a = y * (sides + 1) + x, b = a + sides + 1;
@@ -23,9 +23,20 @@ namespace Evolution.Runtime
             var mesh = new Mesh { name = "Micro cell (low polygon)" };
             mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetUVs(0, uv); mesh.SetTangents(tangents); mesh.SetTriangles(triangles, 0); mesh.RecalculateBounds();
             // Includes inherited axial growth plus the largest animated division stretch.
-            if (amoeba || ciliate) mesh.RecalculateNormals();
+            if (amoeba || ciliate || rod) mesh.RecalculateNormals();
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4.2f); return mesh;
         }
+        static Vector3 RodVertex(Vector3 n)
+        {
+            const float halfLength = .67f, radius = .34f;
+            float x = n.x * halfLength;
+            // The central wall has constant width; each end closes in a rounded cap.
+            float cap = Mathf.Clamp01((Mathf.Abs(x) - (halfLength - radius)) / radius);
+            float width = radius * Mathf.Sqrt(1 - cap * cap);
+            var radial = new Vector2(n.y, n.z).normalized * width;
+            return new Vector3(x, radial.x, radial.y);
+        }
+
         // Taper and bend the elongated body as in the shared ciliate morphology.
         static Vector3 CiliateVertex(Vector3 n)
         {
