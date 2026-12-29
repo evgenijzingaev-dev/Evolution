@@ -105,7 +105,7 @@ namespace Evolution.Presentation
         }
     }
 
-    // Mirrored in LivingMembrane.hlsl. Positive, bounded radial displacement preserves topology.
+    // Positive, bounded radial displacement preserves topology.
     // Interior points use the same map as the surface, so cytoplasm follows its membrane.
     public struct MembranePose
     {
@@ -168,27 +168,6 @@ namespace Evolution.Presentation
             float length = (float)Math.Sqrt(x * x + y * y + z * z);
             float shrink = length > .24f ? .24f / length : 1;
             px = x * shrink; py = y * shrink; pz = z * shrink; Deform(ref px, ref py, ref pz);
-        }
-    }
-
-    public static class MotorCurves
-    {
-        public static void Flagellum(float t, float phase, float drive, float activity, float turn, out float x, out float z)
-        {
-            float amplitude = (.012f + .095f * drive) * activity * (1 + turn * .3f);
-            x = -.5f - t * .85f;
-            z = (float)Math.Sin(phase - t * 8) * amplitude * t + turn * t * t * .13f;
-        }
-        public static void Cilium(float t, float angle, float phase, float drive, float activity, float turn, out float x, out float z)
-        {
-            // Fast power stroke, slow folded recovery; travelling metachronal wave around the cell.
-            float wave = phase - angle * 2;
-            float stroke = (float)Math.Sin(wave + .45f * Math.Sin(wave));
-            float reach = .16f * activity * (.25f + .75f * drive) * (1 + turn * (float)Math.Sin(angle) * .35f);
-            float bend = stroke * t * t * reach;
-            float radial = .5f + t * (.05f + reach * (.65f + .35f * (float)Math.Cos(wave)));
-            x = (float)Math.Cos(angle) * radial - (float)Math.Sin(angle) * bend;
-            z = (float)Math.Sin(angle) * radial + (float)Math.Cos(angle) * bend;
         }
     }
 }

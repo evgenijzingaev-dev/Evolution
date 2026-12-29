@@ -5,7 +5,6 @@
     "Evolution.Localization",
     "Unity.RenderPipelines.Universal.Runtime",
     "Unity.RenderPipelines.Core.Runtime",
-    "Evolution.Presentation",
-    "Evolution.Volume"
+    "Evolution.Presentation"
   ]
 }

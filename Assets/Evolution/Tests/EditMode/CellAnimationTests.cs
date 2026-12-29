@@ -116,22 +116,6 @@ namespace Evolution.Tests
             }
         }
         [Test]
-        public void MotorsHaveAnchoredRootsTravellingWavesAndAsymmetricStrokes()
-        {
-            MotorCurves.Flagellum(0,0,1,1,0,out float x0,out float z0);
-            MotorCurves.Flagellum(0,2,1,1,1,out float x1,out float z1);
-            Assert.AreEqual(x0,x1); Assert.AreEqual(z0,z1);
-            MotorCurves.Flagellum(1,0,1,1,0,out _,out float active);
-            MotorCurves.Flagellum(1,0,0,.1f,0,out _,out float resting);
-            Assert.Greater(Math.Abs(active),Math.Abs(resting)*10);
-            MotorCurves.Cilium(0,.7f,0,1,1,0,out x0,out z0);
-            MotorCurves.Cilium(0,.7f,2,1,1,1,out x1,out z1);
-            Assert.AreEqual(x0,x1); Assert.AreEqual(z0,z1);
-            MotorCurves.Cilium(1,.7f,0,1,1,0,out x0,out z0);
-            MotorCurves.Cilium(1,.7f,2,1,1,0,out x1,out z1);
-            Assert.Greater(Math.Abs(x0-x1)+Math.Abs(z0-z1),.01);
-        }
-        [Test]
         public void ManyVisualUpdatesDoNotChangeBiologyOrRandomSequence()
         {
             var config = new SimulationConfig { InitialPopulation=128,Capacity=512,Ecosystem=true,OceanZones=true };
