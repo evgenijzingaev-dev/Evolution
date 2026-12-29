@@ -13,7 +13,7 @@ namespace Evolution.Core
             + .04f * g.OrganicSpecialization * g.OrganicSpecialization
             + .025f * Math.Abs(temperature - g.PreferredTemperature) * (1 - .65f * g.ThermalTolerance)
             + .09f * g.Membrane * g.Membrane + .2f * g.Photosynthesis * g.Photosynthesis
-            + .1f * g.Predation * g.Predation + .04f * g.Sensitivity * g.Sensitivity
+            + .07f * g.Predation * g.Predation + .04f * g.Sensitivity * g.Sensitivity
             + .06f * g.ThermalTolerance + .06f * g.ToxinResistance + .08f * g.EnergyEfficiency;
         public static float Efficiency(in Genome g, float temperature) => 1 / (1 + .04f * Math.Abs(temperature - g.PreferredTemperature) * (1 - .65f * g.ThermalTolerance));
         public static float SubstrateYield(in Genome g, float temperature) => SubstrateYieldAt(g, Efficiency(g, temperature));

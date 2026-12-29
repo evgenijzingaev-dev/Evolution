@@ -211,6 +211,8 @@ namespace Evolution.Runtime
             for (int i = 0; i < vertices.Length; i++)
                 pickSurface[i] = Point(deformation.Apply(vertices[i]));
             int[] pickTriangles = surface.Geometry.Triangles;
+            // A ray through the seam between two triangles must not slip between them.
+            const float Seam=.00001f;
             float nearest=float.PositiveInfinity;
             for(int i=0;i<pickTriangles.Length;i+=3) {
                 var v0=pickSurface[pickTriangles[i]]; var edge1=pickSurface[pickTriangles[i+1]]-v0;
@@ -218,9 +220,9 @@ namespace Evolution.Runtime
                 Vector3 h=Vector3.Cross(direction,edge2); float determinant=Vector3.Dot(edge1,h);
                 if(Mathf.Abs(determinant)<.0000001f) continue;
                 float inv=1/determinant; Vector3 s=origin-v0; float u=Vector3.Dot(s,h)*inv;
-                if(u<0||u>1) continue;
+                if(u<-Seam||u>1+Seam) continue;
                 Vector3 q=Vector3.Cross(s,edge1); float v=Vector3.Dot(direction,q)*inv;
-                if(v<0||u+v>1) continue;
+                if(v<-Seam||u+v>1+Seam) continue;
                 float distance=Vector3.Dot(edge2,q)*inv/conversion;
                 if(distance>=0 && distance<nearest) nearest=distance;
             }
