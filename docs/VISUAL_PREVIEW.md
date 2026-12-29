@@ -1,5 +1,9 @@
 # Visual Preview: настоящие кадры Unity / URP
 
+> **Описание устарело.** Сцена `WaterPrototype3D` и код съёмки `WaterVisualPreview.cs` удалены в `68da002`,
+> а проверка кадров всё ещё ждёт эту сцену. До починки workflow не подтверждает вид игры.
+> Вывод сделан по коду, workflow не запускался. Действующий план — в [дорожной карте](ROADMAP.md).
+
 Workflow [Visual Preview](https://github.com/evgenijzingaev-dev/Evolution/actions/workflows/visual-preview.yml)
 строит отдельный Linux Mono-плеер сцены `WaterPrototype3D` редактором **6000.6.9f1**.
 Затем запускает его с настоящим OpenGL-контекстом, обычным игровым циклом и URP.
