@@ -108,8 +108,8 @@ namespace Evolution.Core
                 pendingRemains[Tile(cells[target])] += remains;
                 if (killed) {
                     PredationDeaths++;
-                    if (PredationDeaths == 1 || PredationDeaths % 20 == 0)
-                        Journal.Add(Tick + 1, EvolutionRecordKind.Predation, cells[i].LineageId, cells[target].LineageId);
+                    if (PredationDeaths == 1 || PredationDeaths % 500 == 0) // Hunting is common; the chronicle keeps milestones.
+                        Journal.AddAt(cells[target].X, cells[target].Z, Tick + 1, EvolutionRecordKind.Predation, cells[i].LineageId, cells[target].LineageId);
                 }
             }
         }

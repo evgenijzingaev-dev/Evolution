@@ -9,6 +9,9 @@ namespace Evolution.Core
         public long Tick;
         public EvolutionRecordKind Kind;
         public int Subject, Value;
+        // Where it happened. World-wide events have no place.
+        public bool HasPlace;
+        public float X, Z;
     }
     public sealed class EvolutionJournal
     {
@@ -20,14 +23,19 @@ namespace Evolution.Core
             if (offset < 0 || offset >= Count) throw new ArgumentOutOfRangeException(nameof(offset));
             return entries[(cursor - 1 - offset + entries.Length) % entries.Length];
         }
-        internal void Add(long tick, EvolutionRecordKind kind, int subject = 0, int value = 0)
+        internal void Add(long tick, EvolutionRecordKind kind, int subject = 0, int value = 0) =>
+            Add(new EvolutionRecord { Tick = tick, Kind = kind, Subject = subject, Value = value });
+        internal void AddAt(float x, float z, long tick, EvolutionRecordKind kind, int subject = 0, int value = 0) =>
+            Add(new EvolutionRecord { Tick = tick, Kind = kind, Subject = subject, Value = value, HasPlace = true, X = x, Z = z });
+        void Add(in EvolutionRecord record)
         {
-            entries[cursor] = new EvolutionRecord { Tick = tick, Kind = kind, Subject = subject, Value = value };
+            entries[cursor] = record;
             cursor = (cursor + 1) % entries.Length; Count = Math.Min(Count + 1, entries.Length);
         }
     }
     public sealed partial class Simulation
     {
+        public LifeHistory LifeHistory { get; } = new LifeHistory();
         public EvolutionJournal Journal { get; } = new EvolutionJournal();
         public NaturalEvent ActiveEvent { get; private set; }
         public float EventSecondsRemaining => Math.Max(0, (eventEndTick - Tick) * config.StepSeconds);
@@ -37,6 +45,7 @@ namespace Evolution.Core
         public int LivingLineages => lineageCounts.Count;
         readonly Dictionary<int, int> lineageCounts = new Dictionary<int, int>();
         readonly Dictionary<int, int> censusCounts = new Dictionary<int, int>();
+        readonly Dictionary<int, (float X, float Z)> lineagePlaces = new Dictionary<int, (float X, float Z)>(); // One member of each lineage.
         readonly Dictionary<int, int> adaptationMasks = new Dictionary<int, int>();
         RandomSource climateRandom;
         long eventStartTick, eventEndTick, nextEventTick, nextCensusTick;
@@ -99,21 +108,28 @@ namespace Evolution.Core
             for (int i = 0; i < Count; i++) {
                 Cell c = cells[i]; int id = c.LineageId;
                 censusCounts[id] = censusCounts.TryGetValue(id, out int n) ? n + 1 : 1;
+                lineagePlaces[id] = (c.X, c.Z);
                 if (c.Genes.Predation > .55f) PredatorCount++;
                 int strategy = (int)Ecology.Strategy(c);
                 if ((seenStrategies & (1 << strategy)) == 0) {
-                    seenStrategies |= 1 << strategy; Journal.Add(Tick, EvolutionRecordKind.StrategyAppeared, strategy);
+                    seenStrategies |= 1 << strategy; Journal.AddAt(c.X, c.Z, Tick, EvolutionRecordKind.StrategyAppeared, strategy);
                 }
             }
             foreach (var previous in lineageCounts) {
                 if (!censusCounts.TryGetValue(previous.Key, out int n)) {
-                    Journal.Add(Tick, EvolutionRecordKind.LineageExtinct, previous.Key); adaptationMasks.Remove(previous.Key);
-                } else if (n >= Math.Max(4, previous.Value * 2)) Journal.Add(Tick, EvolutionRecordKind.LineageGrowth, previous.Key, n);
+                    var last = lineagePlaces[previous.Key];
+                    Journal.AddAt(last.X, last.Z, Tick, EvolutionRecordKind.LineageExtinct, previous.Key);
+                    adaptationMasks.Remove(previous.Key); lineagePlaces.Remove(previous.Key);
+                } else if (n >= Math.Max(4, previous.Value * 2)) {
+                    var member = lineagePlaces[previous.Key];
+                    Journal.AddAt(member.X, member.Z, Tick, EvolutionRecordKind.LineageGrowth, previous.Key, n);
+                }
             }
             if (lastPopulation > 0) {
                 if (Count >= lastPopulation * 1.5f) Journal.Add(Tick, EvolutionRecordKind.PopulationBoom, 0, Count);
                 if (Count < lastPopulation * .65f) Journal.Add(Tick, EvolutionRecordKind.PopulationDecline, 0, Count);
             }
+            LifeHistory.Take(cells, Count);
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
             nextCensusTick = Tick + Math.Max(1, (long)(5 / config.StepSeconds));
@@ -130,7 +146,7 @@ namespace Evolution.Core
             adaptationMasks.TryGetValue(child.LineageId, out int previous); mask &= ~previous;
             if (mask == 0) return;
             adaptationMasks[child.LineageId] = previous | mask;
-            Journal.Add(Tick + 1, EvolutionRecordKind.Adaptation, child.LineageId, mask);
+            Journal.AddAt(child.X, child.Z, Tick + 1, EvolutionRecordKind.Adaptation, child.LineageId, mask);
         }
     }
 }
