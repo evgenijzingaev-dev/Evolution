@@ -10,8 +10,8 @@ namespace Evolution.Runtime
         const int MapWidth = 96, MapHeight = 48;
         const float BannerSeconds = 14;
         static readonly TextKey[] RegionKeys = { TextKey.RegionShallows, TextKey.RegionDepths, TextKey.RegionFloor };
-        static readonly Color[] RegionColors = { new Color(.16f, .55f, .5f), new Color(.08f, .16f, .36f), new Color(.42f, .27f, .12f) };
-        static readonly Color MapFog = new Color(.2f, .23f, .26f);
+        static readonly Color[] RegionColors = { new Color(.10f, .52f, .62f), new Color(.05f, .20f, .44f), new Color(.38f, .26f, .64f) };
+        static readonly Color MapFog = new Color(.22f, .33f, .42f);
         Texture2D regionMap;
         readonly bool[] regionsSeen = new bool[RegionMap.Count];
         int regionMapState = -1;

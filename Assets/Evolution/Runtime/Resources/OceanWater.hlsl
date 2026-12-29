@@ -62,7 +62,7 @@ half3 LagoonWater(float2 bed, float2 living) {
     half sun = smoothstep(.05,.85,zone.r);
     half pool = OceanNoise(bed * .035 + _OceanTime * .006) * .65 + OceanNoise(bed * .09 - _OceanTime * .008) * .35;
     half3 water = lerp(half3(.010,.105,.235), half3(.022,.300,.430), sun * (.30 + .70 * smoothstep(.15,.85,pool)));
-    water = lerp(water, half3(.105,.085,.270), zone.b * .75);
+    water = lerp(water, half3(.175,.115,.360), zone.b * .80);
     // Details melt away with distance, as they do outside the focus of a lens.
     half focus = exp(-length(float3(bed.x, -12, bed.y) - GetCameraPositionWS()) * .022);
     water += Caustics(bed * .13, _OceanTime) * (.2 + .8 * sun) * focus * half3(.10,.42,.44);

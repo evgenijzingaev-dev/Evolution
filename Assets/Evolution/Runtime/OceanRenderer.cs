@@ -8,7 +8,7 @@ namespace Evolution.Runtime
     internal sealed class OceanRenderer
     {
         readonly Mesh plane, mote, lightSheet;
-        readonly Material water, particles, minerals, shafts, volumeLight;
+        readonly Material water, particles, shafts, volumeLight;
         readonly Texture2D resources, ecology, veil;
         readonly Color[] pixels, ecologyPixels;
         readonly Matrix4x4[] matrices = new Matrix4x4[512];
@@ -31,7 +31,7 @@ namespace Evolution.Runtime
         public OceanRenderer(float world, int grid, Mesh plane, Mesh mote, float nutrientCapacity)
         {
             this.world = world; this.grid = grid; this.nutrientCapacity = nutrientCapacity; this.plane = plane; this.mote = mote;
-            minerals = Create("InstancedCells"); water = Create("MicroHabitat"); particles = Create("OceanParticles");
+            water = Create("MicroHabitat"); particles = Create("OceanParticles");
             shafts = Create("OceanLightShafts");
             lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume");
             resources = new Texture2D(grid, grid, TextureFormat.RGBA32, false, true) {
@@ -148,15 +148,21 @@ namespace Evolution.Runtime
         }
         public void DrawVents(Simulation simulation, Vector3 focus, float time)
         {
+            // A vent is a warm light on the bed with rising shimmer: soft shells of light instead of a solid stone.
+            const int Shells = 7;
             int used = 0;
             for (int i = 0; i < ventCount; i++) {
                 Vector3 p = vents[i]; p.x = focus.x + Observation.PeriodicDelta(p.x-focus.x,world); p.z = focus.z + Observation.PeriodicDelta(p.z-focus.z,world);
-                matrices[used] = Matrix4x4.TRS(p,Quaternion.Euler(10,i*47,15),new Vector3(.7f,1.2f+i%3*.3f,.6f));
-                colors[used++] = new Color(.19f,.27f,.3f,1);
+                float breath = 1 + .06f * Mathf.Sin(time * .9f + i * 2.1f);
+                for (int shell = 0; shell < Shells; shell++) {
+                    float inner = shell / (Shells - 1f), size = Mathf.Lerp(2.4f, .35f, inner) * (.85f + i % 3 * .15f) * breath;
+                    matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(size,size*.4f,size));
+                    colors[used++] = Color.Lerp(new Color(.85f,.42f,.50f,.045f),new Color(1,.80f,.55f,.22f),inner);
+                }
             }
             if (used > 0) {
                 properties.Clear(); properties.SetVectorArray("_InstanceColor",colors);
-                Graphics.DrawMeshInstanced(mote,0,minerals,matrices,used,properties,ShadowCastingMode.Off,false);
+                Graphics.DrawMeshInstanced(mote,0,particles,matrices,used,properties,ShadowCastingMode.Off,false);
             }
             used = 0;
             for (int i = 0; i < ventCount; i++) {
@@ -167,7 +173,7 @@ namespace Evolution.Runtime
                     float phase = Mathf.Repeat(time * .16f + j * .25f + i,1);
                     matrices[used] = Matrix4x4.TRS(p + new Vector3(Mathf.Sin(i+j)*.2f,phase*2,Mathf.Cos(i+j)*.2f),
                         Quaternion.Euler(0,i*33,15),new Vector3(.3f+phase*.6f,.5f+phase,.3f+phase*.6f));
-                    colors[used++] = new Color(.45f,.63f,.59f,(1-phase)*.12f);
+                    colors[used++] = new Color(.95f,.72f,.62f,(1-phase)*.10f);
                 }
             }
             if (used == 0) return;
@@ -176,7 +182,7 @@ namespace Evolution.Runtime
         }
         public void Dispose()
         {
-            Object.Destroy(minerals); Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
+            Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
             Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0);
             Object.Destroy(volumeLight); Object.Destroy(lightSheet);
         }
