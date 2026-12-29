@@ -15,6 +15,7 @@ namespace Evolution.Tests
         [UnitySetUp]
         public IEnumerator LoadPrototype()
         {
+            EvolutionRunner.SavesAllowed = false; // Tests never touch the player's world.
             yield return SceneManager.LoadSceneAsync("CellPrototype", LoadSceneMode.Single);
             yield return null; // Allow Start to initialize the real scene component.
             runner = Object.FindAnyObjectByType<EvolutionRunner>();

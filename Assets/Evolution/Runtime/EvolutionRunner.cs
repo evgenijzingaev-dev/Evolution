@@ -99,6 +99,7 @@ namespace Evolution.Runtime
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
             ResetWorld();
+            StartSaves();
             StartMorphologyCapture();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
@@ -133,6 +134,11 @@ namespace Evolution.Runtime
             } else if (StartFromSpecies) {
                 simulation = new Simulation(activeSettings, seed, StarterPopulation.Create(activeSettings, seed));
             } else simulation = new Simulation(activeSettings, seed);
+            ShowWorld();
+        }
+        // Everything that belongs to the view of a world, for a new one and for a loaded one.
+        void ShowWorld()
+        {
             Journey = new EvolutionJourney();
             tutorialVisible = DirectControl; tutorialSwam = false;
             clock = default; PutBrushAway();
@@ -151,7 +157,7 @@ namespace Evolution.Runtime
             }
             survivalTick = -1; survivalId = 0;
             CautiousSwimming=false;
-            pendingTemperature = activeSettings.Temperature; pendingFood = activeSettings.NutrientRegeneration; environmentPending = false;
+            pendingTemperature = simulation.Temperature; pendingFood = simulation.NutrientRegeneration; environmentPending = false;
         }
         public bool SelectCell(int id)
         {
@@ -198,6 +204,8 @@ namespace Evolution.Runtime
         void Update()
         {
             if (simulation == null) return;
+            Autosave();
+            if (ChoosingWorld) { RenderFrame(); return; }
             if (inspectionToggleRequested) {
                 inspectionToggleRequested = false;
                 if (IsInspecting ? CloseInspection() : InspectSelected()) {

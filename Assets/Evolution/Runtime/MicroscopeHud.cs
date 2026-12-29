@@ -69,6 +69,11 @@ namespace Evolution.Runtime
             if (simulation == null || !HudVisible) return;
             PrepareHud(); var oldMatrix = GUI.matrix; var oldSkin = GUI.skin;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * UiScale); GUI.skin = hudSkin;
+            if (ChoosingWorld) {
+                DrawWorldChoice();
+                GUI.matrix = oldMatrix; GUI.skin = oldSkin;
+                return;
+            }
             if (IsInspecting) {
                 DrawInspection();
                 GUI.matrix = oldMatrix; GUI.skin = oldSkin;
@@ -124,6 +129,7 @@ namespace Evolution.Runtime
             if (GUILayout.Button(GameText.Get(showJournal ? TextKey.HideJournal : TextKey.ShowJournal))) showJournal = !showJournal;
             if (showJournal) DrawJournal();
             if (simulation.Count == 0) GUILayout.Label(GameText.Get(TextKey.Extinction));
+            if (saveError != null) GUILayout.Label(GameText.Format(TextKey.SaveFailed, saveError), hintStyle);
             EndPanelScroll(); GUILayout.EndArea();
             GUILayout.BeginArea(RightPanel, panelStyle);
             bool found = Observation.TryFind(simulation, selectedId, out var selected);

@@ -17,6 +17,11 @@ namespace Evolution.Core
             return counts[sample * Kinds + (int)kind];
         }
         public int Now(Livelihood kind) => current[(int)kind];
+        internal void Archive(SaveArchive a)
+        {
+            Length = a.Length(Length, Capacity); a.Value(ref stride); a.Value(ref skipped); Version = a.Value(Version);
+            a.Values(counts, Length * Kinds); a.Values(current, Kinds);
+        }
         internal void Take(Cell[] cells, int count)
         {
             Array.Clear(current, 0, Kinds);

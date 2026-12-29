@@ -5,6 +5,7 @@ namespace Evolution.Localization
 {
     public enum TextKey
     {
+        SavedWorld, ContinueWorld, NewWorld, NewWorldWarning, SaveFailed,
         BrushFood, BrushLight, BrushCurrent, BrushRemove, BrushClear, BrushPlaceHelp, BrushCurrentHelp, BrushRemoveHelp, BrushFull,
         ChartTitle, ChartLight, ChartMinerals, ChartRemains, ChartPrey, JournalLine, JournalPlaceHint, LineageWords, LineageNamed, LineageNumbered, CardIdentity, CardMore,
         LifeUnfed, LifeLight, LifeMinerals, LifeRemains, LifePrey, LifeLine,
@@ -48,6 +49,11 @@ namespace Evolution.Localization
         public static TextCatalog Russian { get; } = new TextCatalog(CultureInfo.GetCultureInfo("ru-RU"),
             new Dictionary<TextKey, string> {
                 [TextKey.LineageWords] = "Роса Искра Волна Ива Янтарь Мята Комета Ракушка Туман Жемчуг Клевер Льдинка Заря Перо Омут Капля Осока Луч Прилив Мох Вьюнок Галька Зыбь Лотос Пена Иней Ручей Тина Коралл Бриз Лилия Звезда",
+                [TextKey.SavedWorld] = "Сохранённый мир: прожито {0} мин, клеток {1}.",
+                [TextKey.ContinueWorld] = "Продолжить",
+                [TextKey.NewWorld] = "Новый мир",
+                [TextKey.NewWorldWarning] = "Новый мир заменит сохранённый.",
+                [TextKey.SaveFailed] = "Мир не удалось сохранить: {0}",
                 [TextKey.BrushFood] = "Пища",
                 [TextKey.BrushLight] = "Свет",
                 [TextKey.BrushCurrent] = "Течение",

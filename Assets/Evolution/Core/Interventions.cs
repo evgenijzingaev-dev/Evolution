@@ -19,6 +19,14 @@ namespace Evolution.Core
         // Substrate that food springs have added since the start.
         public double FoodAdded { get; private set; }
         public Intervention this[int i] => i >= 0 && i < Count ? items[i] : throw new ArgumentOutOfRangeException(nameof(i));
+        internal void Archive(SaveArchive a)
+        {
+            Count = a.Length(Count, Limit); FoodAdded = a.Value(FoodAdded);
+            for (int i = 0; i < Count; i++) {
+                ref Intervention item = ref items[i]; item.Kind = (InterventionKind)a.Value((int)item.Kind);
+                a.Value(ref item.X); a.Value(ref item.Z); a.Value(ref item.DirectionX); a.Value(ref item.DirectionZ);
+            }
+        }
         internal bool Add(in Intervention item)
         {
             if (Count == Limit) return false;
