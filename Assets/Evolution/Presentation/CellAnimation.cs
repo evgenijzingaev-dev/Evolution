@@ -96,6 +96,12 @@ namespace Evolution.Presentation
             return t <= 0 || t >= 1 ? 0 : (float)Math.Pow(Math.Sin(Math.PI * t), 2);
         }
         public float Feeding(double time) => Pulse(time, FeedAt, 1.2);
+        // Way of the last bite from the wall to the middle: 0 while there is none.
+        public float Meal(double time)
+        {
+            double t = (time - FeedAt) / 1.2;
+            return t <= 0 || t >= 1 ? 0 : (float)t;
+        }
         public float Damage(double time) => Pulse(time, DamageAt, .65);
         public float Attack(double time) => Pulse(time, AttackAt, .45);
         public float Division(double time) => Pulse(time, DivisionAt, 1.1);

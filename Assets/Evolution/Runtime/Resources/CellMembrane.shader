@@ -19,6 +19,8 @@ Shader "Evolution/CellMembrane"
             UNITY_DEFINE_INSTANCED_PROP(float4, _Pulse)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Anatomy)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Interior)
+            // Direction and progress of the last meal, sideways shift of the contents,
+            // then readiness to divide, plus 2 in the close view.
             UNITY_DEFINE_INSTANCED_PROP(float4, _Cavity)
             // Taper, arc and shift of the body, then the length of its hairs. Their density is in _Interior.w.
             UNITY_DEFINE_INSTANCED_PROP(float4, _Shape)
@@ -136,10 +138,11 @@ Shader "Evolution/CellMembrane"
 
             // The main structures are drawn at every zoom. Fine contents are only for the close view.
             half3 Cytoplasm(float3 position, float3 direction, float4 cavity, float3 radii, float4 anatomy,
-                float family, float division, half3 albedo) {
-                float3 origin = (position - cavity.xyz) / max(radii, .001);
+                float family, float division, float phase, half3 albedo) {
+                float3 origin = (position - float3(0, 0, cavity.z)) / max(radii, .001);
                 float3 ray = normalize(direction / max(radii, .001));
-                bool close = cavity.w > .5;
+                bool close = cavity.w > 1.5;
+                division = max(division, close ? cavity.w - 2 : cavity.w);
                 if (family == DiatomFamily) {
                     // Paired golden-brown plastids flank the clear axis beneath the silica valves.
                     float3 shape = float3(1.65,.48,.45);
@@ -161,14 +164,28 @@ Shader "Evolution/CellMembrane"
                         Organelle(origin, ray, float3(apart,.02,.10), shape));
                     albedo = lerp(albedo, albedo * .40 + half3(.030,.028,.060), nucleoid * .62);
                 } else {
-                    float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.52,.62,.58));
-                    float core = Organelle(origin, ray, float3(-.29,.05,-.10), float3(.20,.28,.23));
+                    // Before a division the nucleus stretches and parts in two; each daughter keeps one.
+                    float3 part = float3(.62,0,.10) * division;
+                    float3 grain = float3(.52 - .12 * division,.62,.58 - .10 * division);
+                    float nucleus = max(Organelle(origin, ray, float3(-.25,.04,-.08) - part, grain),
+                        Organelle(origin, ray, float3(-.25,.04,-.08) + part, grain));
+                    float core = max(Organelle(origin, ray, float3(-.29,.05,-.10) - part, float3(.20,.28,.23)),
+                        Organelle(origin, ray, float3(-.29,.05,-.10) + part, float3(.20,.28,.23)));
                     albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
                     albedo = lerp(albedo, albedo * .55 + half3(.05,.02,.07), core * .67);
-                    float vacuole = Organelle(origin, ray, float3(.72,-.10,.22), float3(.40,.48,.45));
+                    // The contractile vacuole fills slowly and empties at once.
+                    float filled = frac(phase / 62.831853);
+                    filled = (.45 + .65 * filled) * (1 - smoothstep(.93, 1, filled) * .6);
+                    float vacuole = Organelle(origin, ray, float3(.95,-.10,.42), float3(.40,.48,.45) * filled);
                     albedo = lerp(albedo, albedo * .62 + half3(.14,.095,.05), vacuole * (.26 + anatomy.y * .55));
                 }
                 if (close) {
+                    if (cavity.y > 0) {
+                        // A swallowed bite travels from the wall to the middle and dissolves there.
+                        float2 way = float2(cos(cavity.x), sin(cavity.x)) * lerp(1.9, .35, cavity.y);
+                        float bite = Organelle(origin, ray, float3(way.x,.05,way.y), float3(.34,.44,.40) * (1 - .45 * cavity.y));
+                        albedo = lerp(albedo, half3(.95,.70,.32), bite * .75 * (1 - cavity.y * cavity.y));
+                    }
                     if (family < RodFamily && anatomy.x > .25) {
                         float plastid = Organelle(origin, ray, float3(.25,.03,-.82), float3(.40,.30,.28));
                         plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.80), float3(.50,.26,.26)));
@@ -252,7 +269,7 @@ Shader "Evolution/CellMembrane"
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                 half3 empty = albedo;
-                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), direction, cavity, radii, anatomy, family, division, albedo);
+                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), direction, cavity, radii, anatomy, family, division, pulse.x, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));

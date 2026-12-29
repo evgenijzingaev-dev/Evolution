@@ -157,10 +157,10 @@ namespace Evolution.Runtime
             return new Vector4(curve.Taper, curve.Arc, curve.Shift, HairLength(exact.Family, genes));
         }
         static float HairLength(MorphologyFamily family, Genome genes) => family == MorphologyFamily.Ciliate
-            ? Mathf.Lerp(.55f, 1.7f, Mathf.InverseLerp(.4f, 1, genes.Sensitivity)) : Mathf.Lerp(.4f, 1.8f, genes.Adhesion);
-        // Ciliates earn a denser coat by a stronger uptake, rods by stickiness.
+            ? Mathf.Lerp(.4f, 2.2f, Mathf.InverseLerp(.4f, 1, genes.Sensitivity)) : Mathf.Lerp(.3f, 2.4f, genes.Adhesion);
+        // Ciliates earn a denser coat by a stronger uptake and lose it gradually, rods by stickiness.
         static float HairDensity(MorphologyFamily family, Genome genes) => family == MorphologyFamily.Ciliate
-            ? Mathf.Lerp(.45f, 1, Mathf.InverseLerp(1.04f, 1.7f, genes.Uptake)) : Mathf.Lerp(.25f, 1, genes.Adhesion);
+            ? Mathf.Lerp(.15f, 1, Mathf.InverseLerp(1.04f, 1.45f, genes.Uptake)) : Mathf.Lerp(.1f, 1, genes.Adhesion);
         static Vector4 Interior(MorphologyDescriptor surface, Genome genes)
         {
             Vector4 interior = Point(surface.InteriorRadii) * .78f;
@@ -307,7 +307,7 @@ namespace Evolution.Runtime
                     Position = position, Rotation = r.Rotation, Scale = Scale(shape, surface, r.Size * left), Color = color, Pulse = r.Pulse, Shape = r.Shape,
                     Anatomy = new Vector4(genes.Photosynthesis * (1 - fade), genes.Predation, genes.Membrane, genes.Uptake),
                     Interior = Interior(surface, genes),
-                    Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, 0)
+                    Cavity = new Vector4(0, 0, surface.InteriorCenter.Z, 0)
                 });
                 drawn++;
             }
@@ -440,7 +440,7 @@ namespace Evolution.Runtime
                     Position = position, Rotation = rotation, Scale = scale, Color = color, Pulse = pulse, Shape = deformation,
                     Anatomy = new Vector4(genes.Photosynthesis, genes.Predation, genes.Membrane, genes.Uptake),
                     Interior = Interior(surface, genes),
-                    Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, detail ? 1 : 0)
+                    Cavity = new Vector4(animation.ContactAngle, animation.Meal(time), surface.InteriorCenter.Z, animation.Readiness * .9f + (detail ? 2 : 0))
                 });
 
                 int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);

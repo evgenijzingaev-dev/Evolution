@@ -19,11 +19,24 @@ namespace Evolution.Core
             float speed = Unit((genes.Speed - .6f) / 1.2f);
             float uptake = Unit((genes.Uptake - .65f) / 1.05f);
             Dimensions(family, out float length, out float height, out float width);
-            length *= .84f + .32f * speed; width *= .80f + .40f * uptake;
+            if (family != MorphologyFamily.Spiral && family != MorphologyFamily.Diatom) {
+                // A thickening wall in the light brings the body closer to a diatom before it becomes one.
+                float armour = .7f * Unit((genes.Membrane - .42f) / .27f) * Unit((genes.Photosynthesis - .17f) / .20f);
+                Dimensions(MorphologyFamily.Diatom, out float shell, out _, out float valve);
+                length += (shell - length) * armour; width += (valve - width) * armour;
+            }
+            length *= .78f + .44f * speed; width *= .70f + .60f * uptake;
             // A stiff wall keeps a cell straight.
-            float bend = (2 * Unit(genes.RolePattern) - 1) * .20f * length * (1 - .6f * Unit(genes.Membrane)) * Suppleness(family);
+            float bend = Lean(genes.RolePattern) * .32f * length * (1 - .6f * Unit(genes.Membrane)) * Suppleness(family);
             return new CellShape(family, length, height * (.84f + .32f * Unit(genes.Membrane)), width,
-                bend, (2 * Unit(genes.Transport) - 1) * .26f);
+                bend, Lean(genes.Transport) * .40f);
+        }
+
+        // From -1 to 1, steepest around the middle, so that small mutations already show.
+        static float Lean(float gene)
+        {
+            float x = 2 * Unit(gene) - 1;
+            return x * (1.6f - .6f * Math.Abs(x));
         }
 
         static float Suppleness(MorphologyFamily family)

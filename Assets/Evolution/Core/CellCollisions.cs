@@ -40,12 +40,12 @@ namespace Evolution.Core
             switch (shape.Family) {
                 case MorphologyFamily.Amoeba: breadth = 1.28f; break;
                 case MorphologyFamily.Ciliate: breadth = 1.13f; break;
-                case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .66f; break;
+                case MorphologyFamily.CurvedRod: breadth = 1.17f; shift = .66f; break;
                 case MorphologyFamily.Spiral: breadth = 1.45f; break;
                 case MorphologyFamily.Diatom: breadth = 1.05f; break;
             }
             // The arc is centred on the cell, so half of its depth lies on either side.
-            length = .5f * shape.Length; width = .5f * shape.Width * breadth + .25f * Math.Abs(shape.Bend); side = .5f * shape.Width * shift;
+            length = .5f * shape.Length; width = .5f * shape.Width * breadth + .28f * Math.Abs(shape.Bend); side = .5f * shape.Width * shift;
         }
         // Extent of a solitary cell at full growth.
         public static float AdultExtent(in Genome g)
