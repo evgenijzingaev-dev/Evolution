@@ -222,7 +222,7 @@ namespace Evolution.Runtime
             GUILayout.BeginHorizontal();
             GUILayout.Label(GameText.Format(TextKey.InspectionTitle, selectedId), barTitleStyle);
             GUILayout.Label(GameText.Get(TextKey.InspectionControls), barStyle);
-            bool close = GUILayout.Button(GameText.Get(TextKey.ReturnTo2D), GUILayout.Width(180));
+            bool close = GUILayout.Button(GameText.Get(TextKey.ReturnTo2D), GUILayout.Width(250));
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
             if (close) inspectionToggleRequested = true;
