@@ -45,6 +45,8 @@ namespace Evolution.Presentation
         public CellLook Look;
         // The orientation in which the body is drawn, and the direction of travel seen from it.
         public float Frame = float.NaN, Aim;
+        // How far the rear of a crawling body still points along the old way.
+        public float Lag, Course;
         public float Drive, Turn, Activity, Compliance, Stress, Defense, Repair, Light, Growth, Acceleration, Readiness;
         public double Phase { get; private set; }
         public double IdentityPhase { get; }

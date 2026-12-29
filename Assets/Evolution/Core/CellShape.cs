@@ -67,7 +67,7 @@ namespace Evolution.Core
         public static void Dimensions(MorphologyFamily family, out float length, out float height, out float width)
         {
             switch (family) {
-                case MorphologyFamily.Amoeba: length = 1.02f; height = .57f; width = .94f; break;
+                case MorphologyFamily.Amoeba: length = 1.24f; height = .58f; width = 1.12f; break;
                 case MorphologyFamily.Ciliate: length = 1.82f; height = .61f; width = .82f; break;
                 case MorphologyFamily.Flagellate: length = 1.66f; height = .58f; width = .68f; break;
                 case MorphologyFamily.Rod: length = 1.7f; height = .47f; width = .49f; break;

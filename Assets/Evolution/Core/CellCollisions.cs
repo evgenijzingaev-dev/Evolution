@@ -38,11 +38,11 @@ namespace Evolution.Core
             var shape = CellShape.Of(g);
             float stretch = 1, breadth = 1, shift = 0, arc = .28f; bond = Math.Max(shape.Length, shape.Width);
             switch (shape.Family) {
-                case MorphologyFamily.Amoeba: stretch = 1.07f; breadth = 1.13f; break;
+                case MorphologyFamily.Amoeba: stretch = 1.2f; breadth = 1; break;
                 case MorphologyFamily.Ciliate: breadth = 1.07f; break;
                 case MorphologyFamily.Rod: arc = .46f; break;
                 case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .5f; break;
-                case MorphologyFamily.Spiral: breadth = 1.55f; arc = .45f; break;
+                case MorphologyFamily.Spiral: breadth = 1.5f; arc = .4f; break;
                 case MorphologyFamily.Diatom: breadth = 1.05f; break;
             }
             // The arc is centred on the cell, so half of its depth lies on either side. Slender bodies leave the capsule soonest.

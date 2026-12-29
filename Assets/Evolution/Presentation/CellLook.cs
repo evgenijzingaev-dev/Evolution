@@ -19,7 +19,7 @@ namespace Evolution.Presentation
             Shape = shape; Variant = CellMorphology.Variant(shape); Mesh = CellMorphology.DescribeVariant(Variant);
             ScaleX = shape.Length / Mesh.Length; ScaleY = shape.Height / Mesh.Height; ScaleZ = shape.Width / Mesh.Width;
             halfLength = Mesh.Length * .5f; depth = shape.Arc / ScaleZ;
-            suppleness = .13f * (1 - .6f * genes.Membrane) * shape.Length / ScaleZ;
+            suppleness = shape.Family == MorphologyFamily.Amoeba ? 0 : .13f * (1 - .6f * genes.Membrane) * shape.Length / ScaleZ;
             rollAxis = -CellMorphology.SpiralLift(Mesh);
             // Ciliates earn a denser coat by a stronger uptake and lose it gradually, rods by stickiness.
             bool ciliate = shape.Family == MorphologyFamily.Ciliate;
@@ -38,13 +38,15 @@ namespace Evolution.Presentation
         public float PseudopodAmplitude(float activity) => Shape.Family == MorphologyFamily.Amoeba ? .24f + Shape.Protrusion * .40f + activity * .04f : 0;
 
         // Thrust, steering, then the roll of a spiral or the direction in which an amoeba crawls,
-        // and the axis of that roll or the length of a tail.
+        // and the axis of that roll, the lag of the amoeba's rear or the length of a tail.
         public (float Drive, float Turn, float Angle, float Extra) Motion(CellAnimation animation, float phase)
         {
+            if (Shape.Family == MorphologyFamily.Amoeba)
+                return animation == null ? (0, 0, 0, 0) : (animation.Drive, animation.Turn, animation.Aim, animation.Lag);
             bool spiral = Shape.Family == MorphologyFamily.Spiral;
             float extra = spiral ? rollAxis : TailLength;
             if (animation == null) return (0, 0, 0, extra);
-            return (animation.Drive, animation.Turn, spiral ? phase * .5f : animation.Aim, extra);
+            return (animation.Drive, animation.Turn, spiral ? phase * .5f : 0, extra);
         }
 
         public MembraneDeformation Deform(CellAnimation animation, float phase, float pinch)

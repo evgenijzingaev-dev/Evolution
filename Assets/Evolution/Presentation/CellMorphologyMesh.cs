@@ -76,32 +76,41 @@ namespace Evolution.Presentation
                 float sin = (float)Math.Sin(angle), cos = (float)Math.Cos(angle), y = point.Y - rollAxis;
                 point = new MorphologyPoint(point.X, rollAxis + y * cos - point.Z * sin, y * sin + point.Z * cos);
             }
-            float radial = 1;
-            if (amplitude > 0) {
-                float horizontal = point.X * point.X + point.Z * point.Z;
-                float across = (float)Math.Sqrt(horizontal), x0 = across > .001f ? point.X / across : 1, z0 = across > .001f ? point.Z / across : 0;
-                float equator = horizontal / Math.Max(.000001f, horizontal + point.Y * point.Y);
-                // Two leading pseudopods take turns on the way ahead, and the one on the inner side of a turn reaches further.
-                // Rates are whole multiples of 1/20, so they close when the phase wraps after twenty turns.
-                float step = .5f + .5f * (float)Math.Sin(phase * .15f), lead = .3f + 2.2f * drive, rest = .55f - .35f * drive;
-                float reach = lead * step * (1 + .5f * turn) * Facing(x0, z0, angle + .38f + .9f * Math.Max(0, turn))
-                    + lead * (1 - step) * (1 - .5f * turn) * Facing(x0, z0, angle - .38f + .9f * Math.Min(0, turn))
-                    + rest * (.5f + .5f * (float)Math.Sin(phase * .05f + 1)) * Facing(x0, z0, 2.1f + .5f * (float)Math.Sin(phase * .05f))
-                    + rest * (.5f + .5f * (float)Math.Sin(phase * .10f + 4)) * Facing(x0, z0, 4.4f + .5f * (float)Math.Sin(phase * .05f + 2));
-                // The rear is drawn in after the body.
-                float behind = .5f - .5f * (x0 * (float)Math.Cos(angle) + z0 * (float)Math.Sin(angle));
-                radial += equator * (amplitude * (reach - .25f) - .20f * drive * behind * behind);
-            }
+            if (amplitude > 0) point = Crawl(point);
             float waist = pinch > 0 ? 1 - pinch * (float)Math.Exp(-point.X * point.X * 64) : 1;
-            float x = point.X * radial, wide = waist * (1 + taper * x);
-            return new MorphologyPoint(x, point.Y * wide, point.Z * radial * wide + shift - arc * x * x);
+            float x = point.X, wide = waist * (1 + taper * x);
+            return new MorphologyPoint(x, point.Y * wide, point.Z * wide + shift - arc * x * x);
         }
 
-        static float Facing(float x, float z, float direction)
+        // An amoeba stretches along its way. Pseudopods are born at the front, one side after the other. Each holds on
+        // while the body flows past, so it slides to the rear and is drawn in there. The tail follows with a delay.
+        MorphologyPoint Crawl(MorphologyPoint p)
         {
-            float facing = .5f + .5f * (x * (float)Math.Cos(direction) + z * (float)Math.Sin(direction));
-            facing *= facing; facing *= facing; facing *= facing;
-            return facing * facing;
+            float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+            float u = p.X * cos + p.Z * sin, v = p.Z * cos - p.X * sin;
+            float across = (float)Math.Sqrt(u * u + v * v), su = across > .001f ? u / across : 1, sv = across > .001f ? v / across : 0;
+            float equator = across * across / Math.Max(.000001f, across * across + p.Y * p.Y);
+            float effort = .5f + .5f * drive, back = Smooth(-u / .55f), y = p.Y;
+            v *= (1 - .18f * effort) * (1 - .42f * effort * back) * (1 + .05f * (float)Math.Sin(phase * .3f - u * 7));
+            u *= 1 + .30f * effort;
+            for (int i = 0; i < 4; i++) {
+                // The phase wraps after twenty turns, which is two whole rounds here.
+                float t = phase * .1f / (2 * (float)Math.PI) + i * .25f; t -= (float)Math.Floor(t);
+                float flank = i % 2 == 0 ? 1 : -1, way = flank * (.22f + 2 * t);
+                float cw = (float)Math.Cos(way), sw = (float)Math.Sin(way);
+                float finger = Smooth((su * cw + sv * sw - .74f) / .23f) * equator;
+                float length = amplitude * (.5f + drive) * (float)Math.Sin(Math.PI * t) * (1 + .6f * turn * flank);
+                u += cw * length * finger; v += sw * length * finger; y *= 1 - .3f * finger * (float)Math.Sin(Math.PI * t);
+            }
+            float late = rollAxis * back, cl = (float)Math.Cos(late), sl = (float)Math.Sin(late);
+            float bentU = u * cl - v * sl, bentV = u * sl + v * cl;
+            return new MorphologyPoint(bentU * cos - bentV * sin, y, bentU * sin + bentV * cos);
+        }
+
+        static float Smooth(float t)
+        {
+            t = Math.Max(0, Math.Min(1, t));
+            return t * t * (3 - 2 * t);
         }
     }
 
@@ -239,7 +248,7 @@ namespace Evolution.Presentation
         {
             float phase = (descriptor.Detail - .5f) * .28f;
             // The resting body is only uneven. MembraneDeformation adds the pseudopods that grow and retract.
-            float strength = .08f + descriptor.Protrusion * .16f;
+            float strength = .05f + descriptor.Protrusion * .10f;
             // Pseudopods spread sideways, where the world camera sees them, on broad bases
             // that end in blunt tips instead of spikes.
             return

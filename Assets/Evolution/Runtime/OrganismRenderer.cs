@@ -366,8 +366,12 @@ namespace Evolution.Runtime
                 // An amoeba has no front: it flows towards its goal while its body hardly turns.
                 bool crawls = a.Look.Shape.Family == MorphologyFamily.Amoeba && c.ColonyId == 0;
                 float course = heading;
+                if (float.IsNaN(a.Frame)) a.Course = course;
                 heading = a.Frame = float.IsNaN(a.Frame) ? heading : VisualMotion.Heading(a.Frame, heading, dt, crawls ? .3 : 16);
-                a.Aim = crawls ? CellMotion.AngleDelta(course - heading) : 0;
+                if (crawls) {
+                    float aim = CellMotion.AngleDelta(course - heading);
+                    a.Lag = VisualMotion.Lag(a.Lag, CellMotion.AngleDelta(course - a.Course), dt); a.Aim = aim; a.Course = course;
+                } else a.Aim = a.Lag = 0;
                 // The strokes of a tail rock the body from side to side.
                 if (c.ColonyId == 0 && CellMorphology.HasTail(a.Look.Shape.Family))
                     heading += .055f * a.Drive * Mathf.Sin((float)(a.Phase % (2 * System.Math.PI)) + 1);

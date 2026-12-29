@@ -24,7 +24,8 @@ Shader "Evolution/CellMembrane"
             UNITY_DEFINE_INSTANCED_PROP(float4, _Cavity)
             // Taper, arc and shift of the body, then the length of its hairs. Their density is in _Interior.w.
             UNITY_DEFINE_INSTANCED_PROP(float4, _Shape)
-            // Thrust, steering, then the roll of a spiral or the way of an amoeba, and the roll axis or the length of a tail.
+            // Thrust, steering, then the roll of a spiral or the way of an amoeba,
+            // and the roll axis, the lag of an amoeba's rear or the length of a tail.
             UNITY_DEFINE_INSTANCED_PROP(float4, _Motion)
         UNITY_INSTANCING_BUFFER_END(Props)
 
@@ -40,10 +41,26 @@ Shader "Evolution/CellMembrane"
         static const float SpiralBody = 5;
 
         // Matches MembraneDeformation.Apply for picking and attachment sockets.
-        float Facing(float2 side, float direction) {
-            float facing = .5 + .5 * dot(side, float2(cos(direction), sin(direction)));
-            facing *= facing; facing *= facing; facing *= facing;
-            return facing * facing;
+        float3 Crawl(float3 p, float4 pulse, float4 motion) {
+            float2 ahead = float2(cos(motion.z), sin(motion.z));
+            float2 q = float2(dot(p.xz, ahead), p.z * ahead.x - p.x * ahead.y);
+            float across = length(q), drive = motion.x;
+            float2 side = across > .001 ? q / across : float2(1, 0);
+            float equator = across * across / max(.000001, dot(p, p));
+            float effort = .5 + .5 * drive, back = smoothstep(0, 1, -q.x / .55);
+            q.y *= (1 - .18 * effort) * (1 - .42 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
+            q.x *= 1 + .30 * effort;
+            for (int i = 0; i < 4; i++) {
+                float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * t);
+                float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.22 + 2 * t);
+                float2 finger = float2(cos(way), sin(way));
+                float reach = smoothstep(0, 1, (dot(side, finger) - .74) / .23) * equator;
+                q += finger * (reach * pulse.y * (.5 + drive) * grown * (1 + .6 * motion.y * flank));
+                p.y *= 1 - .3 * reach * grown;
+            }
+            float late = motion.w * back;
+            q = float2(q.x * cos(late) - q.y * sin(late), q.x * sin(late) + q.y * cos(late));
+            return float3(q.x * ahead.x - q.y * ahead.y, p.y, q.x * ahead.y + q.y * ahead.x);
         }
 
         float3 PulsePoint(float3 p, float4 pulse, float4 shape, float4 motion) {
@@ -51,22 +68,10 @@ Shader "Evolution/CellMembrane"
                 float s = sin(motion.z), c = cos(motion.z), y = p.y - motion.w;
                 p.yz = float2(motion.w + y * c - p.z * s, y * s + p.z * c);
             }
-            float radial = 1;
-            if (pulse.y > 0) {
-                float horizontal = dot(p.xz, p.xz), drive = motion.x, turn = motion.y;
-                float2 side = horizontal > .000001 ? p.xz / sqrt(horizontal) : float2(1, 0);
-                float equator = horizontal / max(.000001, dot(p, p));
-                float swing = .5 + .5 * sin(pulse.x * .15), lead = .3 + 2.2 * drive, rest = .55 - .35 * drive;
-                float reach = lead * swing * (1 + .5 * turn) * Facing(side, motion.z + .38 + .9 * max(0, turn))
-                    + lead * (1 - swing) * (1 - .5 * turn) * Facing(side, motion.z - .38 + .9 * min(0, turn))
-                    + rest * (.5 + .5 * sin(pulse.x * .05 + 1)) * Facing(side, 2.1 + .5 * sin(pulse.x * .05))
-                    + rest * (.5 + .5 * sin(pulse.x * .10 + 4)) * Facing(side, 4.4 + .5 * sin(pulse.x * .05 + 2));
-                float behind = .5 - .5 * dot(side, float2(cos(motion.z), sin(motion.z)));
-                radial += equator * (pulse.y * (reach - .25) - .20 * drive * behind * behind);
-            }
+            if (pulse.y > 0) p = Crawl(p, pulse, motion);
             float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
-            float x = p.x * radial, wide = pinch * (1 + shape.x * x);
-            return float3(x, p.y * wide, p.z * radial * wide + shape.z - shape.y * x * x);
+            float wide = pinch * (1 + shape.x * p.x);
+            return float3(p.x, p.y * wide, p.z * wide + shape.z - shape.y * p.x * p.x);
         }
 
         // Undo the arc and the taper, so that the contents follow the bent body.
