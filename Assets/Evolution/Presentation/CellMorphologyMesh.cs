@@ -98,8 +98,8 @@ namespace Evolution.Presentation
                 float t = phase * .1f / (2 * (float)Math.PI) + i * .25f; t -= (float)Math.Floor(t);
                 float flank = i % 2 == 0 ? 1 : -1, way = flank * (.12f + 2.1f * t);
                 float cw = (float)Math.Cos(way), sw = (float)Math.Sin(way);
-                float grown = (float)Math.Sin(Math.PI * Math.Sqrt(t)), tip = Math.Max(0, (su * cw + sv * sw - .74f) / .26f);
-                float finger = tip * tip * (2 - tip) * equator; // A round tip on a broad foot.
+                float grown = (float)Math.Sin(Math.PI * Math.Sqrt(t)), tip = Math.Max(0, (su * cw + sv * sw - .66f) / .34f);
+                float finger = tip * tip * (2.5f - 1.5f * tip) * equator; // A round tip on a broad foot.
                 float length = amplitude * (.5f + drive) * grown * (1 + .6f * turn * flank);
                 u += cw * length * finger; v += sw * length * finger; y *= 1 - .25f * finger * grown;
             }
@@ -138,17 +138,9 @@ namespace Evolution.Presentation
 
             switch (descriptor.Family) {
                 case MorphologyFamily.Amoeba:
-                    // An uneven cell body with several broad, tapered pseudopods.
-                    // The protrusions are part of the closed skin, not detached decorative meshes.
-                    // Whole angular harmonics keep the membrane continuous where the last sector meets the first.
-                    float asymmetry = 1 + .075f * (float)Math.Sin(2 * azimuth + .5f + 1.1f * t)
-                        + .052f * (float)Math.Cos(3 * azimuth - 1.2f * t);
-                    float pseudopods = PseudopodExtension(descriptor, polar, azimuth);
-                    float stretch = asymmetry + pseudopods;
-                    // The polar caps are single shared vertices. Fade axial deformation to
-                    // zero there, while retaining the full radial extension of each pseudopod.
-                    x *= 1 + (stretch - 1) * radius;
-                    radius *= stretch;
+                    // The resting body is a slightly uneven drop. MembraneDeformation adds the pseudopods.
+                    float uneven = Unevenness(descriptor, t, radius * horizontal);
+                    x *= uneven; radius *= uneven;
                     break;
                 case MorphologyFamily.Ciliate:
                     width = 1.07f - .29f * t;
@@ -245,31 +237,15 @@ namespace Evolution.Presentation
 
         static float CapsuleRadius(float axial, int exponent) => (float)Math.Sqrt(1 - Math.Pow(Math.Abs(axial), exponent));
 
-        static float PseudopodExtension(MorphologyDescriptor descriptor, float polar, float azimuth)
+        // A function of the direction alone, so the skin stays smooth over the poles of the mesh.
+        static float Unevenness(MorphologyDescriptor descriptor, float x, float z)
         {
-            float phase = (descriptor.Detail - .5f) * .28f;
-            // The resting body is only uneven. MembraneDeformation adds the pseudopods that grow and retract.
-            float strength = .02f + descriptor.Protrusion * .04f;
-            // Pseudopods spread sideways, where the world camera sees them, on broad bases
-            // that end in blunt tips instead of spikes.
-            return
-                Lobe(polar, azimuth, .70f + phase, 1.30f, .46f, .40f, strength * 1.02f) +
-                Lobe(polar, azimuth, 1.88f - phase * .4f, 1.80f, .40f, .46f, strength * .74f) +
-                Lobe(polar, azimuth, 1.38f + phase * .6f, 4.50f, .48f, .54f, strength * .96f) +
-                Lobe(polar, azimuth, 2.52f, 4.95f - phase, .40f, .36f, strength * .92f);
-        }
-
-        static float Lobe(float polar, float azimuth, float centerPolar, float centerAzimuth,
-            float sigmaPolar, float sigmaAzimuth, float amplitude)
-        {
-            float around = azimuth - centerAzimuth;
-            while (around > Pi) around -= Tau;
-            while (around < -Pi) around += Tau;
-            around *= (float)Math.Sin(centerPolar);
-            float along = polar - centerPolar;
-            float distance = along * along / (sigmaPolar * sigmaPolar)
-                + around * around / (sigmaAzimuth * sigmaAzimuth);
-            return amplitude * (float)Math.Exp(-1.6 * Math.Pow(distance, 1.4));
+            float strength = .06f + descriptor.Protrusion * .10f, way = descriptor.Detail * 2, sum = 1;
+            for (int i = 0; i < 3; i++) {
+                float angle = way + i * 2.2f;
+                sum += strength * (1 - .2f * i) * (float)Math.Exp(3 * (x * Math.Cos(angle) + z * Math.Sin(angle) - 1));
+            }
+            return sum;
         }
 
         public static MorphologyMesh Build(MorphologyDescriptor descriptor, bool detailed)

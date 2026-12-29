@@ -35,7 +35,7 @@ namespace Evolution.Presentation
             return (Shape.Taper / halfLength, bent / (halfLength * halfLength), bent * .5f);
         }
 
-        public float PseudopodAmplitude(float activity) => Shape.Family == MorphologyFamily.Amoeba ? .34f + Shape.Protrusion * .40f + activity * .04f : 0;
+        public float PseudopodAmplitude(float activity) => Shape.Family == MorphologyFamily.Amoeba ? .32f + Shape.Protrusion * .36f + activity * .04f : 0;
 
         // Thrust, steering, then the roll of a spiral or the direction in which an amoeba crawls,
         // and the axis of that roll, the lag of the amoeba's rear or the length of a tail.

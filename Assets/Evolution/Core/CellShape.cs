@@ -29,7 +29,7 @@ namespace Evolution.Core
             // A stiff wall keeps a cell straight.
             float bend = Lean(genes.RolePattern) * .28f * length * (1 - .6f * Unit(genes.Membrane)) * Suppleness(family);
             return new CellShape(family, length, height * (.84f + .32f * Unit(genes.Membrane)), width,
-                bend, Lean(genes.Transport) * .40f);
+                bend, family == MorphologyFamily.Amoeba ? 0 : Lean(genes.Transport) * .40f);
         }
 
         // From -1 to 1, steepest around the middle, so that small mutations already show.
@@ -43,7 +43,7 @@ namespace Evolution.Core
         {
             switch (family) {
                 case MorphologyFamily.CurvedRod: return .2f; // Already bent: more would leave the solid outline.
-                case MorphologyFamily.Amoeba: return .4f;
+                case MorphologyFamily.Amoeba: return 0; // It has no lasting front to bend or to widen.
                 case MorphologyFamily.Coccus: case MorphologyFamily.Diatom: return .6f;
                 case MorphologyFamily.Spiral: return .7f;
                 default: return 1;
@@ -67,7 +67,7 @@ namespace Evolution.Core
         public static void Dimensions(MorphologyFamily family, out float length, out float height, out float width)
         {
             switch (family) {
-                case MorphologyFamily.Amoeba: length = 1.24f; height = .58f; width = 1.12f; break;
+                case MorphologyFamily.Amoeba: length = 1.18f; height = .56f; width = 1.05f; break;
                 case MorphologyFamily.Ciliate: length = 1.82f; height = .61f; width = .82f; break;
                 case MorphologyFamily.Flagellate: length = 1.66f; height = .58f; width = .68f; break;
                 case MorphologyFamily.Rod: length = 1.7f; height = .47f; width = .49f; break;

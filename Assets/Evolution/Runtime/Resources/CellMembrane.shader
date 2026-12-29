@@ -54,7 +54,7 @@ Shader "Evolution/CellMembrane"
                 float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * sqrt(t));
                 float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.12 + 2.1 * t);
                 float2 finger = float2(cos(way), sin(way));
-                float tip = max(0, (dot(side, finger) - .74) / .26), reach = tip * tip * (2 - tip) * equator;
+                float tip = max(0, (dot(side, finger) - .66) / .34), reach = tip * tip * (2.5 - 1.5 * tip) * equator;
                 q += finger * (reach * pulse.y * (.5 + drive) * grown * (1 + .6 * motion.y * flank));
                 p.y *= 1 - .25 * reach * grown;
             }
