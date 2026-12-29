@@ -8,7 +8,7 @@ namespace Evolution.Runtime
     {
         GUISkin hudSkin;
         Texture2D panelTexture;
-        GUIStyle panelStyle, headerStyle, titleStyle, hintStyle, markerStyle;
+        GUIStyle panelStyle, headerStyle, titleStyle, hintStyle, markerStyle, recordStyle;
         Vector2 selectionScroll, environmentScroll;
         bool showEnvironment, showGenes, confirmRestart, showGoals, showJournal;
         bool inspectionToggleRequested;
@@ -16,7 +16,7 @@ namespace Evolution.Runtime
         float UiWidth => Screen.width / UiScale;
         float UiHeight => Screen.height / UiScale;
         Rect TopPanel => new Rect(20, 16, UiWidth - 40, 72);
-        Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || DirectControl && showGoals || showJournal ? 740 : 194, UiHeight - 210));
+        Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || DirectControl && showGoals || showJournal ? 740 : ShowLifeChart ? 340 : 194, UiHeight - 210));
         Rect RightPanel => new Rect(UiWidth - 360, 98, 340, Mathf.Min(selectedId == 0 && !Journey.Active ? 180 : ShowCard ? 280 : showSelectionDetails ? 740 : 570, UiHeight - (showHelp ? 254 : 210)));
         Rect BottomPanel => new Rect(20, UiHeight - (showHelp ? 140 : 92), UiWidth - 40, showHelp ? 124 : 76);
         bool PointerOverUI(Vector3 pointer)
@@ -47,6 +47,7 @@ namespace Evolution.Runtime
             titleStyle.normal.textColor = new Color(.55f, 1, .84f);
             hintStyle = new GUIStyle(hudSkin.label) { fontSize = 15,margin=new RectOffset(2,2,2,2) };
             hintStyle.normal.textColor = new Color(.53f, .72f, .78f);
+            recordStyle = new GUIStyle(hudSkin.button) { fontSize = 15, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(8, 8, 5, 5) };
             markerStyle=new GUIStyle(hintStyle) { alignment=TextAnchor.MiddleCenter,wordWrap=false,fontSize=14 };
             markerStyle.normal.textColor=new Color(.9f,.97f,.93f);
         }
@@ -95,6 +96,7 @@ namespace Evolution.Runtime
             GUILayout.BeginArea(LeftPanel, panelStyle);
             BeginPanelScroll(ref environmentScroll, LeftPanel);
             GUILayout.Label(GameText.Format(TextKey.PopulationShort, simulation.Count, simulation.ColonyCount), titleStyle);
+            if (ShowLifeChart) DrawLifeChart();
             if (OceanGraphicsQuality.Available && GUILayout.Button(GameText.Get(OceanGraphicsQuality.PerformanceMode
                 ? TextKey.GraphicsPerformance : TextKey.GraphicsQuality))) OceanGraphicsQuality.Toggle();
             if (GUILayout.Button(GameText.Get(showEnvironment ? TextKey.CloseEnvironment : TextKey.Environment))) showEnvironment = !showEnvironment;
@@ -234,23 +236,35 @@ namespace Evolution.Runtime
         static readonly TextKey[] ActivityKeys = { TextKey.ActivityWander, TextKey.ActivityFeed, TextKey.ActivityHunt, TextKey.ActivityFlee };
         void DrawJournal()
         {
-            if (simulation.Journal.Count == 0) GUILayout.Label(GameText.Get(TextKey.JournalEmpty), hintStyle);
+            GUILayout.Label(GameText.Get(simulation.Journal.Count == 0 ? TextKey.JournalEmpty : TextKey.JournalPlaceHint), hintStyle);
+            uint seed = unchecked((uint)Seed);
             for (int i = 0; i < Mathf.Min(12, simulation.Journal.Count); i++) {
-                var e = simulation.Journal.GetRecent(i); float seconds = e.Tick * activeSettings.StepSeconds;
+                var e = simulation.Journal.GetRecent(i);
                 switch (e.Kind) {
-                    case EvolutionRecordKind.Climate: GUILayout.Label(GameText.Format(TextKey.JournalClimate, seconds, GameText.Get(EventKeys[e.Subject])), hintStyle); break;
-                    case EvolutionRecordKind.ClimateEnded: GUILayout.Label(GameText.Format(TextKey.JournalClimateEnded, seconds, GameText.Get(EventKeys[e.Subject])), hintStyle); break;
-                    case EvolutionRecordKind.StrategyAppeared: GUILayout.Label(GameText.Format(TextKey.JournalStrategy, seconds, GameText.Get(StrategyKeys[e.Subject])), hintStyle); break;
+                    case EvolutionRecordKind.Climate: DrawRecord(e, GameText.Format(TextKey.JournalClimate, GameText.Get(EventKeys[e.Subject]))); break;
+                    case EvolutionRecordKind.ClimateEnded: DrawRecord(e, GameText.Format(TextKey.JournalClimateEnded, GameText.Get(EventKeys[e.Subject]))); break;
+                    case EvolutionRecordKind.StrategyAppeared: DrawRecord(e, GameText.Format(TextKey.JournalStrategy, GameText.Get(StrategyKeys[e.Subject]))); break;
                     case EvolutionRecordKind.Adaptation:
                         for (int bit = 0; bit < MutationKeys.Length; bit++) if ((e.Value & (1 << bit)) != 0)
-                            GUILayout.Label(GameText.Format(TextKey.JournalAdaptation, seconds, e.Subject, GameText.Get(MutationKeys[bit])), hintStyle);
+                            DrawRecord(e, GameText.Format(TextKey.JournalAdaptation, GameText.LineageName(e.Subject, seed), GameText.Get(MutationKeys[bit])));
                         break;
-                    case EvolutionRecordKind.LineageGrowth: GUILayout.Label(GameText.Format(TextKey.JournalGrowth, seconds, e.Subject, e.Value), hintStyle); break;
-                    case EvolutionRecordKind.LineageExtinct: GUILayout.Label(GameText.Format(TextKey.JournalExtinct, seconds, e.Subject), hintStyle); break;
-                    case EvolutionRecordKind.PopulationBoom: GUILayout.Label(GameText.Format(TextKey.JournalBoom, seconds, e.Value), hintStyle); break;
-                    case EvolutionRecordKind.PopulationDecline: GUILayout.Label(GameText.Format(TextKey.JournalDecline, seconds, e.Value), hintStyle); break;
-                    case EvolutionRecordKind.Predation: GUILayout.Label(GameText.Format(TextKey.JournalPredation, seconds, e.Subject, e.Value), hintStyle); break;
+                    case EvolutionRecordKind.LineageGrowth: DrawRecord(e, GameText.Format(TextKey.JournalGrowth, GameText.LineageName(e.Subject, seed), e.Value)); break;
+                    case EvolutionRecordKind.LineageExtinct: DrawRecord(e, GameText.Format(TextKey.JournalExtinct, GameText.LineageName(e.Subject, seed))); break;
+                    case EvolutionRecordKind.PopulationBoom: DrawRecord(e, GameText.Format(TextKey.JournalBoom, e.Value)); break;
+                    case EvolutionRecordKind.PopulationDecline: DrawRecord(e, GameText.Format(TextKey.JournalDecline, e.Value)); break;
+                    case EvolutionRecordKind.Predation:
+                        DrawRecord(e, GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed))); break;
                 }
+            }
+        }
+        void DrawRecord(EvolutionRecord e, string text)
+        {
+            int seconds = (int)(e.Tick * activeSettings.StepSeconds);
+            string time = $"{seconds / 60}:{seconds % 60:00}";
+            if (!e.HasPlace) GUILayout.Label(GameText.Format(TextKey.JournalLine, time, text), hintStyle);
+            else if (GUILayout.Button(GameText.Format(TextKey.JournalLine, time, text), recordStyle)) {
+                ObserveWorld();
+                rig.FocusOn(new Vector3(e.X, .54f, e.Z), false, 14);
             }
         }
         static readonly TextKey[] LifeKeys = { TextKey.LifeUnfed, TextKey.LifeLight, TextKey.LifeMinerals, TextKey.LifeRemains, TextKey.LifePrey };

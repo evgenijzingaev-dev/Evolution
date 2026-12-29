@@ -184,6 +184,20 @@ namespace Evolution.Tests
             for (int i = 0; i < s.Journal.Count; i++) extinct |= s.Journal.GetRecent(i).Kind == EvolutionRecordKind.LineageExtinct;
             Assert.IsTrue(extinct); Assert.AreEqual(0,s.Births);
         }
+        [Test] public void LocalJournalRecordsPointToTheirPlace()
+        {
+            var cfg = Config(); cfg.MaxAge = .1f;
+            var s = new Simulation(cfg, 7, new[] {Founder(Genes(), 3, 15)});
+            for (int i = 0; i < 101 / cfg.StepSeconds / 20; i++) s.Step();
+            bool extinct = false;
+            for (int i = 0; i < s.Journal.Count; i++) {
+                var record = s.Journal.GetRecent(i);
+                if (record.Kind != EvolutionRecordKind.LineageExtinct) continue;
+                extinct = true; Assert.IsTrue(record.HasPlace);
+                Assert.AreEqual(3, record.X, .5f); Assert.AreEqual(15, record.Z, .5f);
+            }
+            Assert.IsTrue(extinct);
+        }
         [Test] public void FullEcosystemReplayIncludesCellsPredationResourcesAndJournal()
         {
             var cfg = Config(); cfg.OceanZones = cfg.NaturalEvents = true; cfg.InitialPopulation = 24;

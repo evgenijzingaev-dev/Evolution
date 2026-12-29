@@ -41,6 +41,27 @@ namespace Evolution.Tests
             Assert.Greater(world.Births, 0);
             for (int i = 0; i < world.Count; i++) if (world.GetCell(i).Age == 0) Assert.AreEqual(0, world.GetCell(i).Diet.Total);
         }
+        [Test] public void TheChartKeepsTheWholeHistoryInBoundedMemory()
+        {
+            // One census every tick; far more of them than the chart can store.
+            var cfg = new SimulationConfig { Ecosystem = true, Capacity = 4, InitialPopulation = 0, GridSize = 4, WorldSize = 20,
+                MutationProbability = 0, StepSeconds = 5, MaxAge = 100000 };
+            var world = new Simulation(cfg, 1, new Cell[0]); var history = world.LifeHistory;
+            Assert.AreEqual(1, history.Length);
+            for (int i = 0; i < 1000; i++) {
+                world.Step();
+                Assert.LessOrEqual(history.Length, LifeHistory.Capacity);
+            }
+            Assert.GreaterOrEqual(history.Length, LifeHistory.Capacity / 2);
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => history.Get(history.Length, Livelihood.Light));
+            cfg.StepSeconds = .05f; cfg.Capacity = 8;
+            world = new Simulation(cfg, 1, new[] { Healthy(), Healthy() });
+            Assert.AreEqual(2, world.LifeHistory.Get(0, Livelihood.Unfed));
+            for (int i = 0; i < 101; i++) world.Step();
+            int fed = 0;
+            for (int kind = 1; kind < LifeHistory.Kinds; kind++) fed += world.LifeHistory.Now((Livelihood)kind);
+            Assert.Greater(fed, 0);
+        }
         [Test] public void EveryStarterLineageHasItsOwnStableName([Values(3u, 7u, 42u)] uint seed)
         {
             var names = new HashSet<string>();

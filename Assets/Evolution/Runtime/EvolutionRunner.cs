@@ -283,7 +283,7 @@ namespace Evolution.Runtime
         {
             organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
-            Destroy(panelTexture); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
+            Destroy(panelTexture); Destroy(chart); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
         }
     }
 }
