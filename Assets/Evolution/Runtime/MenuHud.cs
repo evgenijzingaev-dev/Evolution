@@ -32,12 +32,16 @@ namespace Evolution.Runtime
             menuOpen = false; worldStarted = true; hintDistance = rig.Distance;
             clock.ChangePace();
         }
+        float menuHeight = 330;
         void DrawMenu()
         {
-            GUILayout.BeginArea(new Rect(UiWidth * .5f - 230, UiHeight * .5f - 210, 460, 420), panelStyle);
+            GUILayout.BeginArea(new Rect(UiWidth * .5f - 230, (UiHeight - menuHeight) * .5f, 460, menuHeight), panelStyle);
+            GUILayout.BeginVertical();
             GUILayout.Label(GameText.Get(TextKey.Title), titleStyle);
             GUILayout.Space(8);
             if (menuSettings) DrawSettings(); else DrawMenuButtons();
+            GUILayout.EndVertical();
+            if (Event.current.type == EventType.Repaint) menuHeight = Mathf.Ceil(GUILayoutUtility.GetLastRect().height) + panelStyle.padding.vertical + 4;
             GUILayout.EndArea();
         }
         void DrawMenuButtons()
@@ -72,7 +76,7 @@ namespace Evolution.Runtime
                 else Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
             }
             if (GUILayout.Button(GameText.Get(TextKey.HintsAgain))) SetHint(0);
-            GUILayout.FlexibleSpace();
+            GUILayout.Space(8);
             if (!GUILayout.Button(GameText.Get(TextKey.MenuBack), GUILayout.Height(40))) return;
             menuSettings = false;
             PlayerPrefs.SetFloat(MusicPreference, MusicVolume); PlayerPrefs.SetFloat(SoundPreference, SoundVolume); PlayerPrefs.Save();
