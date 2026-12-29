@@ -19,7 +19,7 @@ namespace Evolution.Presentation
             Shape = shape; Variant = CellMorphology.Variant(shape); Mesh = CellMorphology.DescribeVariant(Variant);
             ScaleX = shape.Length / Mesh.Length; ScaleY = shape.Height / Mesh.Height; ScaleZ = shape.Width / Mesh.Width;
             halfLength = Mesh.Length * .5f; depth = shape.Arc / ScaleZ;
-            suppleness = shape.Family == MorphologyFamily.Amoeba ? 0 : .17f * (1 - .6f * genes.Membrane) * shape.Length / ScaleZ;
+            suppleness = shape.Family == MorphologyFamily.Amoeba ? 0 : (shape.Family == MorphologyFamily.Ciliate ? .05f : .17f) * (1 - .6f * genes.Membrane) * shape.Length / ScaleZ;
             rollAxis = -CellMorphology.SpiralLift(Mesh);
             // Ciliates earn a denser coat by a stronger uptake and lose it gradually, rods by stickiness.
             bool ciliate = shape.Family == MorphologyFamily.Ciliate;

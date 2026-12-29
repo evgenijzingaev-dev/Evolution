@@ -48,14 +48,14 @@ Shader "Evolution/CellMembrane"
             float2 side = across > .001 ? q / across : float2(1, 0);
             float equator = across * across / max(.000001, dot(p, p));
             float effort = .5 + .5 * drive, back = smoothstep(0, 1, .3 - q.x / .8);
-            q.y *= (1 - .18 * effort) * (1 - .30 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
-            q.x *= 1 + .30 * effort;
+            q.y *= (1 - .18 * effort - .12 * drive) * (1 - .30 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
+            q.x *= 1 + .30 * effort + .18 * drive;
             for (int i = 0; i < 4; i++) {
                 float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * sqrt(t));
                 float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.12 + 2.1 * t);
                 float2 finger = float2(cos(way), sin(way));
                 float tip = max(0, (dot(side, finger) - .66) / .34), reach = tip * tip * (2.5 - 1.5 * tip) * equator;
-                q += finger * (reach * pulse.y * (.5 + drive) * grown * (1 + .6 * motion.y * flank));
+                q += finger * (reach * pulse.y * (.5 + drive) * (index * (3 - index) < .5 ? 1.3 : .6) * grown * (1 + .6 * motion.y * flank));
                 p.y *= 1 - .25 * reach * grown;
             }
             float late = motion.w * back;
