@@ -5,6 +5,9 @@ namespace Evolution.Localization
 {
     public enum TextKey
     {
+        LineageWords, LineageNamed, LineageNumbered, CardIdentity, CardMore,
+        LifeUnfed, LifeLight, LifeMinerals, LifeRemains, LifePrey, LifeLine,
+        ProblemNone, ProblemPredator, ProblemToxins, ProblemTemperature, ProblemDarkness, ProblemHunger, ProblemGrowing,
         NaturalColors, NaturalLegend, StyleIdentity, StyleSoloIdentity, SourceAndDrain,
         DietHunter, DietSunlight, DietOrganicGuide, DietGeneralGuide, DivisionDeficit,
         KeyAttack, KeyDefend, KeyBoost, KeyDivide, AbilityHint, ActionSated, ActionNoPrey, ActionApproach,
@@ -43,6 +46,24 @@ namespace Evolution.Localization
     {
         public static TextCatalog Russian { get; } = new TextCatalog(CultureInfo.GetCultureInfo("ru-RU"),
             new Dictionary<TextKey, string> {
+                [TextKey.LineageWords] = "Роса Искра Волна Ива Янтарь Мята Комета Ракушка Туман Жемчуг Клевер Льдинка Заря Перо Омут Капля Осока Луч Прилив Мох Вьюнок Галька Зыбь Лотос Пена Иней Ручей Тина Коралл Бриз Лилия Звезда",
+                [TextKey.LineageNamed] = "Линия {0}",
+                [TextKey.LineageNumbered] = "Линия {0} {1}",
+                [TextKey.CardIdentity] = "Клетка № {0} · поколение {1}",
+                [TextKey.CardMore] = "Подробности и гены",
+                [TextKey.LifeUnfed] = "Ещё ничего не съела",
+                [TextKey.LifeLight] = "Живёт за счёт света",
+                [TextKey.LifeMinerals] = "Живёт за счёт минералов в воде",
+                [TextKey.LifeRemains] = "Живёт за счёт органических остатков",
+                [TextKey.LifePrey] = "Живёт охотой",
+                [TextKey.LifeLine] = "{0}. {1}.",
+                [TextKey.ProblemNone] = "Ничего не мешает",
+                [TextKey.ProblemPredator] = "Мешает хищник",
+                [TextKey.ProblemToxins] = "Мешают токсины",
+                [TextKey.ProblemTemperature] = "Мешает температура воды",
+                [TextKey.ProblemDarkness] = "Мешает темнота",
+                [TextKey.ProblemHunger] = "Не хватает пищи",
+                [TextKey.ProblemGrowing] = "Ещё растёт",
                 [TextKey.NaturalColors] = "Цвет организмов: естественный",
                 [TextKey.NaturalLegend] = "Пигмент, пластиды, панцирь и форма отражают наследуемые признаки. Научные режимы окраски доступны этой же кнопкой.",
                 [TextKey.StyleIdentity] = "{0} · роль: {1}",
@@ -362,6 +383,16 @@ namespace Evolution.Localization
         public static TextCatalog Current { get; set; } = Russian;
         public static string Get(TextKey key) => Current.Get(key);
         public static string Format(TextKey key, params object[] args) => Current.Format(key, args);
+        // Different worlds shuffle the names; inside one world a name repeats only with a number.
+        public static string LineageName(int lineageId, uint seed)
+        {
+            var words = Get(TextKey.LineageWords).Split(' ');
+            int index = System.Math.Max(0, lineageId - 1), round = index / words.Length;
+            // An odd step visits every word once, because their number is a power of two.
+            long step = 2 * (seed % 16) + 1, start = seed / 16 % words.Length;
+            string word = words[(int)((start + index % words.Length * step) % words.Length)];
+            return round == 0 ? Format(TextKey.LineageNamed, word) : Format(TextKey.LineageNumbered, word, round + 1);
+        }
     }
 }
 
