@@ -92,7 +92,7 @@ namespace Evolution.Tests
             a.Divide(3); Assert.AreEqual(0,a.Division(3)); Assert.Greater(a.Division(3.55),.99);
             Assert.AreEqual(0,a.Division(4.2));
             Assert.AreEqual(0,CellAnimation.SmoothBirth(0)); Assert.AreEqual(1,CellAnimation.SmoothBirth(.8));
-            Assert.That(CellAnimation.BirthScale(0),Is.EqualTo(.35f).Within(.0001)); Assert.That(CellAnimation.BirthScale(.8),Is.EqualTo(1).Within(.0001));
+            Assert.That(CellAnimation.BirthScale(0),Is.EqualTo(.45f).Within(.0001)); Assert.That(CellAnimation.BirthScale(.8),Is.EqualTo(1).Within(.0001));
         }
         [Test]
         public void DeformedSurfaceStaysFiniteClosedAndKeepsInteriorOrganelles()

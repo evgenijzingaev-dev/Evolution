@@ -53,7 +53,7 @@ namespace Evolution.Core
             return (Math.Max(length, width) + side) * g.Size;
         }
         // Free distance between two outlines; negative when they overlap. The normal points from b to a.
-        internal static float Gap(in CellBody a, in CellBody b, float dx, float dz, out float nx, out float nz)
+        public static float Gap(in CellBody a, in CellBody b, float dx, float dz, out float nx, out float nz)
         {
             dx += a.OffsetX - b.OffsetX; dz += a.OffsetZ - b.OffsetZ;
             // Closest points of the segments d + s*a and t*b, with s and t in [-1, 1].
@@ -72,6 +72,14 @@ namespace Evolution.Core
             }
             nx /= distance; nz /= distance;
             return gap;
+        }
+        // Point of cell a that faces cell b most closely, relative to the position of a.
+        public static void ContactPoint(in Cell a, in Cell b, float world, out float x, out float z)
+        {
+            var body = Of(a);
+            Gap(body, Of(b), Observation.PeriodicDelta(a.X - b.X, world), Observation.PeriodicDelta(a.Z - b.Z, world), out float nx, out float nz);
+            float end = nx * body.AxisX + nz * body.AxisZ > 0 ? -1 : 1;
+            x = body.OffsetX + end * body.AxisX - nx * body.Radius; z = body.OffsetZ + end * body.AxisZ - nz * body.Radius;
         }
         // Bodies are solid, so adhesion reaches a little beyond the membrane.
         public static float TouchGap(in Genome a, in Genome b) => .05f * (a.Size + b.Size);
