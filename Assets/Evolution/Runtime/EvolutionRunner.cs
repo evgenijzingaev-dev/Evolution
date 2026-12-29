@@ -102,6 +102,7 @@ namespace Evolution.Runtime
             StartSaves();
             StartMenu();
             StartMorphologyCapture();
+            StartSoak();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
@@ -298,6 +299,7 @@ namespace Evolution.Runtime
         }
         void OnDestroy()
         {
+            Application.logMessageReceived -= CountSoakErrors;
             organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
             Destroy(panelTexture); Destroy(chart); Destroy(regionMap); Destroy(ringMaterial); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
