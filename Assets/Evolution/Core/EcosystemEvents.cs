@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Evolution.Core
 {
     public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom }
-    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation }
+    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened }
     public struct EvolutionRecord
     {
         public long Tick;
@@ -44,6 +44,7 @@ namespace Evolution.Core
     }
     public sealed partial class Simulation
     {
+        public RegionProgress Regions { get; } = new RegionProgress();
         public LifeHistory LifeHistory { get; } = new LifeHistory();
         public EvolutionJournal Journal { get; } = new EvolutionJournal();
         public NaturalEvent ActiveEvent { get; private set; }
@@ -56,6 +57,7 @@ namespace Evolution.Core
         readonly Dictionary<int, int> censusCounts = new Dictionary<int, int>();
         readonly Dictionary<int, (float X, float Z)> lineagePlaces = new Dictionary<int, (float X, float Z)>(); // One member of each lineage.
         readonly Dictionary<int, int> adaptationMasks = new Dictionary<int, int>();
+        const float CensusSeconds = 5;
         RandomSource climateRandom;
         long eventStartTick, eventEndTick, nextEventTick, nextCensusTick;
         int seenStrategies, lastPopulation;
@@ -139,9 +141,22 @@ namespace Evolution.Core
                 if (Count < lastPopulation * .65f) Journal.Add(Tick, EvolutionRecordKind.PopulationDecline, 0, Count);
             }
             LifeHistory.Take(cells, Count);
+            SurveyRegions();
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
-            nextCensusTick = Tick + Math.Max(1, (long)(5 / config.StepSeconds));
+            nextCensusTick = Tick + Math.Max(1, (long)(CensusSeconds / config.StepSeconds));
+        }
+        public float FogAt(float x, float z) => config.OceanZones && config.Ecosystem
+            ? RegionMap.Fog(x, z, config.WorldSize, Regions[WorldRegion.Depths].Open, Regions[WorldRegion.OrganicFloor].Open) : 0;
+        void SurveyRegions()
+        {
+            float seconds = Tick == 0 ? 0 : CensusSeconds;
+            var opened = Regions.Survey(cells, Count, config.WorldSize, seconds, Tick);
+            if (opened == WorldRegion.Shallows) return;
+            for (int i = 0; i < Count; i++) if (cells[i].BirthRegion == opened && cells[i].RegionGenerations >= RegionProgress.SettledGenerations
+                && RegionMap.At(cells[i].X, cells[i].Z, config.WorldSize) == opened) {
+                Journal.AddAt(cells[i].X, cells[i].Z, Tick, EvolutionRecordKind.RegionOpened, cells[i].LineageId, (int)opened); break;
+            }
         }
         void RecordAdaptation(in Cell parent, in Cell child)
         {

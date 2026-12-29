@@ -75,7 +75,7 @@ namespace Evolution.Runtime
             GUILayout.BeginArea(new Rect(UiWidth * .5f - 220, UiHeight * .5f - 130, 440, 260), panelStyle);
             GUILayout.Label(GameText.Get(TextKey.Title), titleStyle);
             int minutes = (int)(offeredWorld.Tick * offeredWorld.StepSeconds / 60);
-            GUILayout.Label(GameText.Format(TextKey.SavedWorld, minutes, offeredWorld.Count));
+            GUILayout.Label(GameText.Format(TextKey.SavedWorld, minutes, GameText.Count(offeredWorld.Count, TextKey.CellForms)));
             GUILayout.FlexibleSpace();
             bool resume = GUILayout.Button(GameText.Get(TextKey.ContinueWorld), GUILayout.Height(48));
             bool fresh = GUILayout.Button(GameText.Get(TextKey.NewWorld));

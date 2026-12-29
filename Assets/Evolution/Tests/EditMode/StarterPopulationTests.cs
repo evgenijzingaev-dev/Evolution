@@ -53,13 +53,8 @@ namespace Evolution.Tests
         {
             var config = Config(1024).WithScarceFood(); config.MutationProbability = 0; config.NaturalEvents = false;
             var light = StarterPopulation.Create(config, 42); var dark = (Cell[])light.Clone();
-            float x = 0, z = 0, least = float.MaxValue;
-            for (int i = 0; i < 576; i++) {
-                float px = i % 24 * 5, pz = i / 24 * 5;
-                var place = OceanEnvironment.Sample(px, pz, 120, 0, 22, true);
-                if (place.Light + place.Toxicity < least) { least = place.Light + place.Toxicity; x = px; z = pz; }
-            }
-            float dx = x - light[0].X, dz = z - light[0].Z;
+            // The same founders in the middle of the Depths.
+            float dx = 30 - light[0].X, dz = 90 - light[0].Z;
             for (int i = 0; i < dark.Length; i++) { dark[i].X = (dark[i].X + dx + 240) % 120; dark[i].Z = (dark[i].Z + dz + 240) % 120; }
             var bright = new Simulation(config, 42, light); var dim = new Simulation(config, 42, dark);
             for (int tick = 0; tick < 1200; tick++) { bright.Step(); dim.Step(); }

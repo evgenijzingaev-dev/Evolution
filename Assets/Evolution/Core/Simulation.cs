@@ -9,13 +9,14 @@ namespace Evolution.Core
         public float WorldSize = 40, StepSeconds = .05f, InitialNutrients = 4,
             NutrientRegeneration = .12f, NutrientCapacity = 8, Temperature = 22,
             MutationProbability = .15f, MutationStrength = .06f, MaxAge = 180,
-            InitialOrganicEnergy = 0, OrganicDecayRate = .02f;
+            InitialOrganicEnergy = 0, OrganicDecayRate = .02f,
+            OrganicRain = 0; // Remains sinking to the organic floor from outside, energy per tile and second.
         public void Validate()
         {
             if (MaxColonyCells < 2 || MaxColonyCells > 64 || Capacity < 1 || InitialPopulation < 0 || InitialPopulation > Capacity || GridSize < 2 || GridSize > 512 ||
                 !Positive(WorldSize) || !Positive(StepSeconds) || !Positive(MaxAge) || !Positive(NutrientCapacity) ||
                 !Nonnegative(InitialNutrients) || !Nonnegative(NutrientRegeneration) ||
-                !Nonnegative(InitialOrganicEnergy) || !Nonnegative(OrganicDecayRate) ||
+                !Nonnegative(InitialOrganicEnergy) || !Nonnegative(OrganicRain) || !Nonnegative(OrganicDecayRate) ||
                 !Nonnegative(MutationStrength) || !Nonnegative(MutationProbability) || MutationProbability > 1 ||
                 float.IsNaN(Temperature) || float.IsInfinity(Temperature)) throw new ArgumentException("Invalid simulation configuration");
         }
@@ -25,7 +26,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .05f; copy.NutrientCapacity = 2;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .05f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }
@@ -39,6 +40,9 @@ namespace Evolution.Core
         public float Integrity, AttackLastStep, DamageLastStep, TransportLastStep;
         public bool Consumed;
         public CellActivity Activity;
+        // Where it was born, and how many generations in a row were born there. Founders have none.
+        public WorldRegion BirthRegion;
+        public int RegionGenerations;
         public int BirthMutationMask; // Actual changed traits relative to the parent at birth.
         public Genome Genes, ParentGenes;
         public float X, Z, Heading, Energy, Age;
@@ -63,6 +67,8 @@ namespace Evolution.Core
         readonly Cell[] cells;
         readonly ColonySystem colonies;
         readonly float[] nutrients, organicEnergy, pendingRemains;
+        readonly float[] tileRain; // Null without an organic floor.
+        public double OrganicRained { get; private set; }
         readonly float[] tileFertility; // Without natural events; the zones themselves never move.
         RandomSource random;
         int nextId;
@@ -87,11 +93,14 @@ namespace Evolution.Core
         public OceanSample EnvironmentAt(float x, float z)
         {
             var sample = OceanEnvironment.Sample(x, z, config.WorldSize, PhaseNow(), Temperature, config.OceanZones);
+            // The floor is fed by what sinks from above, and has few minerals of its own.
+            if (config.OrganicRain > 0) sample.Fertility *= 1 - .85f * FloorAt(x, z);
             if (Interventions.Count > 0) Interventions.AddLight(ref sample, x, z, config.WorldSize);
             sample = ApplyEcology(sample, shade == null ? 1 : shade.At(x, z));
             if (Interventions.Count > 0) Interventions.AddCurrent(ref sample, x, z, config.WorldSize);
             return sample;
         }
+        float FloorAt(float x, float z) => config.OceanZones ? RegionMap.Floor(x, z, config.WorldSize) : 0;
         readonly LightShade shade; // Only in ecosystem worlds.
         OceanPhase phase;
         long phaseTick = -1;
@@ -114,8 +123,11 @@ namespace Evolution.Core
             nutrients = new float[config.GridSize * config.GridSize];
             organicEnergy = new float[nutrients.Length]; tileFertility = new float[nutrients.Length]; pendingRemains = new float[nutrients.Length];
             Temperature = config.Temperature; NutrientRegeneration = config.NutrientRegeneration;
+            if (config.OrganicRain > 0 && config.OceanZones) tileRain = new float[nutrients.Length];
             for (int i = 0; i < nutrients.Length; i++) {
                 tileFertility[i] = SampleTile(i).Fertility;
+                if (tileRain != null) tileRain[i] = config.OrganicRain * FloorAt((i % config.GridSize + .5f) * config.WorldSize / config.GridSize,
+                    (i / config.GridSize + .5f) * config.WorldSize / config.GridSize);
                 nutrients[i] = Math.Min(config.InitialNutrients * tileFertility[i], config.NutrientCapacity);
                 organicEnergy[i] = config.InitialOrganicEnergy;
             }
@@ -134,7 +146,10 @@ namespace Evolution.Core
                 cells[Count++] = new Cell { Id = ++nextId, ParentId = -1, LineageId = nextId, Integrity = 1, Growth = 1, Genes = g, Energy = Biology.Capacity(g) * .6f,
                     X = random.Range(0, config.WorldSize), Z = random.Range(0, config.WorldSize), Heading = random.Range(0, 6.283185f) };
             }
-            for (int i = 0; i < Count; i++) { cells[i].TargetHeading = cells[i].Heading; History.Birth(cells[i], 0); }
+            for (int i = 0; i < Count; i++) {
+                cells[i].BirthRegion = RegionMap.At(cells[i].X, cells[i].Z, config.WorldSize); cells[i].RegionGenerations = 0;
+                cells[i].TargetHeading = cells[i].Heading; History.Birth(cells[i], 0);
+            }
             colonies.Prepare(cells, Count, config);
             // Explicit founders keep their exact experimental positions; the first ticks part them.
             if (founders == null) colonies.MakeRoom(cells, Count, config);
@@ -163,6 +178,9 @@ namespace Evolution.Core
                 organicEnergy[i] -= decayed;
                 // Mineralization retains a quarter of the decayed chemical energy, dissipating the rest.
                 if (config.Ecosystem) nutrients[i] = Math.Min(config.NutrientCapacity, nutrients[i] + decayed * .125f);
+            }
+            if (tileRain != null) for (int i = 0; i < tileRain.Length; i++) {
+                float fallen = tileRain[i] * dt; organicEnergy[i] += fallen; OrganicRained += fallen;
             }
             if (Interventions.Count > 0) Interventions.Feed(nutrients, config.GridSize, config.WorldSize, config.NutrientCapacity, dt);
             if (config.Ecosystem && Tick % 4 == 0) DiffuseResources();
@@ -281,6 +299,8 @@ namespace Evolution.Core
 
             if (choice != DivisionConnection.Natural) random = birthRandom;
             child.BirthMutationMask = Observation.MutationMask(candidate.Genes, child.Genes);
+            child.BirthRegion = RegionMap.At(child.X, child.Z, config.WorldSize);
+            child.RegionGenerations = child.BirthRegion == candidate.BirthRegion ? candidate.RegionGenerations + 1 : 1;
             child.Id = ++nextId;
             if (config.Ecosystem) RecordAdaptation(candidate, child);
             if (candidate.Id == ControlledId) {

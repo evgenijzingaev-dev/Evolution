@@ -16,7 +16,7 @@ namespace Evolution.Runtime
         float UiWidth => Screen.width / UiScale;
         float UiHeight => Screen.height / UiScale;
         Rect TopPanel => new Rect(20, 16, UiWidth - 40, 72);
-        Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || DirectControl && showGoals || showJournal ? 740 : ShowLifeChart ? 340 : 194, UiHeight - 210));
+        Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || DirectControl && showGoals || showJournal ? 740 : ShowLifeChart ? 490 : 194, UiHeight - 210));
         Rect RightPanel => new Rect(UiWidth - 360, 98, 340, Mathf.Min(selectedId == 0 && !Journey.Active ? 180 : ShowCard ? 280 : showSelectionDetails ? 740 : 570, UiHeight - (showHelp ? 254 : 210)));
         Rect BottomPanel => new Rect(20, UiHeight - (showHelp ? 140 : 92), UiWidth - 40, showHelp ? 124 : 76);
         bool PointerOverUI(Vector3 pointer)
@@ -80,6 +80,7 @@ namespace Evolution.Runtime
                 return;
             }
             DrawWorldGuides();
+            DrawRegionBanner();
             GUILayout.BeginArea(TopPanel, headerStyle);
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(Mathf.Max(200,UiWidth-1240)));
@@ -100,8 +101,9 @@ namespace Evolution.Runtime
             GUILayout.EndHorizontal(); GUILayout.EndArea();
             GUILayout.BeginArea(LeftPanel, panelStyle);
             BeginPanelScroll(ref environmentScroll, LeftPanel);
-            GUILayout.Label(GameText.Format(TextKey.PopulationShort, simulation.Count, simulation.ColonyCount), titleStyle);
-            if (ShowLifeChart) DrawLifeChart();
+            GUILayout.Label(GameText.Format(TextKey.PopulationShort,
+                GameText.Count(simulation.Count, TextKey.CellForms), GameText.Count(simulation.ColonyCount, TextKey.ColonyForms)), titleStyle);
+            if (ShowLifeChart) { DrawLifeChart(); DrawRegionMap(); }
             if (OceanGraphicsQuality.Available && GUILayout.Button(GameText.Get(OceanGraphicsQuality.PerformanceMode
                 ? TextKey.GraphicsPerformance : TextKey.GraphicsQuality))) OceanGraphicsQuality.Toggle();
             if (GUILayout.Button(GameText.Get(showEnvironment ? TextKey.CloseEnvironment : TextKey.Environment))) showEnvironment = !showEnvironment;
@@ -114,7 +116,7 @@ namespace Evolution.Runtime
                 GUILayout.Label(GameText.Get(colorMode == 4 ? TextKey.NaturalLegend : colorMode == 3 ? TextKey.StrategyLegend : colorMode == 2 ? TextKey.LegendCompact : colorMode == 1 ? TextKey.DietLegend : TextKey.TemperatureLegend), hintStyle);
                 DrawEnvironment();
                 GUILayout.Label(GameText.Format(TextKey.EcosystemSummary, simulation.LivingLineages, simulation.PredatorCount, simulation.PredationDeaths));
-                DrawOceanMap();
+                if (DirectControl) DrawOceanMap();
                 if (GUILayout.Button(GameText.Get(DetailedOrganisms ? TextKey.DetailOn : TextKey.DetailOff))) DetailedOrganisms = !DetailedOrganisms;
                 if (GUILayout.Button(GameText.Get(WorldHints ? TextKey.WorldHintsOn : TextKey.WorldHintsOff))) WorldHints=!WorldHints;
                 GUILayout.Label(GameText.Get(TextKey.SoundSetting)); SoundVolume = GUILayout.HorizontalSlider(SoundVolume, 0, 1);
@@ -254,10 +256,12 @@ namespace Evolution.Runtime
                         for (int bit = 0; bit < MutationKeys.Length; bit++) if ((e.Value & (1 << bit)) != 0)
                             DrawRecord(e, GameText.Format(TextKey.JournalAdaptation, GameText.LineageName(e.Subject, seed), GameText.Get(MutationKeys[bit])));
                         break;
-                    case EvolutionRecordKind.LineageGrowth: DrawRecord(e, GameText.Format(TextKey.JournalGrowth, GameText.LineageName(e.Subject, seed), e.Value)); break;
+                    case EvolutionRecordKind.LineageGrowth: DrawRecord(e, GameText.Format(TextKey.JournalGrowth, GameText.LineageName(e.Subject, seed), GameText.Count(e.Value, TextKey.CellGenitiveForms))); break;
                     case EvolutionRecordKind.LineageExtinct: DrawRecord(e, GameText.Format(TextKey.JournalExtinct, GameText.LineageName(e.Subject, seed))); break;
-                    case EvolutionRecordKind.PopulationBoom: DrawRecord(e, GameText.Format(TextKey.JournalBoom, e.Value)); break;
-                    case EvolutionRecordKind.PopulationDecline: DrawRecord(e, GameText.Format(TextKey.JournalDecline, e.Value)); break;
+                    case EvolutionRecordKind.PopulationBoom: DrawRecord(e, GameText.Format(TextKey.JournalBoom, GameText.Count(e.Value, TextKey.CellForms))); break;
+                    case EvolutionRecordKind.PopulationDecline: DrawRecord(e, GameText.Format(TextKey.JournalDecline, GameText.Count(e.Value, TextKey.CellForms))); break;
+                    case EvolutionRecordKind.RegionOpened:
+                        DrawRecord(e, GameText.Format(TextKey.JournalRegion, GameText.Get(RegionKeys[e.Value]), GameText.LineageName(e.Subject, seed))); break;
                     case EvolutionRecordKind.Predation:
                         DrawRecord(e, GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed))); break;
                 }
@@ -279,21 +283,57 @@ namespace Evolution.Runtime
         bool ShowCard => !DirectControl && !showSelectionDetails;
         void DrawCard(Cell c)
         {
+            DrawCardTop(c);
+            GUILayout.FlexibleSpace();
+            DrawCardButtons();
+            if (GUILayout.Button(GameText.Get(TextKey.CardMore))) showSelectionDetails = true;
+        }
+        void DrawCardTop(Cell c)
+        {
             GUILayout.Label(GameText.LineageName(c.LineageId, unchecked((uint)Seed)), titleStyle);
             GUILayout.Label(GameText.Format(TextKey.CardIdentity, c.Id, c.Generation), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.LifeLine, GameText.Get(LifeKeys[(int)LifeReadout.Source(c)]),
                 GameText.Get(ProblemKeys[(int)LifeReadout.Problem(c, simulation.EnvironmentAt(c.X, c.Z))])));
             GUILayout.Label(GameText.Format(TextKey.EnergyReserve, c.Energy, Biology.Capacity(c.Genes)), hintStyle);
             DrawMeter(c.Energy / Biology.Capacity(c.Genes));
-            GUILayout.FlexibleSpace();
+        }
+        void DrawCardButtons()
+        {
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(GameText.Get(rig.Following ? TextKey.StopFollow : TextKey.Follow))) { if (rig.Following) rig.StopFollowing(); else FocusSelected(true); }
             if (GUILayout.Button(GameText.Get(TextKey.InspectIn3D))) inspectionToggleRequested = true;
             GUILayout.EndHorizontal();
-            if (GUILayout.Button(GameText.Get(TextKey.CardMore))) showSelectionDetails = true;
+        }
+        // The card with more facts below it. Every fact appears once, and nothing here gives orders to a player.
+        void DrawObserverDetails(Cell c)
+        {
+            DrawCardTop(c);
+            DrawCardButtons();
+            if (GUILayout.Button(GameText.Get(TextKey.InspectorClose))) showSelectionDetails = false;
+            int members = 0;
+            for (int i = 0; i < simulation.Count; i++) if (Observation.SameOrganism(c, simulation.GetCell(i))) members++;
+            if (members > 1) GUILayout.Label(GameText.Format(TextKey.ObserverGroup, GameText.Count(members, TextKey.CellForms)));
+            else GUILayout.Label(GameText.Get(TextKey.ObserverSolitary));
+            var diet = c.Diet; float dt = activeSettings.StepSeconds;
+            if (diet.Total > 0) GUILayout.Label(GameText.Format(TextKey.DietRecent, diet.Light / diet.Total, diet.Substrate / diet.Total,
+                diet.Organic / diet.Total, diet.Prey / diet.Total), hintStyle);
+            GUILayout.Label(GameText.Format(TextKey.EnergyNow, c.Budget.Intake / dt, c.Budget.Spent / dt), hintStyle);
+            GUILayout.Label(GameText.Format(TextKey.Integrity, c.Integrity)); DrawMeter(c.Integrity);
+            if (Biology.CanDivide(c)) GUILayout.Label(GameText.Get(TextKey.ObserverReady));
+            else if (c.Generation > 0 && c.Growth < 1) GUILayout.Label(GameText.Format(TextKey.ReproductionGrowth, c.Growth));
+            else if (c.Age < Multicellularity.MaturityAge(c)) GUILayout.Label(GameText.Format(TextKey.ReproductionYoung, Multicellularity.MaturityAge(c) - c.Age));
+            else GUILayout.Label(GameText.Format(TextKey.ReproductionEnergy, Mathf.Clamp01(c.Energy / (Biology.Capacity(c.Genes) * Multicellularity.DivisionThreshold(c)))));
+            var local = simulation.EnvironmentAt(c.X, c.Z);
+            GUILayout.Label(GameText.Format(TextKey.LocalEcology, GameText.Get(RegionKeys[(int)RegionMap.At(c.X, c.Z, activeSettings.WorldSize)]), local.Light, local.Toxicity), hintStyle);
+            simulation.LocalFood(c, out float substrate, out float organic);
+            GUILayout.Label(GameText.Format(TextKey.FoodNearby, substrate, organic), hintStyle);
+            DrawCellHistory(c);
+            if (GUILayout.Button(GameText.Get(showGenes ? TextKey.HideGenes : TextKey.Genes))) showGenes = !showGenes;
+            if (showGenes) DrawGenes(c);
         }
         void DrawSelection(Cell c)
         {
+            if (!DirectControl) { DrawObserverDetails(c); return; }
             int count = 0, feeding = 0, moving = 0, defense = 0, reproduction = 0, generalists = 0;
             float energy = 0, capacity = 0;
             for (int i = 0; i < simulation.Count; i++) {
@@ -350,7 +390,7 @@ namespace Evolution.Runtime
             var local = simulation.EnvironmentAt(c.X,c.Z);
             GUILayout.Label(GameText.Format(TextKey.LocalEnvironment, local.Temperature, new Vector2(local.CurrentX,local.CurrentZ).magnitude));
             GUILayout.Label(GameText.Format(TextKey.LocalEcology, GameText.Get(ZoneKeys[(int)local.Zone]), local.Light, local.Toxicity));
-            GUILayout.Label(GameText.Format(TextKey.Phenotype, GameText.Get(StrategyKeys[(int)Ecology.Strategy(c)]), c.LineageId));
+            GUILayout.Label(GameText.Format(TextKey.Phenotype, GameText.Get(StrategyKeys[(int)Ecology.Strategy(c)]), GameText.LineageName(c.LineageId, unchecked((uint)Seed))));
             GUILayout.Label(GameText.Format(TextKey.Activity, GameText.Get(ActivityKeys[(int)c.Activity])));
             GUILayout.Label(GameText.Format(TextKey.Integrity, c.Integrity));
             GUILayout.Label(GameText.Format(TextKey.Vitality, Mathf.Clamp01(c.Energy / Biology.Capacity(c.Genes))));
@@ -360,7 +400,11 @@ namespace Evolution.Runtime
             else if (c.Generation > 0 && c.Growth < 1) GUILayout.Label(GameText.Format(TextKey.ReproductionGrowth, c.Growth));
             else if (c.Age < Multicellularity.MaturityAge(c)) GUILayout.Label(GameText.Format(TextKey.ReproductionYoung, Multicellularity.MaturityAge(c) - c.Age));
             else GUILayout.Label(GameText.Format(TextKey.ReproductionEnergy, Mathf.Clamp01(c.Energy / (Biology.Capacity(c.Genes) * Multicellularity.DivisionThreshold(c)))));
-            if (showGenes) {
+            DrawGenes(c);
+        }
+        void DrawGenes(Cell c)
+        {
+            {
                 var g = c.Genes;
                 GUILayout.Label(GameText.Format(TextKey.GeneMotion, g.Speed, g.Size));
                 GUILayout.Label(GameText.Format(TextKey.GeneFeeding, g.Uptake, g.OrganicSpecialization));
