@@ -88,7 +88,7 @@ namespace Evolution.Core
                 if (!config.Ecosystem) return 1;
                 float strength = EventEnvelope;
                 switch (ActiveEvent) {
-                    case NaturalEvent.NutrientShortage: return 1 - .85f * strength;
+                    case NaturalEvent.NutrientShortage: return 1 - .6f * strength;
                     case NaturalEvent.ResourcePulse: return 1 + .8f * strength;
                     case NaturalEvent.PlanktonBloom: return 1 + .4f * strength;
                     default: return 1;
