@@ -34,6 +34,17 @@ namespace Evolution.Tests
             for (int i = 0; i < original.Count; i++) Assert.AreEqual(original.GetCell(i), loaded.GetCell(i));
             CollectionAssert.AreEqual(WorldSave.Write(original, seed), WorldSave.Write(loaded, seed));
         }
+        [Test] public void AWorldSavedAtNightInAnEpidemicGoesOnTheSame()
+        {
+            var cfg = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, WorldSize = 120, GridSize = 96 }.WithScarceFood();
+            var original = new Simulation(cfg, 42, StarterPopulation.Create(cfg, 42));
+            while (original.Tick < 12000 && (original.Viruses.Sick < Viruses.Outbreak || original.Daylight > .7f)) original.Step();
+            Assert.Less(original.Daylight, .7f); Assert.GreaterOrEqual(original.Viruses.Sick, Viruses.Outbreak);
+            var loaded = WorldSave.Read(WorldSave.Write(original, 42), out _);
+            Assert.AreEqual(original.Daylight, loaded.Daylight); Assert.AreEqual(original.Viruses.Sick, loaded.Viruses.Sick);
+            for (int i = 0; i < 1500; i++) { original.Step(); loaded.Step(); }
+            CollectionAssert.AreEqual(WorldSave.Write(original, 42), WorldSave.Write(loaded, 42));
+        }
         [TestCase(42u, false)] [TestCase(7u, true)]
         public void TheWorldDoesNotDependOnTheNumberOfCores(uint seed, bool everyBodyForm)
         {
@@ -53,7 +64,7 @@ namespace Evolution.Tests
             Same(cell, read);
             var config = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, Capacity = 9, InitialPopulation = 3, GridSize = 5,
                 MaxColonyCells = 7, WorldSize = 11, StepSeconds = .1f, InitialNutrients = 1.5f, NutrientRegeneration = .3f, NutrientCapacity = 6, Temperature = 21,
-                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f, DayLength = 50 };
+                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f, DayLength = 50, Viruses = true };
             var usual = new SimulationConfig();
             foreach (var field in typeof(SimulationConfig).GetFields()) Assert.AreNotEqual(field.GetValue(usual), field.GetValue(config), field.Name + " must differ here to be tested.");
             Same(config, WorldSave.Read(WorldSave.Write(new Simulation(config, 1), 1), out _).Config);
@@ -85,11 +96,11 @@ namespace Evolution.Tests
             for (int i = 0; i < 200; i++) old.Step();
             Assert.Greater(old.OrganicRained, 0); Assert.IsFalse(old.Regions[WorldRegion.Depths].Open);
         }
-        [TestCase(1)] [TestCase(2)] [TestCase(3)]
+        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)]
         public void WorldsOfEveryOlderFormatLiveOn(int version)
         {
             var world = Lived(7, 1500); var old = WorldSave.Read(WorldSave.Write(world, 7, version), out _);
-            Assert.AreEqual(world.Count, old.Count); Assert.AreEqual(0, old.Config.DayLength, "An old world keeps its endless day.");
+            Assert.AreEqual(world.Count, old.Count); Assert.AreEqual(version < 4 ? 0 : 240, old.Config.DayLength, "An old world keeps its endless day."); Assert.IsFalse(old.Config.Viruses);
             for (int i = 0; i < 300; i++) old.Step();
             Assert.Greater(old.Count, 0); Assert.GreaterOrEqual(old.Species.Living, 1);
             int known = 0; for (int i = 0; i < old.Count; i++) if (old.Species.TryFind(old.GetCell(i).SpeciesId, out _)) known++;

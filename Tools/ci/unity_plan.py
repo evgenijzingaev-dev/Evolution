@@ -17,7 +17,8 @@ IGNORED_DIRECTORIES = ("docs/", ".agents/", "mini-games/", "Reference/")
 # Rules and tests, not drawing. Everything else counts as visual, so an unlisted path captures.
 NOT_VISUAL = ("Assets/Evolution/Core/", "Assets/Evolution/Volume/", "Assets/Evolution/Tests/",
               "Tools/CoreTests/", ".github/", "Tools/ci/unity_plan.py", "Tools/ci/test_unity_plan.py",
-              "Tools/ci/run_core_tests.sh", "Tools/ci/disable_test_coverage.sh", "Tools/ci/prepare_unity_runner.sh")
+              "Tools/ci/run_core_tests.sh", "Tools/ci/disable_test_coverage.sh", "Tools/ci/prepare_unity_runner.sh",
+              "Tools/ci/clear_stale_unity_pids.sh")
 MARKER = "unity-verified-"
 CAPTURE_MARKER = "unity-captured-"
 WORKFLOW = ".github/workflows/unity.yml"
