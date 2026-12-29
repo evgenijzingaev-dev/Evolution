@@ -21,6 +21,14 @@ namespace Evolution.Core
         }
         static bool Positive(float x) => x > 0 && !float.IsInfinity(x);
         static bool Nonnegative(float x) => x >= 0 && !float.IsInfinity(x);
+        // The observer world: food runs out long before Capacity does, so selection decides who lives.
+        public SimulationConfig WithScarceFood()
+        {
+            var copy = Copy();
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .05f; copy.NutrientCapacity = 2;
+            copy.MutationProbability = .3f; copy.MutationStrength = .12f;
+            return copy;
+        }
         public SimulationConfig Copy() => (SimulationConfig)MemberwiseClone();
     }
     public struct Cell
@@ -76,7 +84,8 @@ namespace Evolution.Core
         // Free distance between the solid outlines of two cells; negative when they overlap.
         public float BodyGap(int i, int j) => colonies.Gap(cells, i, j, config.WorldSize);
         public OceanSample EnvironmentAt(float x, float z) => ApplyEcology(OceanEnvironment.Sample(x, z, config.WorldSize,
-            PhaseNow(), Temperature, config.OceanZones));
+            PhaseNow(), Temperature, config.OceanZones), shade == null ? 1 : shade.At(x, z));
+        readonly LightShade shade; // Only in ecosystem worlds.
         OceanPhase phase;
         long phaseTick = -1;
         OceanPhase PhaseNow()
@@ -92,6 +101,7 @@ namespace Evolution.Core
         {
             settings.Validate(); config = settings.Copy(); random = new RandomSource(seed);
             if (founders != null && founders.Length > config.Capacity) throw new ArgumentException("Too many founders");
+            if (config.Ecosystem) shade = new LightShade(config.WorldSize);
             ecologyIndex = new SpatialIndex(config.Capacity, config.WorldSize);
             cells = new Cell[config.Capacity]; colonies = new ColonySystem(config.Capacity, config.WorldSize);
             nutrients = new float[config.GridSize * config.GridSize];
@@ -136,6 +146,7 @@ namespace Evolution.Core
             var requestedDivision = divisionRequest;
             divisionRequest = null;
             PrepareActions();
+            if (shade != null && Tick % LightShade.RefreshTicks == 0) shade.Build(cells, Count);
             if (config.Ecosystem) UpdateNaturalEvents();
             float eventFertility = EventFertility;
             for (int i = 0; i < nutrients.Length; i++) {

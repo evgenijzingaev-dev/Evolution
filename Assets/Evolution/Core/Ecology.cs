@@ -20,10 +20,17 @@ namespace Evolution.Core
             if (g.EnergyEfficiency > .6f || g.Speed < .8f) return EcologicalStrategy.Frugal;
             return EcologicalStrategy.Generalist;
         }
+        // The least Predation that hunts at all, and the trait distance at which relatives stop being kin.
+        public const float HuntingThreshold = .12f, KinDistance = .25f;
+        public static float AttackCost(in Genome g) => .06f + .1f * g.Predation;
+        // Relatives are spared until their way of feeding has clearly diverged.
+        static bool Kin(in Cell a, in Cell b) => a.LineageId == b.LineageId
+            && Math.Abs(a.Genes.Predation - b.Genes.Predation) + Math.Abs(a.Genes.Photosynthesis - b.Genes.Photosynthesis)
+            + Math.Abs(a.Genes.OrganicSpecialization - b.Genes.OrganicSpecialization) <= KinDistance;
         public static float PhotoRate(in Cell c, in OceanSample sample) =>
             PhotoRateAt(c, sample, Biology.Efficiency(c.Genes, sample.Temperature));
         internal static float PhotoRateAt(in Cell c, in OceanSample sample, float efficiency) =>
-            1.7f * c.Genes.Photosynthesis * sample.Light * efficiency
+            2.5f * c.Genes.Photosynthesis * sample.Light * efficiency
             * Multicellularity.Feeding(c) * (1 - .65f * c.Genes.Predation);
         // Nutrient chemical energy is consumed too. Sunlight is an explicit external input.
         public static float Photosynthesize(ref Cell c, ref float substrate, in OceanSample sample, float dt)
@@ -38,7 +45,7 @@ namespace Evolution.Core
             + (c.Role == CellRole.Defense ? .7f * c.Specialization : 0);
         public static float Attack(in Cell c) => c.Genes.Predation * c.Genes.Size * (1 + .22f * c.Genes.Speed);
         public static bool CanHunt(in Cell hunter, in Cell prey) => hunter.Id != prey.Id && !Observation.SameOrganism(hunter, prey)
-            && hunter.LineageId != prey.LineageId && hunter.Genes.Predation > .2f
+            && !Kin(hunter, prey) && hunter.Genes.Predation > HuntingThreshold
             && hunter.Energy > .5f && prey.Energy > 0 && !hunter.Consumed && !prey.Consumed
             && hunter.Genes.Size * (1 + hunter.Genes.Predation) >= prey.Genes.Size * .8f;
         // Bites have no random auto-win: size, speed, shell and developed collective defense matter.
@@ -46,14 +53,14 @@ namespace Evolution.Core
         {
             remains = 0;
             if (!CanHunt(hunter, prey)) return false;
-            hunter.Energy -= (.18f + .3f * hunter.Genes.Predation) * dt;
+            hunter.Energy -= AttackCost(hunter.Genes) * dt;
             float power = Attack(hunter) / (prey.Genes.Size * (1 + Defense(prey, protection)));
             float escape = 1 / (1 + Math.Max(0, Mobility(prey.Genes) - Mobility(hunter.Genes)));
-            float damage = Math.Max(0, power - .28f) * escape * .55f * dt;
+            float damage = Math.Max(0, power - .12f) * escape * 1.5f * dt;
             prey.Integrity = Math.Max(0, prey.Integrity - damage);
             if (damage == 0) return false;
-            float raw = Math.Min(Math.Max(0, prey.Energy), damage * 3);
-            float assimilation = .45f + .35f * hunter.Genes.Predation;
+            float raw = Math.Min(Math.Max(0, prey.Energy), damage * 8);
+            float assimilation = .6f + .35f * hunter.Genes.Predation;
             float eaten = Math.Min(raw, Math.Max(0, Biology.Capacity(hunter.Genes) - hunter.Energy) / assimilation);
             prey.Energy -= raw; hunter.Energy += eaten * assimilation; remains += raw - eaten;
             if (prey.Integrity > 0 && prey.Energy > 0) return false;
