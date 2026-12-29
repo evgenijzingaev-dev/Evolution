@@ -3,31 +3,28 @@ using UnityEngine;
 namespace Evolution.Runtime
 {
     /// <summary>
-    /// Shared art direction palette for the organic biological semi-realism look.
-    /// Keep colors muted and let lighting/material response provide most of the depth.
+    /// Pigments of living cells, chosen to glow in the blue lagoon.
+    /// Most are sea colours. The glowing rim, not a loud hue, sets a cell apart from the water.
     /// </summary>
     public static class OrganicPalette
     {
-        // Water: cool teal, with enough luminance separation to keep small organisms readable.
-        public static readonly Color WaterDeep = Hex(0x102B38);
-        public static readonly Color WaterMid = Hex(0x24505A);
-        public static readonly Color WaterLight = Hex(0x477A78);
-        public static readonly Color WaterHaze = Hex(0x91B6A9);
-        public static readonly Color SuspendedMatter = Hex(0xB4C9B5);
+        public static readonly Color Membrane = Hex(0xFFCB5C);
+        public static readonly Color WarmPigment = Hex(0xFF7A62);
+        public static readonly Color GreenPigment = Hex(0x86EC8A);
+        public static readonly Color CoolPigment = Hex(0x6FDCEB);
+        // Lineages lean towards one of these, so relatives look alike and strangers do not.
+        // Sea colours fill the list. Lilac and amber close it, so they stay a rare accent.
+        public static readonly Color[] Lineages = {
+            Hex(0x52E6E6), Hex(0x5CF09A), Hex(0x7FB4FF), Hex(0xB4F070), Hex(0x3FE0BE), Hex(0x6FD0FF),
+            Hex(0x5CF09A), Hex(0x7FB4FF), Hex(0xB4F070), Hex(0x52E6E6), Hex(0xC0A4FF), Hex(0xFFB43C)
+        };
 
-        // Living tissue: restrained pigments, not a rigid species-to-color mapping.
-        public static readonly Color Cytoplasm = Hex(0xD6B98A);
-        public static readonly Color Membrane = Hex(0xE5D6AE);
-        public static readonly Color WarmPigment = Hex(0xC77F61);
-        public static readonly Color GreenPigment = Hex(0x779B70);
-        public static readonly Color CoolPigment = Hex(0x6E9FA0);
-        public static readonly Color Nucleus = Hex(0x785F69);
-        public static readonly Color Organelle = Hex(0xD89B68);
-
-        // Gameplay signals are deliberately distinct from natural tissue colors.
-        public static readonly Color FoodSignal = Hex(0xD9B76D);
-        public static readonly Color DangerSignal = Hex(0xD77967);
-        public static readonly Color SelectionSignal = Hex(0xE8D59A);
+        // Mixed pigments turn grey, so bring the mixture back to a clean colour of the same hue.
+        public static Color Clean(Color color)
+        {
+            Color.RGBToHSV(color, out float hue, out float saturation, out _);
+            return Color.HSVToRGB(hue, Mathf.Max(.48f, saturation), 1);
+        }
 
         static Color Hex(uint rgb)
         {

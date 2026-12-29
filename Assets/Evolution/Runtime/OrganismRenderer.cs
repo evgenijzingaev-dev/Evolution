@@ -50,6 +50,21 @@ namespace Evolution.Runtime
             public Vector4 Pulse, Anatomy, Interior, Cavity;
         }
 
+        // The last look of a cell that has just died. The simulation no longer knows it.
+        struct Remains
+        {
+            public Cell Cell;
+            public double DiedAt;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public float Size;
+            public Vector4 Pulse;
+            public int HunterId;
+        }
+        const int MaxRemains = 256;
+        readonly List<Remains> remains = new List<Remains>();
+        readonly Dictionary<int, int> hunters = new Dictionary<int, int>();
+
         public OrganismRenderer(Mesh detailMesh, Material body, Material membrane, int capacity)
         {
             this.detailMesh = detailMesh;
@@ -210,6 +225,8 @@ namespace Evolution.Runtime
         {
             double time = simulation.Tick * (double)simulation.StepSeconds;
             byId.Clear(); for (int i = 0; i < simulation.Count; i++) { var c = simulation.GetCell(i); byId.Add(c.Id, c); }
+            hunters.Clear();
+            foreach (var c in byId.Values) if (c.AttackTargetId > 0 && !byId.ContainsKey(c.AttackTargetId)) hunters[c.AttackTargetId] = c.Id;
             foreach (var pair in byId) {
                 var c = pair.Value; bool existed = previousTick.TryGetValue(c.Id, out var previous);
                 var a = Ensure(c, simulation, existed ? previous.SwimSpeed : c.SwimSpeed);
@@ -226,7 +243,45 @@ namespace Evolution.Runtime
                 }
             }
             expired.Clear(); foreach (int id in animations.Keys) if (!byId.ContainsKey(id)) expired.Add(id);
-            foreach (int id in expired) { animations.Remove(id); positions.Remove(id); headings.Remove(id); }
+            foreach (int id in expired) { LeaveRemains(id, time); animations.Remove(id); positions.Remove(id); headings.Remove(id); }
+        }
+        void LeaveRemains(int id, double time)
+        {
+            // Only cells that were on the screen leave a trace, so fast-forward costs nothing.
+            if (remains.Count >= MaxRemains || !previousTick.TryGetValue(id, out var cell) || !positions.TryGetValue(id, out var position) || !Visible(cell)) return;
+            var shape = CellMorphology.Describe(cell.Genes); var animation = animations[id];
+            hunters.TryGetValue(id, out int hunter);
+            remains.Add(new Remains { Cell = cell, DiedAt = time, Position = position, Rotation = Rotation(cell),
+                Size = BodySize(cell, shape, animation.Growth), Pulse = Pulse(shape, animation, lastTime), HunterId = hunter });
+        }
+        // Remains join the batches of the living, so they add no draw calls of their own.
+        int DrawRemains(int mode, double time)
+        {
+            int drawn = 0;
+            for (int i = remains.Count - 1; i >= 0; i--) {
+                var r = remains[i]; double age = System.Math.Max(0, time - r.DiedAt);
+                bool swallowed = r.HunterId > 0 && byId.ContainsKey(r.HunterId);
+                float left = VisualMotion.RemainsScale(age, swallowed);
+                if (left <= 0) { remains[i] = remains[remains.Count - 1]; remains.RemoveAt(remains.Count - 1); continue; }
+                if (!Visible(r.Cell)) continue;
+                var shape = CellMorphology.Describe(r.Cell.Genes);
+                int variant = CellMorphology.Variant(shape);
+                var surface = SurfaceMesh(variant, 0).Descriptor;
+                Vector3 position = r.Position;
+                if (swallowed) position += Periodic(Position(byId[r.HunterId]) - position) * (1 - left);
+                else position.y -= .25f * (1 - left);
+                float fade = swallowed ? 0 : Mathf.Clamp01((float)age * 1.6f);
+                var genes = r.Cell.Genes;
+                Color color = Color.Lerp(Tint(r.Cell, mode), new Color(.40f, .36f, .30f), .85f * fade); color.a = 1;
+                draws[variant, 0].Add(new CellDraw {
+                    Position = position, Rotation = r.Rotation, Scale = Scale(shape, surface, r.Size * left), Color = color, Pulse = r.Pulse,
+                    Anatomy = new Vector4(genes.Photosynthesis * (1 - fade), genes.Predation, genes.Membrane, genes.Uptake),
+                    Interior = Point(surface.InteriorRadii) * .78f,
+                    Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, 0)
+                });
+                drawn++;
+            }
+            return drawn;
         }
         public static Color RoleColor(CellRole role)
         {
@@ -249,10 +304,11 @@ namespace Evolution.Runtime
         {
             var g = c.Genes;
             Color color = Color.Lerp(OrganicPalette.CoolPigment, OrganicPalette.GreenPigment, g.Photosynthesis);
-            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .62f);
-            color = Color.Lerp(color, OrganicPalette.Membrane, g.Membrane * .34f);
-            color = Color.Lerp(color, OrganicPalette.Cytoplasm, Mathf.Clamp01((g.Speed - 1) / 2) * .22f);
-            return Color.Lerp(color, RoleColor(c.Role), c.Specialization * .18f);
+            // Coral marks real hunters only. The more a cell hunts, the less its lineage shows.
+            float hunter = Mathf.Clamp01((g.Predation - .55f) / .45f);
+            color = Color.Lerp(color, OrganicPalette.WarmPigment, hunter * .9f);
+            color = Color.Lerp(color, OrganicPalette.Lineages[Mathf.Abs(c.LineageId) % OrganicPalette.Lineages.Length], .75f * (1 - hunter));
+            return OrganicPalette.Clean(Color.Lerp(color, RoleColor(c.Role), c.Specialization * .18f));
         }
         Color Tint(Cell c, int mode) => mode == 4 ? NaturalColor(c) : mode == 3 ? Color.Lerp(StrategyColor(c), RoleColor(c.Role), c.Specialization * .55f) : mode == 1 ? Color.Lerp(new Color(.18f, .9f, .55f), new Color(1, .52f, .24f), c.Genes.OrganicSpecialization)
             : mode == 2 ? Color.Lerp(RoleColor(CellRole.Generalist), RoleColor(c.Role), c.Specialization)
@@ -295,6 +351,11 @@ namespace Evolution.Runtime
                     float sway = .015f * c.Genes.Size * a.Turn * Mathf.Sin((float)a.Phase - c.TissueSlot*.3f);
                     point += Quaternion.Euler(0,-heading*Mathf.Rad2Deg,0) * new Vector3(0,0,sway);
                 }
+                else {
+                    // A hunter lunges at its prey and springs back.
+                    float lunge = .16f * c.Genes.Size * a.Attack(time), aim = heading + a.AttackAngle;
+                    point += new Vector3(Mathf.Cos(aim), 0, Mathf.Sin(aim)) * lunge;
+                }
                 if (headings.TryGetValue(c.Id,out float oldHeading))
                     heading = VisualMotion.Heading(oldHeading,heading,dt);
                 // Small shared vertical drift gives tissue depth without changing XZ biology or bond topology.
@@ -321,7 +382,9 @@ namespace Evolution.Runtime
                 var rotation = Rotation(cell);
                 var genes = cell.Genes;
                 var shape = CellMorphology.Describe(genes);
-                float size = BodySize(cell, shape, animation.Growth);
+                // A meal rounds the body out for a moment. A hunter takes bigger bites.
+                float size = BodySize(cell, shape, animation.Growth)
+                    * (1 + (genes.Predation > .55f ? .07f : .025f) * animation.Feeding(time));
                 bool attached = cell.BondParentId > 0 && byId.TryGetValue(cell.BondParentId, out _);
                 // From afar a full coat of hairs covers the cell, while the overview mesh keeps only its fringe.
                 bool fine = cameraDistance < 10 || HairMesh.Layout(shape.Family, true).Rows == 0;
@@ -361,6 +424,7 @@ namespace Evolution.Runtime
                     DrawSelection(mesh.Geometry, pulse, position, rotation, scale, size);
             }
             Flush();
+            int dead = DrawRemains(mode, time);
             current = membrane;
             for (int variant = 0; variant < CellMorphology.VariantCount; variant++)
                 for (int lod = 0; lod < 2; lod++) {
@@ -372,6 +436,7 @@ namespace Evolution.Runtime
                     Flush();
                     batch.Clear();
                 }
+            LastBodyCount -= dead;
             currentMesh = bridgeMesh;
             foreach (var bridge in bridges)
                 Add(bridge.Position, bridge.Rotation, bridge.Scale, bridge.Color, bridge.Pulse, bridge.Anatomy, bridge.Interior);
@@ -443,7 +508,7 @@ namespace Evolution.Runtime
         {
             Vector3 local = Quaternion.Inverse(rotation) * toward;
             float angle = Mathf.Atan2(local.z / shape.Width, local.x / shape.Length);
-            return rotation * Socket(surface, pulse, angle, scale) * .6f;
+            return rotation * Socket(surface, pulse, angle, scale) * .82f;
         }
 
         void DrawBond(Cell cell, Cell parent, Vector3 position, Vector3 seat, float size, float height, bool closeView, Color color)
@@ -467,7 +532,7 @@ namespace Evolution.Runtime
                 Vector3 side = Vector3.Cross(neck, Vector3.up);
                 bridges.Add(new CellDraw {
                     Position = position + (seat + end) * .5f, Rotation = Quaternion.LookRotation(side, Vector3.Cross(side, neck)),
-                    Scale = new Vector3(neck.magnitude, thickness * .75f, thickness), Color = color,
+                    Scale = new Vector3(neck.magnitude, thickness * .55f, thickness * .85f), Color = color,
                     Pulse = new Vector4(0, 0, 0, BridgeFamily),
                     Anatomy = new Vector4(0, 0, Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane), 0),
                     Interior = Vector4.one
@@ -509,7 +574,6 @@ namespace Evolution.Runtime
                 properties.SetVectorArray("_Interior", interiors);
                 properties.SetVectorArray("_Cavity", cavities);
             } else {
-                properties.SetFloat("_WorldSize", world);
             }
             Graphics.DrawMeshInstanced(currentMesh, 0, current, matrices, used, properties, ShadowCastingMode.Off, false);
             used = 0;

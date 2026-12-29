@@ -94,7 +94,7 @@ namespace Evolution.Runtime
             view = Camera.main;
             if (!view) { ownedCamera = new GameObject("Microscope Camera", typeof(Camera)); view = ownedCamera.GetComponent<Camera>(); view.tag = "MainCamera"; }
             if (!FindAnyObjectByType<AudioListener>()) ownedListener = view.gameObject.AddComponent<AudioListener>();
-            view.backgroundColor = new Color(.055f, .22f, .32f); view.clearFlags = CameraClearFlags.SolidColor;
+            view.backgroundColor = new Color(.02f, .22f, .42f); view.clearFlags = CameraClearFlags.SolidColor;
             oceanLook = new OceanLook(transform, view); oceanLook.Apply(cellsMaterial); oceanLook.Apply(membraneMaterial);
             sound = new OceanAudio(transform);
             rig = gameObject.AddComponent<MicroscopeCamera>();
@@ -302,7 +302,7 @@ namespace Evolution.Runtime
             Application.logMessageReceived -= CountSoakErrors;
             organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
-            Destroy(panelTexture); Destroy(chart); Destroy(regionMap); Destroy(ringMaterial); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
+            Destroy(panelTexture); Destroy(buttonTexture); Destroy(hoverTexture); Destroy(chosenTexture); Destroy(chart); Destroy(regionMap); Destroy(ringMaterial); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
         }
     }
 }

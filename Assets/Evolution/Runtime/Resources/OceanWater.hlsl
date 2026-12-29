@@ -27,14 +27,47 @@ half3 RegionVeil(half3 color, float3 positionWS) {
         half wisps = OceanNoise(p * .16 + drift) * .65 + OceanNoise(p * .47 - drift) * .35;
         // Thin torn edge, dense middle.
         cover = saturate(cover * 1.5 - (1 - cover) * wisps * .9);
-        veiled = lerp(color, lerp(half3(.115,.190,.225), half3(.225,.310,.335), wisps), cover * .93);
+        veiled = lerp(color, lerp(half3(.075,.235,.390), half3(.190,.400,.545), wisps), cover * .93);
     }
     return veiled;
 }
 half3 OceanFog(half3 color, float3 positionWS) {
     float distanceInWater = length(positionWS - GetCameraPositionWS());
     // Modest scattering retains readable organisms even at the overview zoom.
-    half mist = 1 - exp(-distanceInWater * .0045);
-    return RegionVeil(lerp(color, half3(.065,.24,.34), min(.52,mist)), positionWS);
+    half mist = 1 - exp(-distanceInWater * .0035);
+    return RegionVeil(lerp(color, half3(.02,.24,.42), min(.45,mist)), positionWS);
+}
+// R: light, G: toxins, B: the organic floor.
+TEXTURE2D(_Ecology); SAMPLER(sampler_Ecology);
+TEXTURE2D(_Resources); SAMPLER(sampler_Resources);
+float _WorldSize;
+// Broad soft bands where the moving surface gathers sunlight.
+float Caustics(float2 p, float time) {
+    float2 bent = p + 1.1 * float2(OceanNoise(p * .7 + time * .12), OceanNoise(p * .7 + 17 - time * .10));
+    float2 a = float2(dot(bent, float2(.8,.6)), dot(bent, float2(-.6,.8))), b = float2(dot(bent, float2(.5,-.87)), dot(bent, float2(.87,.5)));
+    float first = 1 - abs(OceanNoise(a + time * .05) * 2 - 1), second = 1 - abs(OceanNoise(b * 1.27 - time * .04) * 2 - 1);
+    float web = first * second;
+    return web * web;
+}
+// Specks far out of focus: pale discs that give the drop its depth.
+float Bokeh(float2 p) {
+    float2 tile = floor(p), h = frac(sin(float2(dot(tile, float2(127.1,311.7)), dot(tile, float2(269.5,183.3)))) * 43758.5453);
+    float size = .10 + .26 * h.x * h.y, reach = length(frac(p) - .4 - .2 * h);
+    return (1 - smoothstep(size * .75, size, reach)) * (.55 + .45 * smoothstep(0, size, reach)) * step(.45, h.x);
+}
+// Clear lagoon water. The bed point carries the pattern, the living point carries the ecology.
+half3 LagoonWater(float2 bed, float2 living) {
+    half3 zone = SAMPLE_TEXTURE2D_LOD(_Ecology, sampler_Ecology, living / _WorldSize, 0).rgb;
+    half food = SAMPLE_TEXTURE2D_LOD(_Resources, sampler_Resources, living / _WorldSize, 0).r;
+    half sun = smoothstep(.05,.85,zone.r);
+    half pool = OceanNoise(bed * .035 + _OceanTime * .006) * .65 + OceanNoise(bed * .09 - _OceanTime * .008) * .35;
+    half3 water = lerp(half3(.010,.105,.235), half3(.022,.300,.430), sun * (.30 + .70 * smoothstep(.15,.85,pool)));
+    water = lerp(water, half3(.105,.085,.270), zone.b * .75);
+    // Details melt away with distance, as they do outside the focus of a lens.
+    half focus = exp(-length(float3(bed.x, -12, bed.y) - GetCameraPositionWS()) * .022);
+    water += Caustics(bed * .13, _OceanTime) * (.2 + .8 * sun) * focus * half3(.10,.42,.44);
+    water += (Bokeh(bed * .16 + _OceanTime * .004) + .6 * Bokeh(bed * .29 + 7.3 - _OceanTime * .003)) * focus * (.3 + .7 * sun) * half3(.020,.070,.075);
+    water += food * pool * half3(.01,.06,.04);
+    return lerp(water, half3(.36,.10,.34), zone.g * .4);
 }
 #endif

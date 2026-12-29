@@ -36,8 +36,8 @@ namespace Evolution.Runtime
         }
         void ChartLegend(TextKey key, Livelihood kind, int fed)
         {
-            GUI.contentColor = LifeColors[(int)kind];
-            GUILayout.Label(GameText.Format(key, simulation.LifeHistory.Now(kind) / (float)Mathf.Max(1, fed)), GUILayout.Width(118));
+            GUI.contentColor = Color.Lerp(LifeColors[(int)kind], Color.white, .3f);
+            GUILayout.Label(GameText.Format(key, simulation.LifeHistory.Now(kind) / (float)Mathf.Max(1, fed)), legendStyle, GUILayout.Width(120));
         }
         void RefreshLifeChart()
         {
