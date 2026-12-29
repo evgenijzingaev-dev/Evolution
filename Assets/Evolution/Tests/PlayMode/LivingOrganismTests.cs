@@ -87,7 +87,9 @@ namespace Evolution.Tests
             var world=World(); var c=world.GetCell(0);
             renderer.Draw(world,4,12,1,0,0,3,new Vector3(4,.54f,4),true);
             Vector3 center=renderer.Position(c);
-            Assert.That(renderer.HitSurface(c,new Ray(center+Vector3.up*4,Vector3.down),center),Is.InRange(3f,4f));
+            // This body is bent, so its middle lies beside the centre of the cell.
+            Vector3 middle=renderer.InspectionPoint(c);
+            Assert.That(renderer.HitSurface(c,new Ray(middle+Vector3.up*4,Vector3.down),center),Is.InRange(3f,4f));
             Assert.IsTrue(float.IsPositiveInfinity(renderer.HitSurface(c,new Ray(center+new Vector3(0,4,1.5f),Vector3.down),center)));
             Assert.AreEqual(c,world.GetCell(0)); Assert.AreEqual(0,world.Tick);
         }
