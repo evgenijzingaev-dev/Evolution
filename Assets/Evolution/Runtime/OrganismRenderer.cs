@@ -73,12 +73,32 @@ namespace Evolution.Runtime
             mesh.vertices = vertices;
             mesh.triangles = shape.Triangles;
             mesh.RecalculateNormals();
+            AddHairs(mesh, HairMesh.Build(descriptor, shape, lod == 1));
             var bounds = mesh.bounds;
             bounds.Expand(bounds.size * .24f);
             mesh.bounds = bounds;
             surface = new CellMesh { Mesh = mesh, Geometry = shape, Descriptor = descriptor };
             surfaces[variant, lod] = surface;
             return surface;
+        }
+
+        // Channels: normal holds the offset of the hair wall, tangent the direction of its stroke
+        // and uv the position along the hair, its phase and its thickness. Thickness 0 marks the body.
+        static void AddHairs(Mesh mesh, HairMesh hairs)
+        {
+            int body = mesh.vertexCount, count = hairs.Vertices.Length;
+            if (count == 0) return;
+            var vertices = new List<Vector3>(mesh.vertices); var normals = new List<Vector3>(mesh.normals);
+            var triangles = new List<int>(mesh.triangles);
+            var bends = new List<Vector4>(new Vector4[body]); var hair = new List<Vector4>(new Vector4[body]);
+            foreach (var v in hairs.Vertices) {
+                vertices.Add(Point(v.Point)); normals.Add(Point(v.Side));
+                bends.Add(new Vector4(v.Bend.X, v.Bend.Y, v.Bend.Z, 1));
+                hair.Add(new Vector4(v.T, v.Phase, v.Thickness, 0));
+            }
+            foreach (int index in hairs.Triangles) triangles.Add(body + index);
+            mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetTangents(bends); mesh.SetUVs(0, hair);
+            mesh.SetTriangles(triangles, 0); mesh.RecalculateBounds();
         }
 
         public void Dispose()
@@ -238,8 +258,6 @@ namespace Evolution.Runtime
             cameraFocus = focus;
             visibleRadius = cameraDistance * 2.5f + 5;
             bool closeView = detailed && cameraDistance < 26;
-            // Farther away these hairs are thinner than a pixel and only flicker.
-            bool fineHairs = cameraDistance < 10;
             world = worldSize; visualTime = (float)time;
             double dt = System.Math.Max(0, time - lastTime); lastTime = time;
             byId.Clear();
@@ -327,10 +345,6 @@ namespace Evolution.Runtime
                 int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
                 if (flagellumSegments > 0)
                     DrawFlagella(genes, mesh.Geometry, pulse, animation, position, rotation, scale, size, color, flagellumSegments);
-                else if (shape.Family == MorphologyFamily.Ciliate)
-                    DrawCilia(genes.Sensitivity, mesh.Geometry, pulse, position, rotation, scale, size, color, detail && fineHairs);
-                else if (detail && fineHairs && shape.Family == MorphologyFamily.Rod)
-                    DrawPili(mesh.Geometry, pulse, position, rotation, scale, size, color);
                 if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
                     DrawSelection(mesh.Geometry, pulse, position, rotation, scale, size);
@@ -377,10 +391,6 @@ namespace Evolution.Runtime
         static Vector3 SurfacePoint(MorphologyMesh surface, float polar, float azimuth, Vector3 scale, Vector4 pulse)
             => Vector3.Scale(Point(surface.SampleSurface(polar, azimuth, Deformation(pulse))), scale);
 
-        static Vector3 SurfaceNormal(float azimuth, Vector3 scale)
-            => new Vector3(0, Mathf.Cos(azimuth) / Mathf.Max(.001f, scale.y),
-                Mathf.Sin(azimuth) / Mathf.Max(.001f, scale.z)).normalized;
-
         void DrawSelection(MorphologyMesh surface, Vector4 pulse, Vector3 position, Quaternion rotation, Vector3 scale, float size)
         {
             for (int j = 0; j < 12; j++) {
@@ -408,65 +418,6 @@ namespace Evolution.Runtime
                     Vector3 next = center + rotation * (root + new Vector3(t * length, .06f * t, wave + tip * t) * size);
                     Segment(last, next, .031f * size * (1 - .55f * t), color);
                     last = next;
-                }
-            }
-        }
-
-        void DrawPili(MorphologyMesh surface, Vector4 pulse,
-            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color)
-        {
-            // Short pili are distributed around the complete cylindrical wall.
-            const int axialBands = 3;
-            const int around = 6;
-            Color pilusColor = Color.Lerp(color, Color.white, .16f);
-            for (int row = 0; row < axialBands; row++) {
-                float polar = .68f + row * .88f;
-                for (int j = 0; j < around; j++) {
-                    float azimuth = j * (2 * Mathf.PI / around);
-                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
-                    Vector3 normal = SurfaceNormal(azimuth, scale);
-                    Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
-                    Vector3 last = center + rotation * root;
-                    for (int k = 1; k <= 2; k++) {
-                        float t = .5f * k;
-                        float wave = Mathf.Sin(pulse.x + polar * 2.4f + azimuth * 1.7f) * .022f * t;
-                        Vector3 next = center + rotation * (root +
-                            (normal * .14f + tangent * wave) * size * t);
-                        Segment(last, next, .011f * size * (1 - .2f * t), pilusColor);
-                        last = next;
-                    }
-                }
-            }
-        }
-
-        void DrawCilia(float sensitivity, MorphologyMesh surface, Vector4 pulse,
-            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, bool detail)
-        {
-            var (bands, around, segments) = CellMorphology.CiliumLayout(sensitivity, detail);
-            Color ciliumColor = Color.Lerp(color, Color.white, .12f);
-            float thickness = (detail ? .014f : .020f) * size;
-            for (int row = 0; row < bands; row++) {
-                // The overview keeps the outer bands and every second root from the same layout.
-                int fullRow = detail ? row : row * 3;
-                float polar = Mathf.Lerp(.48f, Mathf.PI - .48f, (fullRow + .5f) / 4);
-                // Offset alternate bands by half a detailed socket spacing at both zoom levels.
-                int fullAround = detail ? around : around * 2;
-                float rowOffset = (fullRow % 2) * Mathf.PI / fullAround;
-                for (int j = 0; j < around; j++) {
-                    float azimuth = rowOffset + j * (2 * Mathf.PI / around);
-                    Vector3 root = SurfacePoint(surface, polar, azimuth, scale, pulse);
-                    Vector3 normal = SurfaceNormal(azimuth, scale);
-                    Vector3 tangent = new Vector3(0, -Mathf.Sin(azimuth), Mathf.Cos(azimuth));
-                    Vector3 last = center + rotation * root;
-                    for (int k = 1; k <= segments; k++) {
-                        float t = k / (float)segments;
-                        float wave = Mathf.Sin(pulse.x + polar * 3.2f + azimuth * 2 - t * 1.8f);
-                        Vector3 bend = tangent * (.035f * wave) + Vector3.right * (.02f * wave);
-                        Vector3 next = center + rotation * (root +
-                            (normal * .12f + bend) * size * t);
-                        Segment(last, next, thickness, ciliumColor);
-                        last = next;
-                    }
                 }
             }
         }
