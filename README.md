@@ -105,7 +105,6 @@ Godot в `Reference/Godot/` используется только как реф�
 Настройка Unity Editor CI (GameCI), Unity Personal и GitHub Secrets:
 [пошаговая инструкция](docs/UNITY_CI.md). CI проверяет Runtime/Editor,
 Edit Mode, Play Mode и собирает Linux IL2CPP player при наличии образа.
-Результаты конкретных запусков и границы проверки — в [отчёте интеграции](docs/INTEGRATION.md).
 
 В Unity: **Window → General → Test Runner → EditMode → Run All**.
 
@@ -138,8 +137,7 @@ Unity -batchmode -nographics -projectPath "$PWD" -runTests -testPlatform EditMod
 - [Настройка Unity CI](docs/UNITY_CI.md)
 - [Правила автономной работы](AUTOPILOT.md)
 
-Остальные файлы в `docs/` — отчёты о прошлых этапах. Они описывают состояние на
-свою дату: например, управление клеткой ([ORGANISM_CONTROL.md](docs/ORGANISM_CONTROL.md)),
-цели линии ([EVOLUTION_JOURNEY.md](docs/EVOLUTION_JOURNEY.md)) и отдельный 3D-океан
-([EXPERIMENTAL_3D.md](docs/EXPERIMENTAL_3D.md)), сцена которого удалена в `68da002`.
+Описания того, что уже есть в игре: [управление и экран](docs/STAGE1.md),
+[управление клеткой](docs/ORGANISM_CONTROL.md), [цели линии](docs/EVOLUTION_JOURNEY.md).
+Отчёты о прошлых этапах удалены, они остались в истории Git: `git show 0864ce3:docs/STAGE_E.md`.
 При расхождении верны issue #65 и дорожная карта.

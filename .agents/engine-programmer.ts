@@ -24,7 +24,7 @@ const definition: AgentDefinition = {
 - Не удалять "com.unity.modules.audio" из Packages/manifest.json.
 - OceanAudio и EvolutionRunner используют настоящие AudioClip/AudioSource/AudioListener; не заменять заглушками.
 - Русские строки — через Evolution.Localization, без прямых английских надписей в UI.
-- Не ломать этапы A–G, 2D CellPrototype и 3D WaterPrototype3D.
+- Не ломать сцену CellPrototype и осмотр клетки в 3D.
 - Не менять Reference/Godot.`,
   instructionsPrompt: `Получив задачу:
 1. Найди существующую реализацию и стиль (Core: Simulation, Biology, Genome, Ecology, Multicellularity, CellGameplay; Runtime: EvolutionRunner, рендеры).

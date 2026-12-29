@@ -21,12 +21,6 @@ foreach (int count in new[] { 512,1440,4096 }) {
             for(int j=0;j<7;j++) {
                 pose.Interior(.2f*(float)Math.Cos(j),.02f,.2f*(float)Math.Sin(j),out float x,out _,out float z); checksum+=x+z;
             }
-            if(a.Target.Flagellum) for(int j=1;j<=12;j++) {
-                MotorCurves.Flagellum(j/12f,(float)a.Phase,a.Drive,a.Activity,a.Turn,out float x,out float z); checksum+=x+z;
-            }
-            if(a.Target.Cilia) for(int j=0;j<12;j++) for(int k=1;k<=3;k++) {
-                MotorCurves.Cilium(k/3f,j*(float)Math.PI/6,(float)a.Phase,a.Drive,a.Activity,a.Turn,out float x,out float z); checksum+=x+z;
-            }
         }
     }
     for(int f=0;f<60;f++) Frame(f);

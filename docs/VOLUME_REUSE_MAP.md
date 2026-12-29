@@ -1,5 +1,10 @@
 # Что взять из Volume для песочницы
 
+> Код `Assets/Evolution/Volume` удалён по решению владельца от 29.12.2026: игра его не использовала,
+> а его тесты занимали около 80 % времени Core-тестов. Все файлы из таблиц ниже доступны
+> [в коммите `0864ce3`](https://github.com/evgenijzingaev-dev/Evolution/tree/0864ce36720ce9203a0ede6da4e120cdb797ec52/Assets/Evolution/Volume)
+> или командой `git show 0864ce3:Assets/Evolution/Volume/<файл>`.
+
 `Assets/Evolution/Volume` — модель бывшего трёхмерного океана. Сверено чтением кода
 `main` на коммите `68da002`; тесты и Unity для этой карты не запускались.
 
@@ -79,12 +84,6 @@
 | `IVolumeRenderWorld.cs` | Связь с рендером 3D-океана |
 
 `AssemblyInfo.cs` и `Evolution.Volume.asmdef` — служебные файлы модуля.
-
-«Не нужно» здесь значит «не переносить». Удалять Volume сейчас не стоит: на него
-опираются тесты, `Runtime/WaterPrototype*.cs`, `FriendlyOceanHud*.cs`, `OceanOverview*.cs`,
-`VolumePainter.cs` и программы диагностики в `Tools`. Черновой PR #62 удаляет
-часть этих экранов, но сам Volume оставляет. Удаление — отдельное решение
-владельца после того, как нужные правила окажутся в Core.
 
 ## Порядок переноса
 
