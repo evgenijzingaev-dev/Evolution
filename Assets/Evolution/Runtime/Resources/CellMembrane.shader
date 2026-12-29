@@ -19,7 +19,14 @@ Shader "Evolution/CellMembrane"
             UNITY_DEFINE_INSTANCED_PROP(float4, _Pulse)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Anatomy)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Interior)
+            // Direction and progress of the last meal, sideways shift of the contents,
+            // then readiness to divide, plus 2 in the close view.
             UNITY_DEFINE_INSTANCED_PROP(float4, _Cavity)
+            // Taper, arc and shift of the body, then the length of its hairs. Their density is in _Interior.w.
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Shape)
+            // Thrust, steering, then the roll of a spiral or the way of an amoeba,
+            // and the roll axis, the lag of an amoeba's rear or the length of a tail.
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Motion)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Attributes {
@@ -27,29 +34,78 @@ Shader "Evolution/CellMembrane"
             float3 normalOS : NORMAL;
             float4 bendOS : TANGENT;
             float4 hair : TEXCOORD0;
+            float3 reach : TEXCOORD1;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
+        static const float SpiralBody = 5;
+
         // Matches MembraneDeformation.Apply for picking and attachment sockets.
-        float3 PulsePoint(float3 p, float4 pulse) {
-            float radial = 1;
-            if (pulse.y > 0) {
-                float horizontal = dot(p.xz, p.xz);
-                float angle = horizontal > .000001 ? atan2(p.z, p.x) : 0;
-                float equator = horizontal / max(.000001, dot(p, p));
-                radial += pulse.y * equator * (sin(3 * angle - pulse.x) + .4 * cos(2 * angle + pulse.x));
+        float3 Crawl(float3 p, float4 pulse, float4 motion) {
+            float2 ahead = float2(cos(motion.z), sin(motion.z));
+            float2 q = float2(dot(p.xz, ahead), p.z * ahead.x - p.x * ahead.y);
+            float across = length(q), drive = motion.x;
+            float2 side = across > .001 ? q / across : float2(1, 0);
+            float equator = across * across / max(.000001, dot(p, p));
+            float effort = .5 + .5 * drive, back = smoothstep(0, 1, .3 - q.x / .8);
+            q.y *= (1 - .18 * effort) * (1 - .30 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
+            q.x *= 1 + .30 * effort;
+            for (int i = 0; i < 4; i++) {
+                float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * sqrt(t));
+                float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.12 + 2.1 * t);
+                float2 finger = float2(cos(way), sin(way));
+                float tip = max(0, (dot(side, finger) - .66) / .34), reach = tip * tip * (2.5 - 1.5 * tip) * equator;
+                q += finger * (reach * pulse.y * (.5 + drive) * grown * (1 + .6 * motion.y * flank));
+                p.y *= 1 - .25 * reach * grown;
             }
-            float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
-            return p * float3(radial, pinch, radial * pinch);
+            float late = motion.w * back;
+            q = float2(q.x * cos(late) - q.y * sin(late), q.x * sin(late) + q.y * cos(late));
+            return float3(q.x * ahead.x - q.y * ahead.y, p.y, q.x * ahead.y + q.y * ahead.x);
         }
 
-        // Hair data: position from root to tip, phase, thickness. Bodies have zero thickness.
-        float3 HairPoint(float3 p, float3 side, float3 bend, float4 hair, float4 pulse) {
-            float beat = sin(pulse.x + hair.y - hair.x * 1.4) + .35;
-            p += bend * (beat * .055 * hair.x * hair.x);
+        float3 PulsePoint(float3 p, float4 pulse, float4 shape, float4 motion) {
+            if (pulse.w == SpiralBody) {
+                float s = sin(motion.z), c = cos(motion.z), y = p.y - motion.w;
+                p.yz = float2(motion.w + y * c - p.z * s, y * s + p.z * c);
+            }
+            if (pulse.y > 0) p = Crawl(p, pulse, motion);
+            float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
+            float wide = pinch * (1 + shape.x * p.x);
+            return float3(p.x, p.y * wide, p.z * wide + shape.z - shape.y * p.x * p.x);
+        }
+
+        // Undo the arc and the taper, so that the contents follow the bent body.
+        float3 Straighten(float3 p, float4 shape) {
+            float wide = 1 + shape.x * p.x;
+            return float3(p.x, p.y / wide, (p.z - shape.z + shape.y * p.x * p.x) / wide);
+        }
+
+        // Hair data: position from root to tip, phase, thickness, rank. Bodies have zero thickness.
+        // The source is a point of the resting mesh, p is the same point on the moving body.
+        float3 HairPoint(float3 source, float3 p, float3 side, float3 bend, float3 reach, float4 hair, float4 pulse, float4 shape, float4 motion, float density) {
+            float drive = motion.x, turn = motion.y, s = hair.x, shown;
+            if (hair.w > 1.5) {
+                // A tail grows out of the rear pole along the bent axis. Waves run from its root to its tip:
+                // wider and faster under thrust, almost still at rest. In a turn it swings aside like a rudder.
+                float3 root = source - reach;
+                float along = reach.x * motion.w, size = (.025 + .125 * drive) * s * (1.7 - .7 * s);
+                p = PulsePoint(root, pulse, shape, motion);
+                p += float3(along, size * .4 * cos(pulse.x - s * 7.5),
+                    along * -2 * shape.y * root.x + size * sin(pulse.x - s * 7.5) + turn * .42 * s * s);
+                shown = 1;
+            } else {
+                // Cilia row: a quick stroke to the rear and a slow return, one row after another.
+                // In a turn the outer flank rows harder while the inner one backs water.
+                float inner = turn * clamp(source.z * 6, -1, 1);
+                float pull = (.2 + .8 * drive) * (1 - 1.6 * max(0, inner)) + .5 * max(0, -inner);
+                float beat = pulse.x + hair.y;
+                beat = sin(beat + .7 * sin(beat));
+                p += reach * (shape.w - 1) - bend * ((beat + .3) * pull * .095 * shape.w * s * s);
+                shown = step(hair.w, density);
+            }
             // Far away a hair would be thinner than a pixel and flicker, so it grows with distance.
             float away = distance(TransformObjectToWorld(p), GetCameraPositionWS());
-            return p + side * hair.z * clamp(away * .16, 1, 2.6);
+            return p + side * hair.z * clamp(away * .16, 1, 2.6) * shown;
         }
         ENDHLSL
 
@@ -79,16 +135,18 @@ Shader "Evolution/CellMembrane"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
                 float3 source = input.positionOS.xyz;
-                float3 p = PulsePoint(source, pulse);
+                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape), motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
+                float3 p = PulsePoint(source, pulse, shape, motion);
                 float3 normal = input.normalOS;
-                if (pulse.y + pulse.z > .001) {
+                if (pulse.y + pulse.z + abs(shape.x) + abs(shape.y) + abs(motion.z) > .001) {
                     float3 tangent = normalize(cross(abs(normal.y) > .9 ? float3(1,0,0) : float3(0,1,0), normal));
                     float3 bitangent = cross(normal, tangent);
-                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse) - p,
-                        PulsePoint(source + bitangent * .002, pulse) - p));
+                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse, shape, motion) - p,
+                        PulsePoint(source + bitangent * .002, pulse, shape, motion) - p));
                 }
                 output.hair = input.hair.z > 0 ? 1 + input.hair.x : 0;
-                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.hair, pulse);
+                if (input.hair.z > 0) p = HairPoint(input.positionOS.xyz, p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
+                    shape, motion, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
                 output.positionOS = p;
                 output.positionWS = TransformObjectToWorld(p);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
@@ -114,10 +172,11 @@ Shader "Evolution/CellMembrane"
 
             // The main structures are drawn at every zoom. Fine contents are only for the close view.
             half3 Cytoplasm(float3 position, float3 direction, float4 cavity, float3 radii, float4 anatomy,
-                float family, float division, half3 albedo) {
-                float3 origin = (position - cavity.xyz) / max(radii, .001);
+                float family, float division, float phase, half3 albedo) {
+                float3 origin = (position - float3(0, 0, cavity.z)) / max(radii, .001);
                 float3 ray = normalize(direction / max(radii, .001));
-                bool close = cavity.w > .5;
+                bool close = cavity.w > 1.5;
+                division = max(division, close ? cavity.w - 2 : cavity.w);
                 if (family == DiatomFamily) {
                     // Paired golden-brown plastids flank the clear axis beneath the silica valves.
                     float3 shape = float3(1.65,.48,.45);
@@ -139,14 +198,28 @@ Shader "Evolution/CellMembrane"
                         Organelle(origin, ray, float3(apart,.02,.10), shape));
                     albedo = lerp(albedo, albedo * .40 + half3(.030,.028,.060), nucleoid * .62);
                 } else {
-                    float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.52,.62,.58));
-                    float core = Organelle(origin, ray, float3(-.29,.05,-.10), float3(.20,.28,.23));
+                    // Before a division the nucleus stretches and parts in two; each daughter keeps one.
+                    float3 part = float3(.62,0,.10) * division;
+                    float3 grain = float3(.52 - .12 * division,.62,.58 - .10 * division);
+                    float nucleus = max(Organelle(origin, ray, float3(-.25,.04,-.08) - part, grain),
+                        Organelle(origin, ray, float3(-.25,.04,-.08) + part, grain));
+                    float core = max(Organelle(origin, ray, float3(-.29,.05,-.10) - part, float3(.20,.28,.23)),
+                        Organelle(origin, ray, float3(-.29,.05,-.10) + part, float3(.20,.28,.23)));
                     albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
                     albedo = lerp(albedo, albedo * .55 + half3(.05,.02,.07), core * .67);
-                    float vacuole = Organelle(origin, ray, float3(.72,-.10,.22), float3(.40,.48,.45));
+                    // The contractile vacuole fills slowly and empties at once.
+                    float filled = frac(phase / 62.831853);
+                    filled = (.45 + .65 * filled) * (1 - smoothstep(.93, 1, filled) * .6);
+                    float vacuole = Organelle(origin, ray, float3(.95,-.10,.42), float3(.40,.48,.45) * filled);
                     albedo = lerp(albedo, albedo * .62 + half3(.14,.095,.05), vacuole * (.26 + anatomy.y * .55));
                 }
                 if (close) {
+                    if (cavity.y > 0) {
+                        // A swallowed bite travels from the wall to the middle and dissolves there.
+                        float2 way = float2(cos(cavity.x), sin(cavity.x)) * lerp(1.9, .35, cavity.y);
+                        float bite = Organelle(origin, ray, float3(way.x,.05,way.y), float3(.34,.44,.40) * (1 - .45 * cavity.y));
+                        albedo = lerp(albedo, half3(.95,.70,.32), bite * .75 * (1 - cavity.y * cavity.y));
+                    }
                     if (family < RodFamily && anatomy.x > .25) {
                         float plastid = Organelle(origin, ray, float3(.25,.03,-.82), float3(.40,.30,.28));
                         plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.80), float3(.50,.26,.26)));
@@ -230,7 +303,7 @@ Shader "Evolution/CellMembrane"
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                 half3 empty = albedo;
-                if (family < BridgeFamily) albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
+                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), direction, cavity, radii, anatomy, family, division, pulse.x, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));
@@ -291,8 +364,10 @@ Shader "Evolution/CellMembrane"
             float4 DepthVertex(Attributes input) : SV_POSITION {
                 UNITY_SETUP_INSTANCE_ID(input);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
-                float3 p = PulsePoint(input.positionOS.xyz, pulse);
-                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.hair, pulse);
+                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape), motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
+                float3 p = PulsePoint(input.positionOS.xyz, pulse, shape, motion);
+                if (input.hair.z > 0) p = HairPoint(input.positionOS.xyz, p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
+                    shape, motion, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
                 return TransformObjectToHClip(p);
             }
             half4 DepthFragment() : SV_Target { return 0; }

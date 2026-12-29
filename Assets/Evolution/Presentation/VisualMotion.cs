@@ -5,8 +5,14 @@ namespace Evolution.Presentation
 {
     public static class VisualMotion
     {
-        public static float Heading(float previous,float target,double seconds) =>
-            previous+CellMotion.AngleDelta(target-previous)*(float)(1-Math.Exp(-16*Math.Max(0,seconds)));
+        public static float Heading(float previous,float target,double seconds,double rate = 16) =>
+            previous+CellMotion.AngleDelta(target-previous)*(float)(1-Math.Exp(-rate*Math.Max(0,seconds)));
+        // The front of an amoeba takes a new way at once, and its rear follows within about a second.
+        public static float Lag(float lag, float turned, double seconds)
+        {
+            float late = (lag - turned) * (float)Math.Exp(-1.1 * Math.Max(0, seconds));
+            return Math.Max(-1.1f, Math.Min(1.1f, late));
+        }
         public const double RemainsSeconds = 2.6, SwallowSeconds = .55;
         // A dead cell stays whole at first, then shrivels to nothing. Caught prey is drawn into its hunter much faster.
         // Zero means that nothing is left to draw.

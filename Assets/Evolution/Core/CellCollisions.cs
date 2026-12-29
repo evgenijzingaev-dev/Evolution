@@ -36,15 +36,17 @@ namespace Evolution.Core
         internal static void Proportions(in Genome g, out float length, out float width, out float side, out float bond)
         {
             var shape = CellShape.Of(g);
-            float breadth = 1, shift = 0; bond = Math.Max(shape.Length, shape.Width);
+            float stretch = 1, breadth = 1, shift = 0, arc = .28f; bond = Math.Max(shape.Length, shape.Width);
             switch (shape.Family) {
-                case MorphologyFamily.Amoeba: breadth = 1.22f; break;
-                case MorphologyFamily.Ciliate: breadth = 1.13f; break;
-                case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .66f; break;
-                case MorphologyFamily.Spiral: breadth = 1.45f; break;
+                case MorphologyFamily.Amoeba: stretch = 1.33f; breadth = 1.2f; break;
+                case MorphologyFamily.Ciliate: breadth = 1.07f; break;
+                case MorphologyFamily.Rod: breadth = 1.02f; arc = .5f; break;
+                case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .5f; break;
+                case MorphologyFamily.Spiral: breadth = 1.5f; arc = .4f; break;
                 case MorphologyFamily.Diatom: breadth = 1.05f; break;
             }
-            length = .5f * shape.Length; width = .5f * shape.Width * breadth; side = .5f * shape.Width * shift;
+            // The arc is centred on the cell, so half of its depth lies on either side. Slender bodies leave the capsule soonest.
+            length = .5f * shape.Length * stretch; width = .5f * shape.Width * breadth + arc * Math.Abs(shape.Bend); side = .5f * shape.Width * shift;
         }
         // Extent of a solitary cell at full growth.
         public static float AdultExtent(in Genome g)

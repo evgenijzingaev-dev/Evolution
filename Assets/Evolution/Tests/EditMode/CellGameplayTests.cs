@@ -65,11 +65,24 @@ namespace Evolution.Tests
             CellMotion.Integrate(ref c,1,0,0,.05f);
             Assert.Less(Math.Abs(c.Heading),.1f); Assert.Greater(Math.Abs(c.AngularVelocity),0);
             Assert.That(c.VelocityX,Is.InRange(0,.999f));
-            for (int i = 0; i < 40; i++) CellMotion.Integrate(ref c,1,0,0,.05f);
+            for (int i = 0; i < 160; i++) CellMotion.Integrate(ref c,1,0,0,.05f);
             Assert.Less(Math.Abs(CellMotion.AngleDelta(c.TargetHeading - c.Heading)),.3f);
             float moving = (float)Math.Sqrt(c.VelocityX*c.VelocityX+c.VelocityZ*c.VelocityZ);
             CellMotion.Integrate(ref c,0,0,0,.05f);
             Assert.That(Math.Sqrt(c.VelocityX*c.VelocityX+c.VelocityZ*c.VelocityZ),Is.InRange(.01,moving));
+        }
+        [Test] public void CellsSwimACurveInsteadOfSpinningOnTheSpot()
+        {
+            var c = Founder(Genes()); c.TargetHeading = 2.3f; float startX = c.X, startZ = c.Z, farthest = 0;
+            for (int i = 0; i < 120; i++) {
+                CellMotion.Integrate(ref c,.7f,0,0,.05f);
+                if (Math.Abs(c.AngularVelocity) > .3f) Assert.Greater(c.SwimSpeed / Math.Abs(c.AngularVelocity),.4f * c.Genes.Size);
+                farthest = Math.Max(farthest,(float)Math.Sqrt((c.X-startX)*(c.X-startX)+(c.Z-startZ)*(c.Z-startZ)));
+            }
+            Assert.Greater(farthest,c.Genes.Size);
+            var still = Founder(Genes()); still.TargetHeading = 2.3f;
+            for (int i = 0; i < 20; i++) CellMotion.Integrate(ref still,0,0,0,.05f);
+            Assert.Less(Math.Abs(still.Heading),.25f);
         }
         [Test] public void LightAndOrganicIncomeAreReportedSeparatelyAndFullCellsLeaveFood()
         {

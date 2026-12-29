@@ -20,12 +20,17 @@ namespace Evolution.Core
         // Steering changes torque, torque changes heading, thrust changes velocity. Water damps both.
         public static void Integrate(ref Cell c, float speed, float currentX, float currentZ, float dt, int members = 1)
         {
-            float agility = (2 + c.Genes.Speed + c.Genes.Uptake * .3f) / (c.Genes.Size * (1 + .12f * (members - 1)) * (1 + c.Genes.Membrane * .5f));
-            float wanted = Math.Max(-agility, Math.Min(agility, AngleDelta(c.TargetHeading - c.Heading) * 4));
-            float change = (wanted - c.AngularVelocity) * (1 - (float)Math.Exp(-7 * dt));
-            // Bounded torque prevents a sudden full-speed turn when input reverses by 180 degrees.
-            float angularAcceleration = agility * 2.5f;
-            c.AngularVelocity += Math.Max(-angularAcceleration * dt, Math.Min(angularAcceleration * dt, change));
+            // Thrust is what turns a cell: it swims a curve about as wide as its body is long, and one at rest hardly turns.
+            float radius = c.Genes.Size * (1.25f - .3f * c.Genes.Sensitivity + .25f * c.Genes.Membrane) * (1 + .12f * (members - 1));
+            float agility = (Math.Abs(c.SwimSpeed) + .15f) / radius;
+            float off = AngleDelta(c.TargetHeading - c.Heading);
+            // A ciliate that must turn round beats its cilia backwards first and swings its front over while backing away.
+            if (Math.Abs(off) > 1.7f && members == 1 && CellShape.FamilyOf(c.Genes) == MorphologyFamily.Ciliate) speed *= -.5f;
+            // Halfway round either side is as good, so a turn that has begun goes on.
+            if (Math.Abs(off) > 2.4f && off * c.AngularVelocity < 0) off = -off;
+            float wanted = Math.Max(-agility, Math.Min(agility, off * 1.6f));
+            // The rudder swings over gradually, so the curve tightens and opens smoothly.
+            c.AngularVelocity += (wanted - c.AngularVelocity) * (1 - (float)Math.Exp(-3.5f * dt));
             c.Heading = AngleDelta(c.Heading + c.AngularVelocity * dt);
             float blend = 1 - (float)Math.Exp(-4 * dt / (c.Genes.Size * (1 + .08f * (members - 1))));
             c.SwimSpeed += (speed - c.SwimSpeed) * blend;
