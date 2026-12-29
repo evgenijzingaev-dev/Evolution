@@ -23,31 +23,29 @@ if (Array.IndexOf(args, "--selection") >= 0) {
     int minutes = args.Length > at + 2 ? int.Parse(args[at + 2]) : 20;
     var cfg = Sandbox();
     var sim = new Simulation(cfg, seed, StarterPopulation.Create(cfg, seed));
-    var intake = new Dictionary<int, float[]>(); int peak = 0;
+    // Everything is averaged over a whole day (4800 steps): at the end of the night light feeds nobody.
+    var intake = new Dictionary<int, float[]>(); int peak = 0, bright = 0, dark = 0; double brightGene = 0, darkGene = 0;
     for (int tick = 1; tick <= minutes * 1200 && sim.Count > 0; tick++) {
         sim.Step(); peak = Math.Max(peak, sim.Count);
-        int phase = tick % 4800;
-        if (phase == 1) intake.Clear();
-        // The way of life is what a cell ate over the last 20 seconds before a report.
-        if (phase == 0 || phase >= 4400) for (int i = 0; i < sim.Count; i++) {
-            var c = sim.GetCell(i);
-            if (!intake.TryGetValue(c.Id, out var eaten)) intake[c.Id] = eaten = new float[4];
-            eaten[0] += c.Budget.Light; eaten[1] += c.Budget.Substrate; eaten[2] += c.Budget.Organic; eaten[3] += c.Budget.Prey;
-        }
-        if (phase != 0) continue;
-        var share = new int[4]; int fed = 0, bright = 0, dark = 0; float brightGene = 0, darkGene = 0;
-        for (int i = 0; i < sim.Count; i++) {
+        if (tick % 10 == 0) for (int i = 0; i < sim.Count; i++) {
             var c = sim.GetCell(i); float light = OceanEnvironment.Sample(c.X, c.Z, cfg.WorldSize, 0, 22, true).Light;
             if (light > .6f) { bright++; brightGene += c.Genes.Photosynthesis; }
             if (light < .3f) { dark++; darkGene += c.Genes.Photosynthesis; }
-            var eaten = intake[c.Id]; int best = 0;
-            for (int k = 1; k < 4; k++) if (eaten[k] > eaten[best]) best = k;
+            if (!intake.TryGetValue(c.Id, out var eaten)) intake[c.Id] = eaten = new float[4];
+            eaten[0] += c.Budget.Light; eaten[1] += c.Budget.Substrate; eaten[2] += c.Budget.Organic; eaten[3] += c.Budget.Prey;
+        }
+        if (tick % 4800 != 0) continue;
+        var share = new int[4]; int fed = 0;
+        for (int i = 0; i < sim.Count; i++) {
+            if (!intake.TryGetValue(sim.GetCell(i).Id, out var eaten)) continue;
+            int best = 0; for (int k = 1; k < 4; k++) if (eaten[k] > eaten[best]) best = k;
             if (eaten[best] > 0) { share[best]++; fed++; }
         }
         string Percent(int k) => $"{100f * share[k] / Math.Max(1, fed):F0}%";
         Console.WriteLine($"selection seed={seed} minute={tick / 1200} cells={sim.Count} peak={peak} limit={cfg.Capacity} "
             + $"photosynthesis_light={brightGene / Math.Max(1, bright):F2} photosynthesis_dark={darkGene / Math.Max(1, dark):F2} "
             + $"live_by_light={Percent(0)} minerals={Percent(1)} remains={Percent(2)} prey={Percent(3)} eaten={sim.PredationDeaths}");
+        intake.Clear(); bright = dark = 0; brightGene = darkGene = 0;
     }
     return;
 }
