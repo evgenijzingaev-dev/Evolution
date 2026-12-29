@@ -4,7 +4,8 @@ namespace Evolution.Core
     [Serializable]
     public sealed class SimulationConfig
     {
-        public bool OceanZones, Ecosystem, NaturalEvents;
+        public bool OceanZones, Ecosystem, NaturalEvents,
+            Viruses; // Only in ecosystem worlds.
         public int Capacity = 4096, InitialPopulation = 160, GridSize = 32, MaxColonyCells = 16;
         public float WorldSize = 40, StepSeconds = .05f, InitialNutrients = 4,
             NutrientRegeneration = .12f, NutrientCapacity = 8, Temperature = 22,
@@ -27,7 +28,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .035f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .035f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = true;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }
@@ -45,6 +46,9 @@ namespace Evolution.Core
         public WorldRegion BirthRegion;
         public int RegionGenerations;
         public int SpeciesId; // Observational only, see SpeciesTree.
+        // The strain it is ill with, how far the illness has gone (0..1), and the strain that it or an ancestor survived.
+        public int VirusId, ImmuneTo;
+        public float Infection;
         public int BirthMutationMask; // Actual changed traits relative to the parent at birth.
         public Genome Genes, ParentGenes;
         public float X, Z, Heading, Energy, Age;
@@ -144,7 +148,7 @@ namespace Evolution.Core
                     f.AttackTargetId = f.DamageSourceId = 0;
                     f.Id = ++nextId; f.LineageId = f.Id; f.Integrity = 1; f.Consumed = false; f.TargetId = 0; f.AttackLastStep = f.DamageLastStep = f.TransportLastStep = 0; f.Activity = CellActivity.Wandering; f.ParentId = -1; f.BondParentId = f.ColonyId = f.TissueSlot = 0;
                     f.TargetHeading = f.Heading; f.AngularVelocity = f.VelocityX = f.VelocityZ = f.SwimSpeed = 0; f.Growth = 1; f.Digestion = 0; f.Budget = default; f.Diet = default;
-                    f.BirthMutationMask = 0; f.AssimilatedEnergy = f.FoodLastStep = 0; f.TissueCommitted = f.Somatic = false; f.HungerSignal = 0; f.Specialization = 0; f.Role = CellRole.Generalist; f.BondAngle = 0; f.Generation = 0;
+                    f.BirthMutationMask = 0; f.VirusId = f.ImmuneTo = 0; f.Infection = 0; f.AssimilatedEnergy = f.FoodLastStep = 0; f.TissueCommitted = f.Somatic = false; f.HungerSignal = 0; f.Specialization = 0; f.Role = CellRole.Generalist; f.BondAngle = 0; f.Generation = 0;
                     cells[Count++] = f; continue;
                 }
                 var g = Genome.Founder(ref random);
@@ -232,7 +236,7 @@ namespace Evolution.Core
                 }
                 c.Digestion = Math.Min(1, Math.Max(0, c.Digestion - dt * .6f) + c.FoodLastStep * .7f);
             }
-            if (config.Ecosystem) Hunt();
+            if (config.Ecosystem) { Hunt(); SpreadViruses(); }
             EnergyTransferred = colonies.Exchange(cells, Count, dt, config.MaxAge);
             int originalCount = Count, survivors = 0, births = 0;
             // Births use the free tail; stable compaction below cannot overwrite it.
@@ -242,6 +246,7 @@ namespace Evolution.Core
                 int tile = Tile(c);
                 if (c.Energy <= 0 || c.Age >= config.MaxAge || (c.ColonyId == 0 && c.TissueCommitted)) {
                     if (controlled && requestedDivision.HasValue) LastDivisionBlock = DivisionBlock.NoControl;
+                    if (c.VirusId != 0 && c.Energy <= 0 && !c.Consumed) Viruses.Lost(c.VirusId);
                     History.Death(c.Id, Tick + 1);
                     if (!c.Consumed) pendingRemains[tile] += Biology.CarcassEnergy(c); Deaths++; continue;
                 }
@@ -278,7 +283,7 @@ namespace Evolution.Core
             var birthRandom = random;
             var child = new Cell {
                 ParentId = parent.Id, ParentGenes = parent.Genes, Generation = parent.Generation + 1,
-                LineageId = parent.LineageId, SpeciesId = parent.SpeciesId, Integrity = 1,
+                LineageId = parent.LineageId, SpeciesId = parent.SpeciesId, ImmuneTo = parent.ImmuneTo, Integrity = 1,
                 Genes = parent.Genes.Inherit(ref birthRandom, config.MutationProbability, config.MutationStrength, config.Ecosystem),
                 X = Wrap(parent.X + .3f), Z = parent.Z, Heading = birthRandom.Range(0, 6.283185f)
             };

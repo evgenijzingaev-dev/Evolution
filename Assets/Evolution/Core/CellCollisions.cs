@@ -181,8 +181,8 @@ namespace Evolution.Core
             }
             occupied = settled = count; grid.Build(bodyX, bodyZ, count);
             // Each part lists the pairs of its own cells; joined in order they equal one single list.
-            pairMargin = margin; pairWorld = world; Workers.Run(count, findPairs ??= FindPairs);
-            int pairCount = foundCount[0], parts = Workers.Shares(count) ? Workers.Parts : 1;
+            pairMargin = margin; pairWorld = world; int parts = Workers.Run(count, findPairs ??= FindPairs);
+            int pairCount = foundCount[0];
             for (int p = 1; p < parts; p++) {
                 while (pairCount + foundCount[p] > found[0].Length) Array.Resize(ref found[0], found[0].Length * 2);
                 Array.Copy(found[p], 0, found[0], pairCount, foundCount[p]); pairCount += foundCount[p];
