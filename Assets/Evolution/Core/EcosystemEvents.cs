@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Evolution.Core
 {
     public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom }
-    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened }
+    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct }
     public struct EvolutionRecord
     {
         public long Tick;
@@ -45,6 +45,7 @@ namespace Evolution.Core
     public sealed partial class Simulation
     {
         public RegionProgress Regions { get; } = new RegionProgress();
+        public SpeciesTree Species { get; } = new SpeciesTree();
         public LifeHistory LifeHistory { get; } = new LifeHistory();
         public EvolutionJournal Journal { get; } = new EvolutionJournal();
         public NaturalEvent ActiveEvent { get; private set; }
@@ -142,6 +143,7 @@ namespace Evolution.Core
                 if (Count < lastPopulation * .65f) Journal.Add(Tick, EvolutionRecordKind.PopulationDecline, 0, Count);
             }
             LifeHistory.Take(cells, Count);
+            if (Tick == 0) Species.Begin(cells, Count, Tick); else Species.Survey(cells, Count, Tick, Journal);
             SurveyRegions();
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
