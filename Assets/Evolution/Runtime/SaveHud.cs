@@ -24,7 +24,7 @@ namespace Evolution.Runtime
         {
             if (Application.isBatchMode) return true;
             foreach (string argument in Environment.GetCommandLineArgs())
-                if (argument == "-evolution-no-saves" || argument == "-evolution-morphology-preview" || argument == "-runTests") return true;
+                if (argument == "-evolution-no-saves" || argument == "-evolution-soak" || argument == "-evolution-morphology-preview" || argument == "-runTests") return true;
             return false;
         }
         void StartSaves()
