@@ -15,7 +15,7 @@ namespace Evolution.Core
         }
     }
     public enum Livelihood { Unfed, Light, Minerals, Remains, Prey }
-    public enum Hindrance { None, Predator, Toxins, Temperature, Darkness, Hunger, Growing }
+    public enum Hindrance { None, Predator, Toxins, Temperature, Darkness, Hunger, Growing, Illness }
     // Explains a cell in two answers: what feeds it and what holds it back. It never affects the world.
     public static class LifeReadout
     {
@@ -31,6 +31,7 @@ namespace Evolution.Core
         public static Hindrance Problem(in Cell c, in OceanSample place)
         {
             if (c.DamageSourceId != 0 || c.Activity == CellActivity.Fleeing) return Hindrance.Predator;
+            if (c.VirusId != 0) return Hindrance.Illness;
             if (Ecology.Stress(c, place) > .08f) return Hindrance.Toxins;
             if (Biology.Efficiency(c.Genes, place.Temperature) < .8f) return Hindrance.Temperature;
             bool hungry = c.Energy < Biology.Capacity(c.Genes) * .35f;
