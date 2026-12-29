@@ -72,6 +72,8 @@ namespace Evolution.Core
         public uint RandomState => random.State;
         public LineageHistory History { get; } = new LineageHistory();
         public Cell GetCell(int i) { if (i < 0 || i >= Count) throw new ArgumentOutOfRangeException(nameof(i)); return cells[i]; }
+        // Free distance between the solid outlines of two cells; negative when they overlap.
+        public float BodyGap(int i, int j) => colonies.Gap(cells, i, j, config.WorldSize);
         public OceanSample EnvironmentAt(float x, float z) => ApplyEcology(OceanEnvironment.Sample(x, z, config.WorldSize,
             Tick * config.StepSeconds, Temperature, config.OceanZones), x, z);
         public float GetNutrient(int i) => nutrients[i];
@@ -108,6 +110,8 @@ namespace Evolution.Core
             }
             for (int i = 0; i < Count; i++) { cells[i].TargetHeading = cells[i].Heading; History.Birth(cells[i], 0); }
             colonies.Prepare(cells, Count, config);
+            // Explicit founders keep their exact experimental positions; the first ticks part them.
+            if (founders == null) colonies.MakeRoom(cells, Count, config);
             if (config.Ecosystem) InitializeEcology(seed);
         }
         // Apply environmental commands at tick boundaries for replay.
@@ -205,7 +209,10 @@ namespace Evolution.Core
             }
             Count = survivors + births;
             colonies.Prepare(cells, Count, config);
-            colonies.Layout(cells, Count, config.WorldSize); Tick++;
+            colonies.Layout(cells, Count, config.WorldSize);
+            // A bonded bud takes its place in the colony at once, so neighbours make room for it.
+            if (births > 0) colonies.MakeRoom(cells, Count, config);
+            Tick++;
             if (config.Ecosystem && Tick >= nextCensusTick) Census();
             if (ControlledId != 0 && !colonies.TryGetIndex(ControlledId, out _)) ClearControl();
         }
@@ -232,16 +239,19 @@ namespace Evolution.Core
                 if (block != DivisionBlock.None) return block;
             } else if (choice == DivisionConnection.Separate) {
                 // Give a detached bud enough room to swim away before natural adhesion can reconnect it.
-                float offset = ColonySystem.ContactReach(candidate.Genes, child.Genes) + .25f;
-                child.X = Wrap(candidate.X + (float)Math.Cos(child.Heading) * offset);
-                child.Z = Wrap(candidate.Z + (float)Math.Sin(child.Heading) * offset);
+                if (!colonies.TryPlaceNewborn(candidate, parentIndex, ref child, CellBody.TouchGap(candidate.Genes, child.Genes) + .25f, config.WorldSize))
+                    return DivisionBlock.PopulationFull;
+            } else {
+                colonies.Retain(ref candidate, ref child, parentIndex, config, ref random);
+                // Without open water the parent keeps its energy and tries again later.
+                if (child.BondParentId == 0 && !colonies.TryPlaceNewborn(candidate, parentIndex, ref child, 0, config.WorldSize))
+                    return DivisionBlock.PopulationFull;
             }
 
-            random = birthRandom;
+            if (choice != DivisionConnection.Natural) random = birthRandom;
             child.BirthMutationMask = Observation.MutationMask(candidate.Genes, child.Genes);
             child.Id = ++nextId;
             if (config.Ecosystem) RecordAdaptation(candidate, child);
-            if (choice == DivisionConnection.Natural) colonies.Retain(ref candidate, ref child, parentIndex, config, ref random);
             if (candidate.Id == ControlledId) {
                 LastOffspringId = child.Id;
                 LastDivisionParentId = candidate.Id;
