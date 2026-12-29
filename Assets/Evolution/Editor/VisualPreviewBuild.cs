@@ -24,7 +24,7 @@ namespace Evolution.Editor
             if (scenes.Length != 1 || scenes[0] != "Assets/Evolution/Scenes/CellPrototype.unity")
                 throw new BuildFailedException("Linux player must contain only the main simulation scene.");
 
-            PlayerSettings.productName = "EVOLUTION_BUILD_TMP_20261124";
+            PlayerSettings.productName = "Evolution";
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = scenes,
