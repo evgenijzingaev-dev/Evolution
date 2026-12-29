@@ -62,23 +62,33 @@ namespace Evolution.Core
             nextEventTick = eventEndTick + Math.Max(1, (long)(climateRandom.Range(28, 50) / config.StepSeconds));
             Journal.Add(Tick, EvolutionRecordKind.Climate, (int)ActiveEvent);
         }
-        OceanSample ApplyEcology(OceanSample sample, float x, float z)
+        // Keeps ApplyEcology's float order, so cached tiles give the same result.
+        float EventFertility {
+            get {
+                if (!config.Ecosystem) return 1;
+                float strength = EventEnvelope;
+                switch (ActiveEvent) {
+                    case NaturalEvent.NutrientShortage: return 1 - .85f * strength;
+                    case NaturalEvent.ResourcePulse: return 1 + 2.5f * strength;
+                    case NaturalEvent.PlanktonBloom: return 1 + 1.5f * strength;
+                    default: return 1;
+                }
+            }
+        }
+        OceanSample ApplyEcology(OceanSample sample)
         {
             if (!config.Ecosystem) return sample;
-            double a = (x + z) / config.WorldSize * Math.PI * 2;
-            float vent = config.OceanZones ? (float)Math.Pow(.5 + .5 * Math.Cos(a), 12) : 0;
-            sample.Temperature += 7 * vent;
-            sample.Fertility += .7f * vent;
+            sample.Temperature += 7 * sample.Vent;
+            sample.Fertility += .7f * sample.Vent;
+            if (ActiveEvent == NaturalEvent.None) return sample;
             float strength = EventEnvelope;
             switch (ActiveEvent) {
                 case NaturalEvent.Cooling: sample.Temperature -= 7 * strength; break;
                 case NaturalEvent.Warming: sample.Temperature += 7 * strength; break;
-                case NaturalEvent.NutrientShortage: sample.Fertility *= 1 - .85f * strength; break;
                 case NaturalEvent.ToxicPulse: sample.Toxicity += .7f * strength; break;
-                case NaturalEvent.ResourcePulse: sample.Fertility *= 1 + 2.5f * strength; break;
-                case NaturalEvent.PlanktonBloom:
-                    sample.Light *= 1 + .6f * strength; sample.Fertility *= 1 + 1.5f * strength; break;
+                case NaturalEvent.PlanktonBloom: sample.Light *= 1 + .6f * strength; break;
             }
+            sample.Fertility *= EventFertility;
             sample.CurrentX *= CurrentScale; sample.CurrentZ *= CurrentScale;
             return sample;
         }
@@ -107,7 +117,7 @@ namespace Evolution.Core
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
             nextCensusTick = Tick + Math.Max(1, (long)(5 / config.StepSeconds));
         }
-        void RecordAdaptation(Cell parent, Cell child)
+        void RecordAdaptation(in Cell parent, in Cell child)
         {
             // Report first threshold crossings in each surviving lineage, not every tiny mutation.
             int mask = 0;

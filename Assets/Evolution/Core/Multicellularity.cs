@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class Multicellularity
     {
         // Two interacting tissues form a functional unit across a real cell bond.
-        public static int Organ(Cell a, Cell b)
+        public static int Organ(in Cell a, in Cell b)
         {
             if (a.Specialization < TissueMaturity || b.Specialization < TissueMaturity) return 0;
             int pair = (1 << (int)a.Role) | (1 << (int)b.Role);
@@ -19,16 +19,16 @@ namespace Evolution.Core
 
         public const float TissueMaturity = .5f;
         public const float BondCost = .15f;
-        public static int SizeLimit(Genome g, int maximum) => Math.Min(maximum, 2 + (int)(g.ColonySize * 10));
-        public static bool Compatible(Genome a, Genome b) => a.Adhesion >= .35f && b.Adhesion >= .35f
+        public static int SizeLimit(in Genome g, int maximum) => Math.Min(maximum, 2 + (int)(g.ColonySize * 10));
+        public static bool Compatible(in Genome a, in Genome b) => a.Adhesion >= .35f && b.Adhesion >= .35f
             && Math.Abs(a.PreferredTemperature - b.PreferredTemperature) <= 8
             && Math.Abs(a.Size - b.Size) <= .6f && Math.Abs(a.OrganicSpecialization - b.OrganicSpecialization) <= .4f;
-        public static CellRole Role(Genome g, int slot) => (CellRole)(1 + (slot + Math.Min(3, (int)(g.RolePattern * 4))) % 4);
-        public static float Feeding(Cell c) => 1 + c.Specialization * (c.Role == CellRole.Feeding ? 1.2f + .5f * c.HungerSignal : -.35f);
-        public static float Motor(Cell c) => 1 + c.Specialization * (c.Role == CellRole.Movement ? 1.6f : -.4f);
-        public static float DivisionThreshold(Cell c) => .85f + c.Specialization * (c.Role == CellRole.Reproduction ? -.12f + .22f * c.HungerSignal : .1f);
-        public static float MaturityAge(Cell c) => 5 * (1 + c.Specialization * (c.Role == CellRole.Reproduction ? -.35f : 2));
-        public static float Cost(Cell c, float temperature, float protection = 0)
+        public static CellRole Role(in Genome g, int slot) => (CellRole)(1 + (slot + Math.Min(3, (int)(g.RolePattern * 4))) % 4);
+        public static float Feeding(in Cell c) => 1 + c.Specialization * (c.Role == CellRole.Feeding ? 1.2f + .5f * c.HungerSignal : -.35f);
+        public static float Motor(in Cell c) => 1 + c.Specialization * (c.Role == CellRole.Movement ? 1.6f : -.4f);
+        public static float DivisionThreshold(in Cell c) => .85f + c.Specialization * (c.Role == CellRole.Reproduction ? -.12f + .22f * c.HungerSignal : .1f);
+        public static float MaturityAge(in Cell c) => 5 * (1 + c.Specialization * (c.Role == CellRole.Reproduction ? -.35f : 2));
+        public static float Cost(in Cell c, float temperature, float protection = 0)
         {
             float basal = Biology.Cost(c.Genes, temperature);
             // Armor buffers thermal stress, never aging or basal maintenance. Tissues cost energy even in mild conditions.
@@ -53,7 +53,7 @@ namespace Evolution.Core
             donor.Energy -= sent; receiver.Energy += sent * .95f;
             return sent * .95f;
         }
-        internal static bool ValidFounder(Cell c, SimulationConfig config)
+        internal static bool ValidFounder(in Cell c, SimulationConfig config)
         {
             var g = c.Genes;
             return In(g.Size, .4f, 2) && In(g.Speed, .1f, 3) && In(g.Uptake, .2f, 3)
@@ -81,18 +81,20 @@ namespace Evolution.Core
         readonly bool[] positiveBranchOccupied;
         readonly float[] motors, defense;
         readonly int contactGrid;
+        readonly TileGrid grid;
         public int ColonyCount { get; private set; }
         public int ColonialCells { get; private set; }
         public int LargestColony { get; private set; }
         public ColonySystem(int capacity, float worldSize)
         {
             contactGrid = Math.Max(2, (int)Math.Min(512, worldSize / 1.4f));
+            grid = new TileGrid(capacity, contactGrid, worldSize);
             indices = new Dictionary<int, int>(capacity);
             roles = new int[capacity]; organs = new int[capacity];
             reserves = new float[capacity]; capacities = new float[capacity];
             limits = new int[capacity]; parent = new int[capacity]; root = new int[capacity]; size = new int[capacity]; children = new int[capacity];
             positiveBranchOccupied = new bool[capacity];
-            bodies = new CellBody[capacity]; bodyX = new float[capacity]; bodyZ = new float[capacity]; sockets = new int[capacity];
+            shapes = new KnownShape[capacity]; bodies = new CellBody[capacity]; bodyX = new float[capacity]; bodyZ = new float[capacity]; sockets = new int[capacity]; movedPass = new int[capacity];
             shiftX = new float[capacity]; shiftZ = new float[capacity]; mass = new float[capacity]; spacing = new float[capacity]; centerX = new float[capacity]; centerZ = new float[capacity];
             motors = new float[capacity]; defense = new float[capacity]; heads = new int[contactGrid * contactGrid]; next = new int[capacity];
         }
@@ -140,10 +142,10 @@ namespace Evolution.Core
             }
         }
         public bool TryGetIndex(int id, out int index) => indices.TryGetValue(id, out index);
-        static int Sockets(Cell c) => c.Genes.Branching > .45f ? 2 : 1;
-        bool HasSocket(Cell c, int i) => children[i] < Sockets(c);
-        static float BondLength(Genome a, Genome b) => .29f * (a.Size + b.Size);
-        public DivisionBlock AttachmentBlock(Cell anchor, Cell bud, int anchorIndex, SimulationConfig cfg)
+        static int Sockets(in Cell c) => c.Genes.Branching > .45f ? 2 : 1;
+        bool HasSocket(in Cell c, int i) => children[i] < Sockets(c);
+        static float BondLength(in Genome a, in Genome b) => .29f * (a.Size + b.Size);
+        public DivisionBlock AttachmentBlock(in Cell anchor, in Cell bud, int anchorIndex, SimulationConfig cfg)
         {
             int r = root[anchorIndex];
             if (anchor.Genes.Adhesion < .35f) return DivisionBlock.Adhesion;
@@ -181,24 +183,18 @@ namespace Evolution.Core
         // Nearby solitary cells may adhere; existing organisms do not merge into unbounded aggregates.
         public void Contact(Cell[] cells, int count, SimulationConfig cfg, ref RandomSource rng)
         {
-            for (int i = 0; i < heads.Length; i++) heads[i] = -1;
-            float width = cfg.WorldSize / contactGrid;
-            for (int i = count - 1; i >= 0; i--) {
-                int tile = Bucket(cells[i].Z, width) * contactGrid + Bucket(cells[i].X, width);
-                next[i] = heads[tile]; heads[tile] = i;
-            }
+            for (int i = 0; i < count; i++) { bodyX[i] = cells[i].X; bodyZ[i] = cells[i].Z; }
+            grid.Build(bodyX, bodyZ, count);
             for (int i = 0; i < count; i++) {
                 if (size[root[i]] != 1 || cells[i].Genes.Adhesion < .35f || cells[i].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
-                int x = Bucket(cells[i].X, width), z = Bucket(cells[i].Z, width);
-                float reach = TouchReach(cells[i].Genes); int radius = (int)Math.Ceiling(reach / width);
-                int span = Math.Min(contactGrid, radius * 2 + 1);
+                float x = bodyX[i], z = bodyZ[i], reach = TouchReach(cells[i].Genes);
                 bool attached = false; int examined = 0;
-                for (int dz = 0; dz < span && !attached && examined < 64; dz++) for (int dx = 0; dx < span && !attached && examined < 64; dx++) {
-                    int tx = ((x - radius + dx) % contactGrid + contactGrid) % contactGrid;
-                    int tz = ((z - radius + dz) % contactGrid + contactGrid) % contactGrid;
-                    for (int j = heads[tz * contactGrid + tx]; j >= 0 && examined < 64; j = next[j]) {
-                        float a = Delta(cells[i].X - cells[j].X, cfg.WorldSize), b = Delta(cells[i].Z - cells[j].Z, cfg.WorldSize);
+                var near = grid.Around(x, z, reach);
+                while (!attached && examined < 64 && near.NextTile(out int slot, out int end)) {
+                    for (; slot < end && examined < 64; slot++) {
+                        float a = Delta(x - grid.X[slot], cfg.WorldSize), b = Delta(z - grid.Z[slot], cfg.WorldSize);
                         if (a * a + b * b > reach * reach) continue;
+                        int j = grid.Items[slot];
                         examined++;
                         if (cells[j].Id >= cells[i].Id || !HasSocket(cells[j], j) || cells[j].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
                         if (!Multicellularity.Compatible(cells[i].Genes, cells[j].Genes) || !Touching(cells, i, j, cfg.WorldSize)) continue;
@@ -227,7 +223,7 @@ namespace Evolution.Core
                 if (c.Specialization == 0) c.Role = CellRole.Generalist;
             }
         }
-        public void Move(Cell[] cells, int count, SimulationConfig cfg, ref RandomSource rng, float time = 0, int controlledId = 0, float inputX = 0, float inputZ = 0, bool directed = false, float currentScale = 1)
+        public void Move(Cell[] cells, int count, SimulationConfig cfg, ref RandomSource rng, in OceanPhase phase, int controlledId = 0, float inputX = 0, float inputZ = 0, bool directed = false, float currentScale = 1)
         {
             int controlledRoot = indices.TryGetValue(controlledId, out int controlledIndex) ? root[controlledIndex] : -1;
             for (int i = 0; i < count; i++) if (parent[i] < 0) {
@@ -243,7 +239,7 @@ namespace Evolution.Core
                 if (cells[i].Energy < Biology.Capacity(cells[i].Genes) * .2f && i != controlledRoot) speed *= .5f;
                 if (cells[i].Boosting) speed *= 1.8f;
                 if (cells[i].Defending) speed *= .35f;
-                var flow = cfg.OceanZones ? OceanEnvironment.Sample(cells[i].X, cells[i].Z, cfg.WorldSize, time, cfg.Temperature, true) : default;
+                var flow = cfg.OceanZones ? OceanEnvironment.Sample(cells[i].X, cells[i].Z, cfg.WorldSize, phase, cfg.Temperature, true) : default;
                 CellMotion.Integrate(ref cells[i], speed, flow.CurrentX * currentScale, flow.CurrentZ * currentScale, cfg.StepSeconds, size[i]);
                 cells[i].X = Wrap(cells[i].X, cfg.WorldSize); cells[i].Z = Wrap(cells[i].Z, cfg.WorldSize);
             }
@@ -253,7 +249,7 @@ namespace Evolution.Core
         public void Layout(Cell[] cells, int count, float worldSize)
         {
             for (int i = 0; i < count; i++) if (parent[i] >= 0) {
-                Cell p = cells[parent[i]];
+                ref readonly Cell p = ref cells[parent[i]];
                 float h = p.Heading + cells[i].BondAngle, distance = BondLength(p.Genes, cells[i].Genes);
                 cells[i].Heading = h; cells[i].TargetHeading = h;
                 cells[i].VelocityX = p.VelocityX; cells[i].VelocityZ = p.VelocityZ;

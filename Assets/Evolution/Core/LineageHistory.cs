@@ -31,7 +31,7 @@ namespace Evolution.Core
             if (index < 0 || index >= Count) throw new ArgumentOutOfRangeException(nameof(index));
             return records[(cursor - index - 1 + records.Length) % records.Length];
         }
-        internal void Birth(Cell c, long tick)
+        internal void Birth(in Cell c, long tick)
         {
             if (Count == records.Length) slots.Remove(records[cursor].Id);
             else Count++;

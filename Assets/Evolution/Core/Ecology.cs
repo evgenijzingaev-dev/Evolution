@@ -6,9 +6,9 @@ namespace Evolution.Core
     public enum CellActivity { Wandering, Foraging, Hunting, Fleeing }
     public static class Ecology
     {
-        public static float Mobility(Genome g) => g.Speed / (1 + .45f * g.Membrane + .3f * g.EnergyEfficiency);
-        public static float SenseRadius(Genome g) => 1.5f + 4 * g.Sensitivity;
-        public static EcologicalStrategy Strategy(Cell c)
+        public static float Mobility(in Genome g) => g.Speed / (1 + .45f * g.Membrane + .3f * g.EnergyEfficiency);
+        public static float SenseRadius(in Genome g) => 1.5f + 4 * g.Sensitivity;
+        public static EcologicalStrategy Strategy(in Cell c)
         {
             var g = c.Genes;
             if (c.ColonyId != 0) return EcologicalStrategy.Colonial;
@@ -20,22 +20,24 @@ namespace Evolution.Core
             if (g.EnergyEfficiency > .6f || g.Speed < .8f) return EcologicalStrategy.Frugal;
             return EcologicalStrategy.Generalist;
         }
-        public static float PhotoRate(Cell c, OceanSample sample) =>
-            1.7f * c.Genes.Photosynthesis * sample.Light * Biology.Efficiency(c.Genes, sample.Temperature)
+        public static float PhotoRate(in Cell c, in OceanSample sample) =>
+            PhotoRateAt(c, sample, Biology.Efficiency(c.Genes, sample.Temperature));
+        internal static float PhotoRateAt(in Cell c, in OceanSample sample, float efficiency) =>
+            1.7f * c.Genes.Photosynthesis * sample.Light * efficiency
             * Multicellularity.Feeding(c) * (1 - .65f * c.Genes.Predation);
         // Nutrient chemical energy is consumed too. Sunlight is an explicit external input.
-        public static float Photosynthesize(ref Cell c, ref float substrate, OceanSample sample, float dt)
+        public static float Photosynthesize(ref Cell c, ref float substrate, in OceanSample sample, float dt)
         {
             float gain = Math.Max(0, Math.Min(Biology.Capacity(c.Genes) - c.Energy,
                 Math.Min(PhotoRate(c, sample) * dt, substrate / .12f)));
             substrate = Math.Max(0, substrate - gain * .12f); c.Energy += gain;
             return gain;
         }
-        public static float Defense(Cell c, float colonyProtection) =>
+        public static float Defense(in Cell c, float colonyProtection) =>
             .15f + (c.Defending ? 1.2f * c.Genes.Membrane : 0) + 1.4f * c.Genes.Membrane + colonyProtection * 1.4f
             + (c.Role == CellRole.Defense ? .7f * c.Specialization : 0);
-        public static float Attack(Cell c) => c.Genes.Predation * c.Genes.Size * (1 + .22f * c.Genes.Speed);
-        public static bool CanHunt(Cell hunter, Cell prey) => hunter.Id != prey.Id && !Observation.SameOrganism(hunter, prey)
+        public static float Attack(in Cell c) => c.Genes.Predation * c.Genes.Size * (1 + .22f * c.Genes.Speed);
+        public static bool CanHunt(in Cell hunter, in Cell prey) => hunter.Id != prey.Id && !Observation.SameOrganism(hunter, prey)
             && hunter.LineageId != prey.LineageId && hunter.Genes.Predation > .2f
             && hunter.Energy > .5f && prey.Energy > 0 && !hunter.Consumed && !prey.Consumed
             && hunter.Genes.Size * (1 + hunter.Genes.Predation) >= prey.Genes.Size * .8f;
@@ -61,7 +63,7 @@ namespace Evolution.Core
             prey.Energy = 0; prey.Consumed = true;
             return true;
         }
-        public static float Stress(Cell c, OceanSample s) =>
+        public static float Stress(in Cell c, in OceanSample s) =>
             s.Toxicity * .6f * (1 - .85f * c.Genes.ToxinResistance) * (1 - .35f * c.Genes.Membrane);
     }
 }

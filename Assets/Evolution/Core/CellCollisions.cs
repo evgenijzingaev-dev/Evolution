@@ -12,14 +12,18 @@ namespace Evolution.Core
         { OffsetX = ox; OffsetZ = oz; AxisX = x; AxisZ = z; Radius = radius; Extent = extent; }
 
         // spacing: distance to the nearest bonded neighbour; the drawn members of a colony shrink to fit it.
-        public static CellBody Of(Cell c, float spacing = float.PositiveInfinity)
+        public static CellBody Of(in Cell c, float spacing = float.PositiveInfinity)
         {
-            Proportions(c.Genes, out float length, out float width, out float side);
+            Proportions(c.Genes, out float length, out float width, out float side, out float bond);
+            return Of(c, spacing, length, width, side, bond);
+        }
+        // Proportions follow from the genes alone, so callers may keep them for the life of a cell.
+        internal static CellBody Of(in Cell c, float spacing, float length, float width, float side, float bond)
+        {
             float scale = c.Genes.Size * (.55f + .45f * Math.Max(0, Math.Min(1, c.Growth)));
             if (!float.IsPositiveInfinity(spacing)) {
                 // Same rule as OrganismRenderer.BodySize.
-                var shape = CellShape.Of(c.Genes);
-                scale = Math.Min(scale, Math.Max(.12f * scale, spacing * .92f / (1.12f * Math.Max(shape.Length, shape.Width))));
+                scale = Math.Min(scale, Math.Max(.12f * scale, spacing * .92f / (1.12f * bond)));
             }
             length *= scale; width *= scale; side *= scale;
             float cos = (float)Math.Cos(c.Heading), sin = (float)Math.Sin(c.Heading), segment = Math.Abs(length - width);
@@ -29,10 +33,10 @@ namespace Evolution.Core
         }
         // Half-length, half-width and sideways shift of the membrane at unit size.
         // The factors cover contours that reach beyond the nominal width: lobes, bends and coils.
-        static void Proportions(Genome g, out float length, out float width, out float side)
+        internal static void Proportions(in Genome g, out float length, out float width, out float side, out float bond)
         {
             var shape = CellShape.Of(g);
-            float breadth = 1, shift = 0;
+            float breadth = 1, shift = 0; bond = Math.Max(shape.Length, shape.Width);
             switch (shape.Family) {
                 case MorphologyFamily.Amoeba: breadth = 1.22f; break;
                 case MorphologyFamily.Ciliate: breadth = 1.13f; break;
@@ -43,13 +47,13 @@ namespace Evolution.Core
             length = .5f * shape.Length; width = .5f * shape.Width * breadth; side = .5f * shape.Width * shift;
         }
         // Extent of a solitary cell at full growth.
-        public static float AdultExtent(Genome g)
+        public static float AdultExtent(in Genome g)
         {
-            Proportions(g, out float length, out float width, out float side);
+            Proportions(g, out float length, out float width, out float side, out _);
             return (Math.Max(length, width) + side) * g.Size;
         }
         // Free distance between two outlines; negative when they overlap. The normal points from b to a.
-        internal static float Gap(CellBody a, CellBody b, float dx, float dz, out float nx, out float nz)
+        internal static float Gap(in CellBody a, in CellBody b, float dx, float dz, out float nx, out float nz)
         {
             dx += a.OffsetX - b.OffsetX; dz += a.OffsetZ - b.OffsetZ;
             // Closest points of the segments d + s*a and t*b, with s and t in [-1, 1].
@@ -70,9 +74,9 @@ namespace Evolution.Core
             return gap;
         }
         // Bodies are solid, so adhesion reaches a little beyond the membrane.
-        public static float TouchGap(Genome a, Genome b) => .05f * (a.Size + b.Size);
+        public static float TouchGap(in Genome a, in Genome b) => .05f * (a.Size + b.Size);
         // A bite needs real contact. A longer reach makes hunting noticeably easier: .05 nearly doubled predation.
-        public static float BiteGap(Genome a, Genome b) => .002f * (a.Size + b.Size);
+        public static float BiteGap(in Genome a, in Genome b) => .002f * (a.Size + b.Size);
         static float Clamp(float x) => Math.Max(-1, Math.Min(1, x));
     }
 
@@ -80,9 +84,11 @@ namespace Evolution.Core
     {
         const int SeparationPasses = 8, PlacementRounds = 8;
         const float SearchMargin = .2f, BirthClearance = .02f, Slop = .0005f;
+        struct KnownShape { public int Id; public float Length, Width, Side, Bond, AdultExtent; }
+        readonly KnownShape[] shapes; // Genes never change during a life; the ID detects cells that moved in the array.
         readonly CellBody[] bodies;
         readonly float[] bodyX, bodyZ, shiftX, shiftZ, mass, spacing, centerX, centerZ;
-        readonly int[] sockets;
+        readonly int[] sockets, movedPass; // movedPass: one past the last pass that shifted an organism.
         int[] pairs = new int[256];
         int occupied, settled; // Bodies recorded this tick, including newborns, and those present before births.
         // Longest body in the world: keeps neighbour searches as short as the actual population allows.
@@ -93,23 +99,39 @@ namespace Evolution.Core
         {
             LargestExtent = 0;
             for (int i = 0; i < count; i++) {
-                LargestExtent = Math.Max(LargestExtent, CellBody.AdultExtent(cells[i].Genes));
+                ref var known = ref shapes[i];
+                if (known.Id != cells[i].Id) {
+                    known.Id = cells[i].Id;
+                    CellBody.Proportions(cells[i].Genes, out known.Length, out known.Width, out known.Side, out known.Bond);
+                    known.AdultExtent = (Math.Max(known.Length, known.Width) + known.Side) * cells[i].Genes.Size;
+                }
+                LargestExtent = Math.Max(LargestExtent, known.AdultExtent);
                 spacing[i] = float.PositiveInfinity;
                 if (parent[i] < 0) continue;
                 float distance = BondLength(cells[i].Genes, cells[parent[i]].Genes); // Parents always come first.
                 spacing[i] = distance; spacing[parent[i]] = Math.Min(spacing[parent[i]], distance);
             }
         }
-        public CellBody Body(Cell[] cells, int i) => CellBody.Of(cells[i], spacing[i]);
+        public CellBody Body(Cell[] cells, int i)
+        {
+            ref readonly var s = ref shapes[i];
+            return s.Id == cells[i].Id ? CellBody.Of(cells[i], spacing[i], s.Length, s.Width, s.Side, s.Bond) : CellBody.Of(cells[i], spacing[i]);
+        }
         public float Gap(Cell[] cells, int i, int j, float world) => CellBody.Gap(Body(cells, i), Body(cells, j),
             Delta(cells[i].X - cells[j].X, world), Delta(cells[i].Z - cells[j].Z, world), out _, out _);
         public bool Touching(Cell[] cells, int i, int j, float world) =>
             Gap(cells, i, j, world) <= CellBody.TouchGap(cells[i].Genes, cells[j].Genes);
         public bool Biting(Cell[] cells, int i, int j, float world) =>
             Gap(cells, i, j, world) <= CellBody.BiteGap(cells[i].Genes, cells[j].Genes);
+        // Adult bodies are the largest a cell can get, so this rejects distant pairs without building outlines.
+        public bool MayBite(Cell[] cells, int i, int j, float distanceSquared)
+        {
+            float reach = shapes[i].AdultExtent + shapes[j].AdultExtent + CellBody.BiteGap(cells[i].Genes, cells[j].Genes) + .001f;
+            return distanceSquared <= reach * reach;
+        }
         // Centres further apart than this cannot touch. No body in the world is longer than the largest one,
         // and .2 covers the touch distance of the two biggest possible cells.
-        public float TouchReach(Genome g) => CellBody.AdultExtent(g) + LargestExtent + .2f;
+        public float TouchReach(in Genome g) => CellBody.AdultExtent(g) + LargestExtent + .2f;
 
         // Solid contacts between different organisms. An organism moves as a whole, so bonds keep their layout.
         // Only the approach speed is removed: cells slide along each other and never bounce.
@@ -138,28 +160,38 @@ namespace Evolution.Core
                 // Centre of the organism relative to its root cell; roots always come first.
                 centerX[r] += weight * Delta(bodyX[i] - bodyX[r], world); centerZ[r] += weight * Delta(bodyZ[i] - bodyZ[r], world);
             }
-            occupied = settled = count; IndexBodies(world);
+            occupied = settled = count; grid.Build(bodyX, bodyZ, count);
             int pairCount = 0;
             for (int i = 1; i < count; i++) {
-                var near = new Neighbourhood(this, bodyX[i], bodyZ[i], bodies[i].Extent + largest + margin, world);
-                while (near.Next(out int j)) {
-                    if (j >= i || root[i] == root[j]) continue;
-                    float dx = Delta(bodyX[i] - bodyX[j], world), dz = Delta(bodyZ[i] - bodyZ[j], world);
-                    float reach = bodies[i].Extent + bodies[j].Extent + margin;
-                    if (dx * dx + dz * dz > reach * reach) continue;
+                float x = bodyX[i], z = bodyZ[i], extent = bodies[i].Extent + margin, widest = extent + largest;
+                float limitSquared = widest * widest;
+                var near = grid.Around(x, z, widest);
+                while (near.NextTile(out int slot, out int end)) for (; slot < end; slot++) {
+                    int j = grid.Items[slot];
+                    if (j >= i) break; // Every tile lists its cells in ascending order.
+                    float dx = Delta(x - grid.X[slot], world), dz = Delta(z - grid.Z[slot], world), d2 = dx * dx + dz * dz;
+                    if (d2 > limitSquared || root[i] == root[j]) continue;
+                    float reach = extent + bodies[j].Extent;
+                    if (d2 > reach * reach) continue;
                     if (pairCount + 2 > pairs.Length) Array.Resize(ref pairs, pairs.Length * 2);
                     pairs[pairCount++] = i; pairs[pairCount++] = j;
                 }
             }
             bool corrected = false;
+            Array.Clear(movedPass, 0, count);
             for (int pass = 0; pass < SeparationPasses; pass++) {
                 bool moved = false;
                 for (int n = 0; n < pairCount; n += 2) {
                     int i = pairs[n], j = pairs[n + 1], a = root[i], b = root[j];
+                    // Nothing moved since this pair was last found apart.
+                    if (pass > 0 && movedPass[a] < pass && movedPass[b] < pass) continue;
                     float dx = Delta(bodyX[i] + shiftX[a] - bodyX[j] - shiftX[b], world);
                     float dz = Delta(bodyZ[i] + shiftZ[a] - bodyZ[j] - shiftZ[b], world);
+                    float apart = bodies[i].Extent + bodies[j].Extent + .001f;
+                    if (dx * dx + dz * dz > apart * apart) continue;
                     float gap = CellBody.Gap(bodies[i], bodies[j], dx, dz, out float nx, out float nz);
                     if (gap >= 0) continue;
+                    movedPass[a] = movedPass[b] = pass + 1;
                     if (pass >= SeparationPasses / 2 && size[a] + size[b] > 2) {
                         // Branched colonies can interlock so that single contacts cancel out: part the organisms as wholes.
                         float cx = Delta(bodyX[a] + shiftX[a] - bodyX[b] - shiftX[b], world) + centerX[a] / mass[a] - centerX[b] / mass[b];
@@ -201,14 +233,14 @@ namespace Evolution.Core
         // Finds open water beside the parent for a detached newborn, preferring the way it faces.
         // Uses bodies recorded by Separate this tick, so deaths and compaction during births do not matter.
         // An adhesive newborn that its own parent cannot hold looks first for a colony member with a free socket.
-        public bool TryPlaceNewborn(Cell parentCell, int parentIndex, ref Cell child, float extraGap, float world)
+        public bool TryPlaceNewborn(in Cell parentCell, int parentIndex, ref Cell child, float extraGap, float world)
         {
             bool joining = extraGap == 0 && child.Genes.Adhesion >= .35f && size[root[parentIndex]] > 1
                 && size[root[parentIndex]] < limits[root[parentIndex]];
             return joining && TryPlaceNewborn(parentCell, parentIndex, ref child, extraGap, world, true)
                 || TryPlaceNewborn(parentCell, parentIndex, ref child, extraGap, world, false);
         }
-        bool TryPlaceNewborn(Cell parentCell, int parentIndex, ref Cell child, float extraGap, float world, bool besideSocket)
+        bool TryPlaceNewborn(in Cell parentCell, int parentIndex, ref Cell child, float extraGap, float world, bool besideSocket)
         {
             if (!occupancyReady) { IndexBodies(world); occupancyReady = true; }
             var own = bodies[parentIndex]; var body = CellBody.Of(child);
@@ -234,7 +266,7 @@ namespace Evolution.Core
             return false;
         }
         // With an organism given, the place must also touch one of its cells that can still accept a bond.
-        bool IsFree(CellBody body, float x, float z, float world, int organism, float touch)
+        bool IsFree(in CellBody body, float x, float z, float world, int organism, float touch)
         {
             bool socket = organism < 0;
             var near = new Neighbourhood(this, x, z, body.Extent + LargestExtent + .2f, world);
