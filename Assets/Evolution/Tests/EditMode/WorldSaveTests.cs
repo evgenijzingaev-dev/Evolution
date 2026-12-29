@@ -34,6 +34,17 @@ namespace Evolution.Tests
             for (int i = 0; i < original.Count; i++) Assert.AreEqual(original.GetCell(i), loaded.GetCell(i));
             CollectionAssert.AreEqual(WorldSave.Write(original, seed), WorldSave.Write(loaded, seed));
         }
+        [Test] public void AWorldSavedAtNightInAnEpidemicGoesOnTheSame()
+        {
+            var cfg = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, WorldSize = 120, GridSize = 96 }.WithScarceFood();
+            var original = new Simulation(cfg, 42, StarterPopulation.Create(cfg, 42));
+            while (original.Tick < 12000 && (original.Viruses.Sick < Viruses.Outbreak || original.Daylight > .7f)) original.Step();
+            Assert.Less(original.Daylight, .7f); Assert.GreaterOrEqual(original.Viruses.Sick, Viruses.Outbreak);
+            var loaded = WorldSave.Read(WorldSave.Write(original, 42), out _);
+            Assert.AreEqual(original.Daylight, loaded.Daylight); Assert.AreEqual(original.Viruses.Sick, loaded.Viruses.Sick);
+            for (int i = 0; i < 1500; i++) { original.Step(); loaded.Step(); }
+            CollectionAssert.AreEqual(WorldSave.Write(original, 42), WorldSave.Write(loaded, 42));
+        }
         [TestCase(42u, false)] [TestCase(7u, true)]
         public void TheWorldDoesNotDependOnTheNumberOfCores(uint seed, bool everyBodyForm)
         {
