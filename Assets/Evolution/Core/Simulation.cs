@@ -26,7 +26,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .05f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .035f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }
@@ -88,13 +88,17 @@ namespace Evolution.Core
         public uint RandomState => random.State;
         public LineageHistory History { get; } = new LineageHistory();
         public Cell GetCell(int i) { if (i < 0 || i >= Count) throw new ArgumentOutOfRangeException(nameof(i)); return cells[i]; }
+        internal int IndexOf(int id)
+        {
+            if (id > 0) for (int i = 0; i < Count; i++) if (cells[i].Id == id) return i; // Zero means nobody.
+            return -1;
+        }
         // Free distance between the solid outlines of two cells; negative when they overlap.
         public float BodyGap(int i, int j) => colonies.Gap(cells, i, j, config.WorldSize);
         public OceanSample EnvironmentAt(float x, float z)
         {
             var sample = OceanEnvironment.Sample(x, z, config.WorldSize, PhaseNow(), Temperature, config.OceanZones);
-            // The floor is fed by what sinks from above, and has few minerals of its own.
-            if (config.OrganicRain > 0) sample.Fertility *= 1 - .85f * FloorAt(x, z);
+            if (config.OrganicRain > 0 && config.OceanZones) sample.Fertility *= RegionMap.Minerals(x, z, config.WorldSize);
             if (Interventions.Count > 0) Interventions.AddLight(ref sample, x, z, config.WorldSize);
             sample = ApplyEcology(sample, shade == null ? 1 : shade.At(x, z));
             if (Interventions.Count > 0) Interventions.AddCurrent(ref sample, x, z, config.WorldSize);

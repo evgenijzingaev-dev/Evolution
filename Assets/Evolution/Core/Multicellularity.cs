@@ -229,6 +229,15 @@ namespace Evolution.Core
             for (int i = 0; i < count; i++) if (parent[i] < 0) {
                 float autonomousTurn = rng.Range(-1, 1) * cfg.StepSeconds * 2 / (1 + .15f * (size[i] - 1));
                 if (i != controlledRoot && !directed) cells[i].TargetHeading += autonomousTurn;
+            }
+            var moment = phase;
+            Workers.Run(count, (part, from, to) => Swim(cells, from, to, cfg, moment, controlledRoot, inputX, inputZ, currentScale, interventions));
+            Layout(cells, count, cfg.WorldSize);
+            Separate(cells, count, cfg);
+        }
+        void Swim(Cell[] cells, int from, int to, SimulationConfig cfg, in OceanPhase phase, int controlledRoot, float inputX, float inputZ, float currentScale, Interventions interventions)
+        {
+            for (int i = from; i < to; i++) if (parent[i] < 0) {
                 float speed = motors[i] / size[i] / (1 + .09f * (size[i] - 1));
                 if (cells[i].Stage == BodyStage.Multicellular) speed *= .5f + .5f * Math.Min(1, Math.Max(0, reserves[i] / capacities[i]));
                 if (i == controlledRoot) {
@@ -245,8 +254,6 @@ namespace Evolution.Core
                 CellMotion.Integrate(ref cells[i], speed, flow.CurrentX, flow.CurrentZ, cfg.StepSeconds, size[i]);
                 cells[i].X = Wrap(cells[i].X, cfg.WorldSize); cells[i].Z = Wrap(cells[i].Z, cfg.WorldSize);
             }
-            Layout(cells, count, cfg.WorldSize);
-            Separate(cells, count, cfg);
         }
         public void Layout(Cell[] cells, int count, float worldSize)
         {

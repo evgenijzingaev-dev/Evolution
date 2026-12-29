@@ -6,11 +6,25 @@ namespace Evolution.Core
         readonly SpatialIndex ecologyIndex;
         void SteerEcology()
         {
+            wandering ??= new bool[cells.Length];
             ecologyIndex.Build(cells, Count, Tick);
-            bool hasControl = Observation.TryFind(this, ControlledId, out var controlled);
-            for (int i = 0; i < Count; i++) {
+            steersPlayer = Observation.TryFind(this, ControlledId, out steeredPlayer);
+            PhaseNow(); // The cells share it, so it must be ready before they are split.
+            Workers.Run(Count, steer ??= SteerCells);
+            // Random draws keep their order whatever the number of cores.
+            for (int i = 0; i < Count; i++) if (wandering[i]) cells[i].TargetHeading += random.Range(-.12f, .12f);
+        }
+        bool[] wandering;
+        bool steersPlayer;
+        Cell steeredPlayer;
+        Action<int, int, int> steer;
+        // A cell reads its neighbours but changes only its own course.
+        void SteerCells(int part, int from, int to)
+        {
+            for (int i = from; i < to; i++) {
+                wandering[i] = false;
                 if (cells[i].BondParentId != 0) continue;
-                if (hasControl && Observation.SameOrganism(controlled, cells[i])) {
+                if (steersPlayer && Observation.SameOrganism(steeredPlayer, cells[i])) {
                     cells[i].Activity = CellActivity.Wandering; cells[i].TargetId = 0; continue;
                 }
                 if ((Tick + cells[i].Id) % 4 != 0) continue;
@@ -52,7 +66,7 @@ namespace Evolution.Core
                         float score = HabitatValue(c, x, z) - .03f * Math.Abs(n < 4 ? n : n - 8);
                         if (score > best) { best = score; heading = h; }
                     }
-                    c.TargetHeading = heading + random.Range(-.12f, .12f);
+                    c.TargetHeading = heading; wandering[i] = true;
                 }
             }
         }

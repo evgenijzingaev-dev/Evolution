@@ -11,8 +11,8 @@ namespace Evolution.Core
             ? candidate.ColonyId == anchor.ColonyId : candidate.Id == anchor.Id;
         public static bool TryFind(Simulation simulation, int id, out Cell cell)
         {
-            for (int i = 0; i < simulation.Count; i++) if (simulation.GetCell(i).Id == id) { cell = simulation.GetCell(i); return true; }
-            cell = default; return false;
+            int i = simulation.IndexOf(id);
+            cell = i < 0 ? default : simulation.GetCell(i); return i >= 0;
         }
         // Ray direction must be normalized. Returns the first positive surface intersection.
         public static float RaySphere(float ox, float oy, float oz, float dx, float dy, float dz, float radius)
