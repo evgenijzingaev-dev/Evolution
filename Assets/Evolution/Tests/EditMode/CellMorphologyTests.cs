@@ -99,14 +99,42 @@ namespace Evolution.Tests
             }
         }
 
+        [Test]
+        public void SpiralBodyStaysRoundAcrossItsSteepTurns()
+        {
+            for (int variant = 0; variant < 3; variant++) {
+                var spiral = CellMorphology.DescribeVariant((int)MorphologyFamily.Spiral * 3 + variant);
+                for (float polar = .6f; polar < 2.5f; polar += .1f) {
+                    var before = SectionCenter(spiral, polar - .01f);
+                    var after = SectionCenter(spiral, polar + .01f);
+                    float dx = after.X - before.X, dy = after.Y - before.Y, dz = after.Z - before.Z;
+                    float along = Length(new MorphologyPoint(dx, dy, dz));
+                    var center = SectionCenter(spiral, polar);
+                    for (int side = 0; side < 8; side++) {
+                        var p = CellMorphology.SampleSurface(spiral, polar, side * (float)Math.PI / 4);
+                        float x = p.X - center.X, y = p.Y - center.Y, z = p.Z - center.Z;
+                        float lean = Math.Abs(x * dx + y * dy + z * dz) / (along * Length(new MorphologyPoint(x, y, z)));
+                        Assert.Less(lean, .05f, "A section that leans along the turn flattens the body into a ribbon.");
+                    }
+                }
+            }
+        }
+
+        static MorphologyPoint SectionCenter(MorphologyDescriptor descriptor, float polar)
+        {
+            var a = CellMorphology.SampleSurface(descriptor, polar, 0);
+            var b = CellMorphology.SampleSurface(descriptor, polar, (float)Math.PI);
+            return new MorphologyPoint((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
+        }
+
         static (float Polar, float Azimuth)[] PseudopodAngles(int variant)
         {
             float phase = ((variant + .5f) / 3f - .5f) * .28f;
             return new[] {
-                (1.02f + phase, .35f),
-                (1.72f - phase * .4f, 2.10f),
-                (1.31f + phase * .6f, 4.20f),
-                (2.23f, 5.35f - phase)
+                (.70f + phase, 1.30f),
+                (1.88f - phase * .4f, 1.80f),
+                (1.38f + phase * .6f, 4.50f),
+                (2.52f, 4.95f - phase)
             };
         }
 

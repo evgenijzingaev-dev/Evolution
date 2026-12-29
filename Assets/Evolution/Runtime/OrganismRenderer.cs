@@ -238,6 +238,8 @@ namespace Evolution.Runtime
             cameraFocus = focus;
             visibleRadius = cameraDistance * 2.5f + 5;
             bool closeView = detailed && cameraDistance < 26;
+            // Farther away these hairs are thinner than a pixel and only flicker.
+            bool fineHairs = cameraDistance < 10;
             world = worldSize; visualTime = (float)time;
             double dt = System.Math.Max(0, time - lastTime); lastTime = time;
             byId.Clear();
@@ -326,8 +328,8 @@ namespace Evolution.Runtime
                 if (flagellumSegments > 0)
                     DrawFlagella(genes, mesh.Geometry, pulse, animation, position, rotation, scale, size, color, flagellumSegments);
                 else if (shape.Family == MorphologyFamily.Ciliate)
-                    DrawCilia(genes.Sensitivity, mesh.Geometry, pulse, position, rotation, scale, size, color, detail);
-                else if (detail && shape.Family == MorphologyFamily.Rod)
+                    DrawCilia(genes.Sensitivity, mesh.Geometry, pulse, position, rotation, scale, size, color, detail && fineHairs);
+                else if (detail && fineHairs && shape.Family == MorphologyFamily.Rod)
                     DrawPili(mesh.Geometry, pulse, position, rotation, scale, size, color);
                 if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))

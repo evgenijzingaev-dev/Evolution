@@ -14,7 +14,9 @@ half4 CellLighting(float3 positionWS, half3 normalWS, half3 albedo, half smoothn
     lighting.positionWS = positionWS; lighting.normalWS = normalWS;
     lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(positionWS);
     lighting.shadowCoord = TransformWorldToShadowCoord(positionWS);
-    lighting.bakedGI = SampleSH(normalWS);
+    // Blue water light alone would wash warm pigments out, so keep half of it neutral.
+    half3 ambient = SampleSH(normalWS);
+    lighting.bakedGI = lerp(ambient, dot(ambient, half3(.3,.59,.11)).xxx, .5);
     lighting.shadowMask = half4(1,1,1,1);
     SurfaceData surface = (SurfaceData)0;
     surface.albedo = albedo; surface.metallic = 0; surface.specular = half3(.025,.025,.025);
