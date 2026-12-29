@@ -35,7 +35,7 @@ Shader "Evolution/InstancedCells"
                 UNITY_SETUP_INSTANCE_ID(i);
                 half3 structure = SAMPLE_TEXTURE2D(_MicroTex,sampler_MicroTex,i.uv * float2(3,2)).rgb;
                 half3 n = CellNormal(i.uv,i.normalWS,i.tangentWS);
-                half3 albedo = UNITY_ACCESS_INSTANCED_PROP(Props,_InstanceColor).rgb * (.82 + structure.r * .48);
+                half3 albedo = UNITY_ACCESS_INSTANCED_PROP(Props,_InstanceColor).rgb * (.62 + structure.r * .36);
                 half4 lit = CellLighting(i.positionWS,n,albedo,.62 + structure.g * .22,.055);
                 return half4(OceanFog(lit.rgb,i.positionWS),1);
             }

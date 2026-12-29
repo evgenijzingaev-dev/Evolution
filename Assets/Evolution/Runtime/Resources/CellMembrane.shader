@@ -129,7 +129,7 @@ Shader "Evolution/CellMembrane"
                     if (anatomy.x > .25) {
                         float plastid = Organelle(origin, ray, float3(.25,.03,-.52), float3(.34,.27,.25));
                         plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.52), float3(.46,.22,.22)));
-                        albedo = lerp(albedo, half3(.13,.5,.16) + albedo * .25, plastid * anatomy.x);
+                        albedo = lerp(albedo, half3(.10,.31,.12) + albedo * .25, plastid * anatomy.x);
                     }
                 }
                 int granules = 2 + (int)clamp(anatomy.w * 1.4, 0, 3);
@@ -156,8 +156,8 @@ Shader "Evolution/CellMembrane"
                 half3 n = normalize(input.normalWS);
                 half3 eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1 - saturate(dot(n, eye));
-                half grain = SAMPLE_TEXTURE2D(_MicroTex, sampler_MicroTex, p.xz * 2.2 + p.y * float2(.76,.97)).r;
-                half3 albedo = tint * (.84 + .24 * grain);
+                half grain = SAMPLE_TEXTURE2D(_MicroTex, sampler_MicroTex, p.xz * .8 + p.y * float2(.28,.35)).r;
+                half3 albedo = tint * (.90 + .14 * grain);
                 // Each family has its own surface signature; avoid one generic membrane material.
                 if (family == 0) {
                     half mottling = .5h + .5h * sin(p.x * 7.5 + sin(p.z * 8 + p.y * 5));
@@ -209,7 +209,9 @@ Shader "Evolution/CellMembrane"
                     albedo = lerp(albedo, half3(.66,.73,.68), raphe * .30h);
                 }
                 albedo *= 1 - edge * edge * (.17 + .22 * anatomy.z);
-                half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .15);
+                // Leave headroom for sunlight and exposure, or the muted pigments clip to white.
+                albedo *= .68;
+                half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .08);
                 return half4(OceanFog(lit.rgb, input.positionWS), 1);
             }
             ENDHLSL

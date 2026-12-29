@@ -87,10 +87,10 @@ namespace Evolution.Presentation
         const float Tau = 2 * Pi;
 
         static int PolarSegments(MorphologyFamily family, bool detailed)
-            => (family == MorphologyFamily.Spiral ? 24 : 14) * (detailed ? 2 : 1);
+            => (family == MorphologyFamily.Spiral ? 24 : family == MorphologyFamily.Amoeba ? 20 : 14) * (detailed ? 2 : 1);
 
         static int AzimuthSegments(MorphologyFamily family, bool detailed)
-            => (family == MorphologyFamily.Spiral ? 12 : 20) * (detailed ? 2 : 1);
+            => (family == MorphologyFamily.Spiral ? 12 : family == MorphologyFamily.Amoeba ? 28 : 20) * (detailed ? 2 : 1);
 
         // Polar runs from +X to -X. Increasing azimuth rotates +Y toward +Z.
         public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
@@ -147,11 +147,7 @@ namespace Evolution.Presentation
                 case MorphologyFamily.Spiral:
                     // Keep the membrane thinner than the excursion of the centerline so
                     // the three corkscrew turns remain visible in the full silhouette.
-                    radius = .55f * CapsuleRadius(t, 5);
-                    double twist = 9.8 * t;
-                    offsetY = (float)(.90 * descriptor.Bend * (Math.Cos(twist) - 1));
-                    offsetZ = (float)(1.02 * descriptor.Bend * Math.Sin(twist));
-                    break;
+                    return SpiralSurface(descriptor, t, .55f * CapsuleRadius(t, 5), vertical, horizontal);
                 case MorphologyFamily.Diatom:
                     // Broad valves and a low girdle define the lanceolate shell at either resolution.
                     // Fine striae and pores are resolved in the material.
@@ -172,18 +168,41 @@ namespace Evolution.Presentation
                 (offsetZ + radius * horizontal * width) * descriptor.Width * .5f);
         }
 
+        // Rings stand across the corkscrew centerline. Rings across the X axis would
+        // flatten the steep parts of each turn into a ribbon.
+        static MorphologyPoint SpiralSurface(MorphologyDescriptor descriptor, float t, float radius, float vertical, float horizontal)
+        {
+            const double Twist = 9.8;
+            double lift = .90 * descriptor.Bend * descriptor.Height * .5;
+            double sway = 1.02 * descriptor.Bend * descriptor.Width * .5;
+            double sin = Math.Sin(Twist * t), cos = Math.Cos(Twist * t);
+            double tx = descriptor.Length * .5, ty = -lift * Twist * sin, tz = sway * Twist * cos;
+            double length = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+            tx /= length; ty /= length; tz /= length;
+            // Up is +Y made perpendicular to the tangent; side completes the frame toward +Z.
+            double flat = Math.Sqrt(tx * tx + tz * tz);
+            double upX = -tx * ty / flat, upY = flat, upZ = -tz * ty / flat;
+            double sideX = -tz / flat, sideZ = tx / flat;
+            double up = radius * vertical * descriptor.Height * .5, side = radius * horizontal * descriptor.Width * .5;
+            return new MorphologyPoint(
+                (float)(t * descriptor.Length * .5 + upX * up + sideX * side),
+                (float)(lift * (cos - 1) + upY * up),
+                (float)(sway * sin + upZ * up + sideZ * side));
+        }
+
         static float CapsuleRadius(float axial, int exponent) => (float)Math.Sqrt(1 - Math.Pow(Math.Abs(axial), exponent));
 
         static float PseudopodExtension(MorphologyDescriptor descriptor, float polar, float azimuth)
         {
             float phase = (descriptor.Detail - .5f) * .28f;
             float strength = .32f + descriptor.Protrusion * 1.05f;
+            // Pseudopods spread sideways, where the world camera sees them, on broad bases
+            // that end in blunt tips instead of spikes.
             return
-                Lobe(polar, azimuth, 1.02f + phase, .35f, .40f, .22f, strength * 1.12f) +
-                Lobe(polar, azimuth, 1.72f - phase * .4f, 2.10f, .35f, .24f, strength * .86f) +
-                // A broader base keeps the strongest side lobe legible on the coarse mesh.
-                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .46f, .38f, strength * 1.18f) +
-                Lobe(polar, azimuth, 2.23f, 5.35f - phase, .30f, .24f, strength * .74f);
+                Lobe(polar, azimuth, .70f + phase, 1.30f, .46f, .50f, strength * 1.02f) +
+                Lobe(polar, azimuth, 1.88f - phase * .4f, 1.80f, .40f, .46f, strength * .62f) +
+                Lobe(polar, azimuth, 1.38f + phase * .6f, 4.50f, .48f, .54f, strength * .96f) +
+                Lobe(polar, azimuth, 2.52f, 4.95f - phase, .40f, .48f, strength * .88f);
         }
 
         static float Lobe(float polar, float azimuth, float centerPolar, float centerAzimuth,
@@ -196,7 +215,7 @@ namespace Evolution.Presentation
             float along = polar - centerPolar;
             float distance = along * along / (sigmaPolar * sigmaPolar)
                 + around * around / (sigmaAzimuth * sigmaAzimuth);
-            return amplitude * (float)Math.Exp(-2.2f * distance);
+            return amplitude * (float)Math.Exp(-1.6 * Math.Pow(distance, 1.4));
         }
 
         public static MorphologyMesh Build(MorphologyDescriptor descriptor, bool detailed)
