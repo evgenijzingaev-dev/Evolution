@@ -3,7 +3,7 @@ using System;
 namespace Evolution.Core
 {
     public enum DivisionConnection { Natural, Separate, Retain }
-    public enum DivisionBlock { None, NoControl, PopulationFull, Immature, Growing, Energy, Adhesion, ColonyFull, NoSocket, Incompatible }
+    public enum DivisionBlock { None, NoControl, PopulationFull, Immature, Growing, Energy, Adhesion, ColonyFull, NoSocket, Incompatible, Somatic }
 
     public sealed partial class Simulation
     {
@@ -63,6 +63,7 @@ namespace Evolution.Core
 
         DivisionBlock BirthBlock(Cell parent, int population)
         {
+            if (!Biology.ReproductiveCell(parent)) return DivisionBlock.Somatic;
             if (population >= cells.Length) return DivisionBlock.PopulationFull;
             if (parent.Generation > 0 && parent.Growth < 1) return DivisionBlock.Growing;
             if (parent.Age < Multicellularity.MaturityAge(parent)) return DivisionBlock.Immature;
