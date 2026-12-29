@@ -23,6 +23,15 @@ export EVOLUTION_BUILD_COMMIT EVOLUTION_BUILD_TREE
 if [[ "${EVOLUTION_CAPTURE_MORPHOLOGY:-true}" != false ]]; then
   bash Tools/ci/capture_morphology.sh "$EVOLUTION_CAPTURE_PLAYER" "$PWD/artifacts/visual/morphology"
 fi
+# Every panel over a world that has lived for 20 minutes. The player quits by itself with an error code.
+if [[ "${EVOLUTION_CAPTURE_MORPHOLOGY:-true}" != false ]]; then
+  if ! LIBGL_ALWAYS_SOFTWARE=1 timeout 900 xvfb-run -a -s '-screen 0 1920x1080x24 +extension GLX' "$EVOLUTION_CAPTURE_PLAYER" \
+      -evolution-interface-tour "$PWD/artifacts/visual/interface" 20 -force-glcore -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 \
+      -popupwindow -logFile /tmp/evolution-interface.log; then
+    grep -E 'Interface tour|Exception' /tmp/evolution-interface.log | head -n 20 || true
+    echo '::error::The interface tour of the built player failed.'; exit 1
+  fi
+fi
 xvfb-run -a -s '-screen 0 2560x1440x24 +extension GLX' bash <<'CAPTURE'
 set -euo pipefail
 export LIBGL_ALWAYS_SOFTWARE=1
