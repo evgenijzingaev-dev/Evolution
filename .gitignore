@@ -126,7 +126,3 @@ InitTestScene*.unity*
 *.lic.meta
 .env
 .env.*
-
-!Tools/VolumeDiagnostics/VolumeDiagnostics.csproj
-
-!Tools/CellPlayDiagnostics/CellPlayDiagnostics.csproj
