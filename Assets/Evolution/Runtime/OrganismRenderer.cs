@@ -259,11 +259,10 @@ namespace Evolution.Runtime
                     heading = previous.Heading + CellMotion.AngleDelta(c.Heading - previous.Heading) * interpolation;
                 }
                 // Only the real newborn gets a bounded birth offset. No phantom daughters or forces.
-                double birthAge = System.Math.Max(0,time-a.DivisionAt);
-                if (c.ParentId > 0 && birthAge < .8 && byId.TryGetValue(c.ParentId, out var parent)) {
-                    Vector3 delta = Center(parent) - point;
-                    delta.x = Observation.PeriodicDelta(delta.x, world); delta.z = Observation.PeriodicDelta(delta.z, world);
-                    point += Vector3.ClampMagnitude(delta, .3f * c.Genes.Size) * (1 - CellAnimation.SmoothBirth(birthAge));
+                float birth = BirthScale(c);
+                if (birth < 1 && c.BondParentId == 0 && byId.TryGetValue(c.ParentId, out var parent)) {
+                    CellBody.ContactPoint(c, parent, world, out float contactX, out float contactZ);
+                    point += new Vector3(contactX, 0, contactZ) * (1 - birth);
                 }
                 if (c.BondParentId > 0) {
                     // Bounded tissue compliance (<= 1.5% of body size), entirely in presentation.
@@ -353,9 +352,13 @@ namespace Evolution.Runtime
             if (!colonySpacing.TryGetValue(id, out float old) || distance < old) colonySpacing[id] = distance;
         }
 
+        // DivisionAt is also set on the dividing parent, so the cell's own age tells the newborn apart.
+        float BirthScale(Cell cell) => cell.ParentId > 0 && cell.Age <= CellAnimation.BirthSeconds + .1f
+            && animations.TryGetValue(cell.Id, out var animation) ? CellAnimation.BirthScale(lastTime - animation.DivisionAt) : 1;
+
         float BodySize(Cell cell, MorphologyDescriptor shape, float growth)
         {
-            float size = cell.Genes.Size * Mathf.Lerp(.55f, 1, growth);
+            float size = cell.Genes.Size * Mathf.Lerp(.55f, 1, growth) * BirthScale(cell);
             if (!colonySpacing.TryGetValue(cell.Id, out float spacing)) return size;
             // Keep individual membranes visible inside a colony whose biology uses smaller contact spacing.
             float diameter = Mathf.Max(shape.Length, shape.Width) * 1.12f;
