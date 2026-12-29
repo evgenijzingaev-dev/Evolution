@@ -352,7 +352,11 @@ namespace Evolution.Runtime
                 int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
                 if (flagellumSegments > 0)
                     DrawFlagella(genes, mesh.Geometry, pulse, animation, position, rotation, scale, size, color, flagellumSegments);
-                if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, size * shape.Height, closeView, color);
+                if (attached) {
+                    var bondParent = byId[cell.BondParentId];
+                    var seat = Seat(mesh.Geometry, shape, pulse, rotation, scale, Periodic(Position(bondParent) - position));
+                    DrawBond(cell, bondParent, position, seat, size, size * shape.Height, closeView, Color.Lerp(color, Tint(bondParent, mode), .5f));
+                }
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
                     DrawSelection(mesh.Geometry, pulse, position, rotation, scale, size);
             }
@@ -434,7 +438,15 @@ namespace Evolution.Runtime
             }
         }
 
-        void DrawBond(Cell cell, Cell parent, Vector3 position, float size, float height, bool closeView, Color color)
+        // A point inside the wall of a drawn body, on the side that faces the neighbour.
+        static Vector3 Seat(MorphologyMesh surface, MorphologyDescriptor shape, Vector4 pulse, Quaternion rotation, Vector3 scale, Vector3 toward)
+        {
+            Vector3 local = Quaternion.Inverse(rotation) * toward;
+            float angle = Mathf.Atan2(local.z / shape.Width, local.x / shape.Length);
+            return rotation * Socket(surface, pulse, angle, scale) * .6f;
+        }
+
+        void DrawBond(Cell cell, Cell parent, Vector3 position, Vector3 seat, float size, float height, bool closeView, Color color)
         {
             Vector3 delta = Periodic(Position(parent) - position);
             float smaller = Mathf.Min(size, parent.Genes.Size);
@@ -442,19 +454,25 @@ namespace Evolution.Runtime
             float sheath = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.58f, .92f, cohesion))
                 * Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane);
             // The neck follows the drawn bodies, because cells inside a colony are drawn smaller.
-            // It stays thinner than both of them, so its wide ends never break through a wall.
             var parentShape = CellMorphology.Describe(parent.Genes);
-            float parentHeight = parentShape.Height * BodySize(parent, parentShape,
-                animations.TryGetValue(parent.Id, out var parentAnimation) ? parentAnimation.Growth : parent.Growth);
-            float thickness = Mathf.Lerp(.72f, .94f, sheath) * Mathf.Min(height, parentHeight);
-            if (delta.sqrMagnitude > .00000001f)
+            var parentAnimation = animations[parent.Id];
+            float parentSize = BodySize(parent, parentShape, parentAnimation.Growth);
+            var parentMesh = SurfaceMesh(CellMorphology.Variant(parentShape), 0);
+            Vector3 end = delta + Seat(parentMesh.Geometry, parentShape, Pulse(parentShape, parentAnimation, lastTime),
+                Rotation(parent), Scale(parentShape, parentMesh.Descriptor, parentSize), -delta);
+            float thickness = Mathf.Lerp(.95f, 1.2f, sheath) * Mathf.Min(height, parentSize * parentShape.Height);
+            Vector3 neck = end - seat;
+            // Bodies pressed deep into each other need no neck.
+            if (Vector3.Dot(neck, delta) > .00000001f) {
+                Vector3 side = Vector3.Cross(neck, Vector3.up);
                 bridges.Add(new CellDraw {
-                    Position = position + delta * .5f, Rotation = Quaternion.FromToRotation(Vector3.right, delta),
-                    Scale = new Vector3(delta.magnitude, thickness, thickness), Color = color,
+                    Position = position + (seat + end) * .5f, Rotation = Quaternion.LookRotation(side, Vector3.Cross(side, neck)),
+                    Scale = new Vector3(neck.magnitude, thickness * .75f, thickness), Color = color,
                     Pulse = new Vector4(0, 0, 0, BridgeFamily),
                     Anatomy = new Vector4(0, 0, Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane), 0),
                     Interior = Vector4.one
                 });
+            }
             if (!closeView || Mathf.Abs(cell.TransportLastStep) <= .00001f) return;
             float flow = Mathf.Repeat(visualTime * .8f + cell.Id * .31f, 1);
             if (cell.TransportLastStep > 0) flow = 1 - flow;
