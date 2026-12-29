@@ -7,7 +7,8 @@ namespace Evolution.Presentation
     public struct MicroscopeFrameClock
     {
         const int MaxTicksPerFrame = 8;
-        const double FrameBudgetMilliseconds = 8;
+        // x10 needs 200 ticks a second. A 30 fps frame lasts 33 ms, and drawing needs the rest of it.
+        const double FrameBudgetMilliseconds = 18;
         double pending, step;
         int ticksThisFrame;
         bool paused;
