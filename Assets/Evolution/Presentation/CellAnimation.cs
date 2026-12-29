@@ -99,9 +99,13 @@ namespace Evolution.Presentation
         public float Damage(double time) => Pulse(time, DamageAt, .65);
         public float Attack(double time) => Pulse(time, AttackAt, .45);
         public float Division(double time) => Pulse(time, DivisionAt, 1.1);
+        // A newborn swells out of its parent's side. Shrunk by this factor and moved towards the parent by
+        // the freed part of its radius, it stays inside the place its solid body already occupies.
+        public const float BirthSeconds = .8f;
+        public static float BirthScale(double age) => .35f + .65f * SmoothBirth(age);
         public static float SmoothBirth(double age)
         {
-            float t = AnimationTargets.Clamp((float)(age / .8)); return t * t * (3 - 2 * t);
+            float t = AnimationTargets.Clamp((float)(age / BirthSeconds)); return t * t * (3 - 2 * t);
         }
     }
 
