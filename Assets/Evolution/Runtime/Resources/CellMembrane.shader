@@ -298,12 +298,23 @@ Shader "Evolution/CellMembrane"
                 float grainFade = 1 - smoothstep(.35, 1, (shellFootprint.x + shellFootprint.y) * 13);
                 half granularity = lerp(.5, OceanNoise(inside.xz * 13 + inside.y * 7), grainFade);
                 half clouds = OceanNoise(inside.xz * 4.3 + 17);
+                float4 motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
+                // What floats inside is slower than the skin: it falls back in a rush and to the outside of a turn.
+                float2 sway = float2(-.05 * motion.x, -.06 * motion.y);
+                if (family == 0) {
+                    // The plasm of an amoeba streams forward into its new pseudopods, and the nucleus trails behind.
+                    float2 ahead = float2(cos(motion.z), sin(motion.z));
+                    float2 flow = ahead * (.35 + .5 * motion.x);
+                    float stream = frac(pulse.x * .15915494);
+                    clouds = lerp(OceanNoise((inside.xz - flow * stream) * 4.3 + 17), OceanNoise((inside.xz - flow * frac(stream + .5)) * 4.3 + 43), abs(2 * stream - 1));
+                    sway = -.14 * motion.x * ahead;
+                }
                 half3 cytoplasm = albedo * (.62 + .20 * granularity + .24 * clouds);
                 half clarity = family == DiatomFamily ? .55h : .95h - .30h * anatomy.z;
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                 half3 empty = albedo;
-                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), direction, cavity, radii, anatomy, family, division, pulse.x, albedo);
+                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)) - float3(sway.x, 0, sway.y), direction, cavity, radii, anatomy, family, division, pulse.x, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));

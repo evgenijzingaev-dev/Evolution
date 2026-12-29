@@ -43,6 +43,7 @@ namespace Evolution.Core
         // Where it was born, and how many generations in a row were born there. Founders have none.
         public WorldRegion BirthRegion;
         public int RegionGenerations;
+        public int SpeciesId; // Observational only, see SpeciesTree.
         public int BirthMutationMask; // Actual changed traits relative to the parent at birth.
         public Genome Genes, ParentGenes;
         public float X, Z, Heading, Energy, Age;
@@ -276,7 +277,7 @@ namespace Evolution.Core
             var birthRandom = random;
             var child = new Cell {
                 ParentId = parent.Id, ParentGenes = parent.Genes, Generation = parent.Generation + 1,
-                LineageId = parent.LineageId, Integrity = 1,
+                LineageId = parent.LineageId, SpeciesId = parent.SpeciesId, Integrity = 1,
                 Genes = parent.Genes.Inherit(ref birthRandom, config.MutationProbability, config.MutationStrength, config.Ecosystem),
                 X = Wrap(parent.X + .3f), Z = parent.Z, Heading = birthRandom.Range(0, 6.283185f)
             };
