@@ -23,6 +23,15 @@ namespace Evolution.Core
             if (offset < 0 || offset >= Count) throw new ArgumentOutOfRangeException(nameof(offset));
             return entries[(cursor - 1 - offset + entries.Length) % entries.Length];
         }
+        internal void Archive(SaveArchive a)
+        {
+            Count = a.Length(Count, entries.Length); cursor = a.Length(cursor, entries.Length - 1);
+            for (int i = 0; i < Count; i++) {
+                ref EvolutionRecord r = ref entries[i];
+                a.Value(ref r.Tick); r.Kind = (EvolutionRecordKind)a.Value((int)r.Kind); a.Value(ref r.Subject); a.Value(ref r.Value);
+                a.Value(ref r.HasPlace); a.Value(ref r.X); a.Value(ref r.Z);
+            }
+        }
         internal void Add(long tick, EvolutionRecordKind kind, int subject = 0, int value = 0) =>
             Add(new EvolutionRecord { Tick = tick, Kind = kind, Subject = subject, Value = value });
         internal void AddAt(float x, float z, long tick, EvolutionRecordKind kind, int subject = 0, int value = 0) =>

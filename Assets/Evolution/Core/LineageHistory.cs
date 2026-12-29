@@ -31,6 +31,18 @@ namespace Evolution.Core
             if (index < 0 || index >= Count) throw new ArgumentOutOfRangeException(nameof(index));
             return records[(cursor - index - 1 + records.Length) % records.Length];
         }
+        internal delegate void GenesArchive(SaveArchive a, ref Genome genes);
+        internal void Archive(SaveArchive a, GenesArchive genes)
+        {
+            Count = a.Length(Count, records.Length); cursor = a.Length(cursor, records.Length - 1);
+            if (a.Loading) slots.Clear();
+            for (int i = 0; i < Count; i++) {
+                ref LineageSnapshot r = ref records[i];
+                a.Value(ref r.Id); a.Value(ref r.ParentId); a.Value(ref r.LineageId); a.Value(ref r.Generation); a.Value(ref r.MutationMask);
+                a.Value(ref r.BornAtTick); a.Value(ref r.DiedAtTick); genes(a, ref r.Genes);
+                if (a.Loading) slots[r.Id] = i;
+            }
+        }
         internal void Birth(in Cell c, long tick)
         {
             if (Count == records.Length) slots.Remove(records[cursor].Id);

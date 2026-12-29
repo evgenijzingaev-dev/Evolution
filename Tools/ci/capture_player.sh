@@ -26,7 +26,7 @@ fi
 xvfb-run -a -s '-screen 0 2560x1440x24 +extension GLX' bash <<'CAPTURE'
 set -euo pipefail
 export LIBGL_ALWAYS_SOFTWARE=1
-"$EVOLUTION_CAPTURE_PLAYER" -force-glcore -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -popupwindow -logFile /tmp/evolution-player-smoke.log &
+"$EVOLUTION_CAPTURE_PLAYER" -evolution-no-saves -force-glcore -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -popupwindow -logFile /tmp/evolution-player-smoke.log &
 player_pid=$!
 trap 'kill "$player_pid" 2>/dev/null || true; wait "$player_pid" 2>/dev/null || true' EXIT
 window=''

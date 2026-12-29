@@ -19,6 +19,7 @@ namespace Evolution.Core
         int Index(float value) => Math.Max(0, Math.Min(blocks - 1, (int)(value / worldSize * blocks)));
         // Share of the sunlight that is left at this place, from 0 to 1.
         internal float At(float x, float z) => light[Block(x, z)];
+        internal void Archive(SaveArchive a) => a.Values(light);
         internal void Build(Cell[] cells, int count)
         {
             Array.Clear(light, 0, light.Length);
