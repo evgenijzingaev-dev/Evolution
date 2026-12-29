@@ -5,6 +5,7 @@ namespace Evolution.Localization
 {
     public enum TextKey
     {
+        BrushFood, BrushLight, BrushCurrent, BrushRemove, BrushClear, BrushPlaceHelp, BrushCurrentHelp, BrushRemoveHelp, BrushFull,
         ChartTitle, ChartLight, ChartMinerals, ChartRemains, ChartPrey, JournalLine, JournalPlaceHint, LineageWords, LineageNamed, LineageNumbered, CardIdentity, CardMore,
         LifeUnfed, LifeLight, LifeMinerals, LifeRemains, LifePrey, LifeLine,
         ProblemNone, ProblemPredator, ProblemToxins, ProblemTemperature, ProblemDarkness, ProblemHunger, ProblemGrowing,
@@ -47,6 +48,15 @@ namespace Evolution.Localization
         public static TextCatalog Russian { get; } = new TextCatalog(CultureInfo.GetCultureInfo("ru-RU"),
             new Dictionary<TextKey, string> {
                 [TextKey.LineageWords] = "Роса Искра Волна Ива Янтарь Мята Комета Ракушка Туман Жемчуг Клевер Льдинка Заря Перо Омут Капля Осока Луч Прилив Мох Вьюнок Галька Зыбь Лотос Пена Иней Ручей Тина Коралл Бриз Лилия Звезда",
+                [TextKey.BrushFood] = "Пища",
+                [TextKey.BrushLight] = "Свет",
+                [TextKey.BrushCurrent] = "Течение",
+                [TextKey.BrushRemove] = "Убрать",
+                [TextKey.BrushClear] = "Убрать всё",
+                [TextKey.BrushPlaceHelp] = "Нажмите на воду, чтобы изменить это место. Ещё одно нажатие на кнопку убирает кисть.",
+                [TextKey.BrushCurrentHelp] = "Нажмите на воду и потяните туда, куда должно идти течение.",
+                [TextKey.BrushRemoveHelp] = "Нажмите внутри круга, чтобы вернуть воду в прежнее состояние.",
+                [TextKey.BrushFull] = "Больше мест добавить нельзя. Сначала уберите одно из них.",
                 [TextKey.ChartTitle] = "Кто чем живёт",
                 [TextKey.ChartLight] = "Свет {0:P0}",
                 [TextKey.ChartMinerals] = "Минералы {0:P0}",

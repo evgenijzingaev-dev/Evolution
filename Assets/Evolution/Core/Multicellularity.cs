@@ -223,7 +223,7 @@ namespace Evolution.Core
                 if (c.Specialization == 0) c.Role = CellRole.Generalist;
             }
         }
-        public void Move(Cell[] cells, int count, SimulationConfig cfg, ref RandomSource rng, in OceanPhase phase, int controlledId = 0, float inputX = 0, float inputZ = 0, bool directed = false, float currentScale = 1)
+        public void Move(Cell[] cells, int count, SimulationConfig cfg, ref RandomSource rng, in OceanPhase phase, int controlledId = 0, float inputX = 0, float inputZ = 0, bool directed = false, float currentScale = 1, Interventions interventions = null)
         {
             int controlledRoot = indices.TryGetValue(controlledId, out int controlledIndex) ? root[controlledIndex] : -1;
             for (int i = 0; i < count; i++) if (parent[i] < 0) {
@@ -240,7 +240,9 @@ namespace Evolution.Core
                 if (cells[i].Boosting) speed *= 1.8f;
                 if (cells[i].Defending) speed *= .35f;
                 var flow = cfg.OceanZones ? OceanEnvironment.Sample(cells[i].X, cells[i].Z, cfg.WorldSize, phase, cfg.Temperature, true) : default;
-                CellMotion.Integrate(ref cells[i], speed, flow.CurrentX * currentScale, flow.CurrentZ * currentScale, cfg.StepSeconds, size[i]);
+                flow.CurrentX *= currentScale; flow.CurrentZ *= currentScale;
+                if (interventions != null && interventions.Count > 0) interventions.AddCurrent(ref flow, cells[i].X, cells[i].Z, cfg.WorldSize);
+                CellMotion.Integrate(ref cells[i], speed, flow.CurrentX, flow.CurrentZ, cfg.StepSeconds, size[i]);
                 cells[i].X = Wrap(cells[i].X, cfg.WorldSize); cells[i].Z = Wrap(cells[i].Z, cfg.WorldSize);
             }
             Layout(cells, count, cfg.WorldSize);
