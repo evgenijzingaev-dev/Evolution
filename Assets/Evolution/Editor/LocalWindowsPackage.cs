@@ -21,8 +21,9 @@ namespace Evolution.Editor
 
             PrototypeSetup.CreatePrototype();
             VisualPreviewBuild.ConfigurePlayerGraphics();
-            PlayerSettings.companyName = "DefaultCompany";
-            PlayerSettings.productName = "EVOLUTION_BUILD_TMP_20261124";
+            PlayerSettings.companyName = "Evolution";
+            PlayerSettings.productName = "Evolution";
+            PlayerSettings.bundleVersion = "0.9";
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             PlayerSettings.SetUseDefaultGraphicsAPIs(target, false);
             PlayerSettings.SetGraphicsAPIs(target, new[] { GraphicsDeviceType.Direct3D11 });

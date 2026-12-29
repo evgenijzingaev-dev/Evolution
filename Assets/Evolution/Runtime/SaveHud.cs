@@ -31,7 +31,19 @@ namespace Evolution.Runtime
         {
             savesOn = SavesAllowed && !DirectControl && !AutomatedRun();
             nextAutosave = Time.unscaledTime + AutosaveSeconds;
-            if (savesOn) offeredWorld = WorldFile.TryRead(SavePath, out offeredSeed);
+            if (!savesOn) return;
+            CopyEarlierSave();
+            offeredWorld = WorldFile.TryRead(SavePath, out offeredSeed);
+        }
+        // Builds before 0.9 had a temporary name and so another data folder. Its world is copied once and left in place.
+        static void CopyEarlierSave()
+        {
+            try {
+                string root = Path.GetDirectoryName(Path.GetDirectoryName(Application.persistentDataPath));
+                if (root == null) return;
+                string earlier = Path.Combine(root, "DefaultCompany", "EVOLUTION_BUILD_TMP_20261124", "world.save");
+                if (!File.Exists(SavePath) && File.Exists(earlier)) File.Copy(earlier, SavePath);
+            } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { Debug.LogWarning("The earlier world was not copied: " + error.Message); }
         }
         void ContinueWorld()
         {
