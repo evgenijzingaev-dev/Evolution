@@ -117,6 +117,18 @@ namespace Evolution.Tests
             }
         }
         [Test]
+        public void DeadCellShrinksToNothingAndPreyVanishesSooner()
+        {
+            Assert.AreEqual(1,VisualMotion.RemainsScale(0,false)); Assert.AreEqual(1,VisualMotion.RemainsScale(0,true));
+            float last=1;
+            for(double age=.05;age<VisualMotion.RemainsSeconds;age+=.05) {
+                float scale=VisualMotion.RemainsScale(age,false);
+                Assert.Less(scale,last); Assert.LessOrEqual(VisualMotion.RemainsScale(age,true),scale); last=scale;
+            }
+            Assert.AreEqual(0,VisualMotion.RemainsScale(VisualMotion.RemainsSeconds,false));
+            Assert.AreEqual(0,VisualMotion.RemainsScale(VisualMotion.SwallowSeconds,true));
+        }
+        [Test]
         public void ManyVisualUpdatesDoNotChangeBiologyOrRandomSequence()
         {
             var config = new SimulationConfig { InitialPopulation=128,Capacity=512,Ecosystem=true,OceanZones=true };

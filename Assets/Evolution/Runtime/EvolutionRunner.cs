@@ -302,7 +302,7 @@ namespace Evolution.Runtime
             Application.logMessageReceived -= CountSoakErrors;
             organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
-            Destroy(panelTexture); Destroy(chart); Destroy(regionMap); Destroy(ringMaterial); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
+            Destroy(panelTexture); Destroy(buttonTexture); Destroy(hoverTexture); Destroy(chosenTexture); Destroy(chart); Destroy(regionMap); Destroy(ringMaterial); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
         }
     }
 }

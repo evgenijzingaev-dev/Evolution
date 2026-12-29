@@ -61,7 +61,7 @@ namespace Evolution.Runtime
             if(screen.z<=0) return;
             Vector2 p=new Vector2(screen.x/UiScale,(Screen.height-screen.y)/UiScale);
             Rect box=new Rect(p.x-87,p.y-45,174,25);
-            if(box.x<10 || box.xMax>UiWidth-10 || box.y<98 || box.yMax>BottomPanel.y-5) return;
+            if(box.x<10 || box.xMax>UiWidth-10 || box.y<TopPanel.yMax || box.yMax>BottomPanel.y-5) return;
             if(box.Overlaps(LeftPanel)||box.Overlaps(RightPanel)) return;
             Color previous=GUI.color; GUI.color=color;
             // Screen-space brackets keep the real organism visible, independent of zoom.

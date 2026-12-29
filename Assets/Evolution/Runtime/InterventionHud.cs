@@ -28,19 +28,16 @@ namespace Evolution.Runtime
             GUILayout.BeginHorizontal();
             for (int i = 0; i < BrushKeys.Length; i++) {
                 var kind = (InterventionKind)i; bool chosen = brush == kind;
-                GUI.backgroundColor = chosen ? BrushColors[i] : Color.white;
-                if (GUILayout.Button(GameText.Get(BrushKeys[i]), GUILayout.Width(105))) { PutBrushAway(); if (!chosen) brush = kind; }
+                if (ChoiceButton(BrushKeys[i], chosen, BrushColors[i], 105)) { PutBrushAway(); if (!chosen) brush = kind; }
             }
-            GUI.backgroundColor = removing ? RemoveColor : Color.white;
-            if (GUILayout.Button(GameText.Get(TextKey.BrushRemove), GUILayout.Width(105))) { bool on = !removing; PutBrushAway(); removing = on; }
-            GUI.backgroundColor = Color.white;
+            if (ChoiceButton(TextKey.BrushRemove, removing, RemoveColor, 105)) { bool on = !removing; PutBrushAway(); removing = on; }
             bool wasEnabled = GUI.enabled; GUI.enabled = wasEnabled && simulation.Interventions.Count > 0;
             if (GUILayout.Button(GameText.Get(TextKey.BrushClear), GUILayout.Width(125))) simulation.ClearInterventions();
             GUI.enabled = wasEnabled;
             GUILayout.Label(GameText.Get(removing ? TextKey.BrushRemoveHelp
                 : brush.HasValue && simulation.Interventions.Count >= Interventions.Limit ? TextKey.BrushFull
                 : brush == InterventionKind.Current ? TextKey.BrushCurrentHelp
-                : brush.HasValue ? TextKey.BrushPlaceHelp : TextKey.ObserverIntro), hintStyle);
+                : brush.HasValue ? TextKey.BrushPlaceHelp : TextKey.ObserverIntro), barStyle);
             GUILayout.EndHorizontal();
         }
         bool PointOnWater(Vector2 screen, out Vector3 point)

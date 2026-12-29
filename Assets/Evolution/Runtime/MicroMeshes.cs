@@ -32,7 +32,7 @@ namespace Evolution.Runtime
             var vertices = new List<Vector3>(); var triangles = new List<int>();
             for (int i = 0; i <= rings; i++) {
                 float x = i / (float)rings - .5f, wide = 4 * x * x;
-                float radius = .25f * (1 + wide) * Mathf.Sqrt(1 - wide * wide * wide);
+                float radius = .25f * (1 + .5f * wide) * Mathf.Sqrt(1 - wide * wide * wide);
                 for (int j = 0; j < sides; j++) {
                     float angle = 2 * Mathf.PI * j / sides;
                     vertices.Add(new Vector3(x, radius * Mathf.Cos(angle), radius * Mathf.Sin(angle)));
