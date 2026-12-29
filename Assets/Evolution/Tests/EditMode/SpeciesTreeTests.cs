@@ -50,6 +50,15 @@ namespace Evolution.Tests
                 Assert.IsTrue(names.Add(GameText.SpeciesName((int)s.Kind, s.Mark, s.Ordinal)));
             }
             Assert.AreEqual(60, people);
+            var rows = new List<int>(); var depths = new List<int>(); tree.Order(rows, depths, true);
+            Assert.AreEqual(tree.Count, rows.Count); Assert.AreEqual(tree.Count, new HashSet<int>(rows).Count);
+            for (int i = 1; i < rows.Count; i++) {
+                int above = i - 1; while (depths[above] >= depths[i]) above--;
+                Assert.AreEqual(tree[rows[above]].Id, tree[rows[i]].ParentId);
+            }
+            tree.Order(rows, depths, false); Assert.LessOrEqual(rows.Count, tree.Count);
+            int living = 0; foreach (int row in rows) if (tree[row].Alive) living++;
+            Assert.AreEqual(tree.Living, living);
         }
         [Test] public void EveryKindAndTraitHasAWord()
         {
