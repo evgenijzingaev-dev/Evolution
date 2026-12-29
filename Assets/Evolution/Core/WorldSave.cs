@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 2;
+        public const int FormatVersion = 3;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
         public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
         // Older formats are written only to test that they stay readable.
@@ -96,6 +96,7 @@ namespace Evolution.Core
             c.Stage = (BodyStage)a.Value((int)c.Stage); a.Value(ref c.TissueCommitted); a.Value(ref c.Somatic);
             a.Value(ref c.HungerSignal); c.Role = (CellRole)a.Value((int)c.Role);
             if (a.Version >= 2) { c.BirthRegion = (WorldRegion)a.Value((int)c.BirthRegion); a.Value(ref c.RegionGenerations); }
+            if (a.Version >= 3) a.Value(ref c.SpeciesId);
         }
     }
     public sealed partial class Simulation
@@ -127,6 +128,7 @@ namespace Evolution.Core
             Map(a, lineagePlaces, ((float X, float Z) v) => (a.Value(v.X), a.Value(v.Z)));
             Journal.Archive(a); LifeHistory.Archive(a);
             if (a.Version >= 2) { Regions.Archive(a); OrganicRained = a.Value(OrganicRained); }
+            if (a.Version >= 3) Species.Archive(a); else if (a.Loading) Species.Begin(cells, Count, Tick);
         }
         static int[] Ordered<T>(Dictionary<int, T> map)
         {
