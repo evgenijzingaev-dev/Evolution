@@ -135,6 +135,22 @@ namespace Evolution.Tests
             Assert.AreEqual(8, seen.Count);
         }
 
+        [Test] public void NewbornContactPointLiesOnItsOutlineNextToTheParent()
+        {
+            for (int n = 0; n < 24; n++) {
+                var parent = At(10, 10, 0, Genes(), 24); parent.Age = 6;
+                var world = new Simulation(Config(), (uint)(n + 1), new[] { parent });
+                Assert.IsTrue(world.TryControl(1)); Assert.IsTrue(world.RequestDivision(DivisionConnection.Natural));
+                world.Step();
+                Cell mother = world.GetCell(0), child = world.GetCell(1);
+                CellBody.ContactPoint(child, mother, world.WorldSize, out float x, out float z);
+                // A tiny probe at the contact point must be next to the mother, not at the far end of the newborn.
+                var probe = At(child.X + x, child.Z + z, 0, Genes(.4f)); probe.Genes.Size = .001f; probe.Growth = 1;
+                Assert.That(CellBody.Gap(CellBody.Of(probe), CellBody.Of(mother), probe.X - mother.X, probe.Z - mother.Z, out _, out _),
+                    Is.InRange(-.01f, .08f), $"Seed {n + 1}");
+            }
+        }
+
         [Test] public void PredatorStillFeedsOnPreyItTouches()
         {
             var hunter = Genes(1.4f, 1.2f); hunter.Predation = 1; hunter.Sensitivity = 1;
