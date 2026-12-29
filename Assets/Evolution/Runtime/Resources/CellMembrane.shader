@@ -289,9 +289,9 @@ Shader "Evolution/CellMembrane"
                 float2 bed = input.positionWS.xz + ray.xz * ((input.positionWS.y + 12) / max(.25, -ray.y));
                 half3 behind = LagoonWater(bed, input.positionWS.xz);
                 half warm = saturate((tint.r - tint.b) * 1.6);
-                half3 color = behind * (.72 - .36 * warm + .62 * tint) + tint * (.055 + .05 * clouds + .05 * granularity);
+                half3 color = behind * (.72 - .44 * warm + .62 * tint) + tint * (.055 + .05 * clouds + .05 * granularity);
                 // Blue water would swallow lilac, coral and amber, so these pigments glow a little by themselves.
-                color += tint * tint * (.55 - .15 * warm) * saturate(tint.r - .55);
+                color += tint * tint * (.55 + .12 * warm) * saturate(tint.r - .55);
                 // Light gathers along the membrane, so the silhouette glows from its edge inwards.
                 half halo = smoothstep(.12h,.95h,edge), wall = smoothstep(.52h,.74h,edge) * (1 - .55h * smoothstep(.86h,1,edge));
                 color += tint * (halo * halo * .40 + wall * (.40 + .22 * anatomy.z));

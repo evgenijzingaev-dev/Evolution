@@ -157,7 +157,7 @@ namespace Evolution.Runtime
                 for (int shell = 0; shell < Shells; shell++) {
                     float inner = shell / (Shells - 1f), size = Mathf.Lerp(2.4f, .35f, inner) * (.85f + i % 3 * .15f) * breath;
                     matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(size,size*.4f,size));
-                    colors[used++] = Color.Lerp(new Color(.85f,.42f,.50f,.045f),new Color(1,.80f,.55f,.22f),inner);
+                    colors[used++] = Color.Lerp(new Color(.85f,.42f,.50f,.03f),new Color(1,.80f,.55f,.12f),inner);
                 }
             }
             if (used > 0) {
