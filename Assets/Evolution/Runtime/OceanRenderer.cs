@@ -148,23 +148,16 @@ namespace Evolution.Runtime
         }
         public void DrawVents(Simulation simulation, Vector3 focus, float time)
         {
-            // A vent is a warm light on the bed with rising shimmer: soft shells of light instead of a solid stone.
-            const int Shells = 7;
+            // A vent is a warm light on the bed with rising shimmer: a wide halo around a bright heart.
             int used = 0;
             for (int i = 0; i < ventCount; i++) {
                 Vector3 p = vents[i]; p.x = focus.x + Observation.PeriodicDelta(p.x-focus.x,world); p.z = focus.z + Observation.PeriodicDelta(p.z-focus.z,world);
-                float breath = 1 + .06f * Mathf.Sin(time * .9f + i * 2.1f);
-                for (int shell = 0; shell < Shells; shell++) {
-                    float inner = shell / (Shells - 1f), size = Mathf.Lerp(2.4f, .35f, inner) * (.85f + i % 3 * .15f) * breath;
-                    matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(size,size*.4f,size));
-                    colors[used++] = Color.Lerp(new Color(.85f,.42f,.50f,.03f),new Color(1,.80f,.55f,.12f),inner);
-                }
+                float size = (.85f + i % 3 * .15f) * (1 + .06f * Mathf.Sin(time * .9f + i * 2.1f));
+                matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(3.4f,1.4f,3.4f) * size);
+                colors[used++] = new Color(.90f,.46f,.50f,.30f);
+                matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(1.5f,.8f,1.5f) * size);
+                colors[used++] = new Color(1,.80f,.55f,.42f);
             }
-            if (used > 0) {
-                properties.Clear(); properties.SetVectorArray("_InstanceColor",colors);
-                Graphics.DrawMeshInstanced(mote,0,particles,matrices,used,properties,ShadowCastingMode.Off,false);
-            }
-            used = 0;
             for (int i = 0; i < ventCount; i++) {
                 Vector3 p = vents[i];
                 p.x = focus.x + Observation.PeriodicDelta(p.x-focus.x,world);
@@ -173,11 +166,11 @@ namespace Evolution.Runtime
                     float phase = Mathf.Repeat(time * .16f + j * .25f + i,1);
                     matrices[used] = Matrix4x4.TRS(p + new Vector3(Mathf.Sin(i+j)*.2f,phase*2,Mathf.Cos(i+j)*.2f),
                         Quaternion.Euler(0,i*33,15),new Vector3(.3f+phase*.6f,.5f+phase,.3f+phase*.6f));
-                    colors[used++] = new Color(.95f,.72f,.62f,(1-phase)*.10f);
+                    colors[used++] = new Color(.95f,.72f,.62f,(1-phase)*.22f);
                 }
             }
             if (used == 0) return;
-            properties.Clear(); properties.SetVectorArray("_InstanceColor",colors);
+            properties.Clear(); properties.SetVectorArray("_InstanceColor",colors); properties.SetFloat("_Glow",1);
             Graphics.DrawMeshInstanced(mote,0,particles,matrices,used,properties,ShadowCastingMode.Off,false);
         }
         public void Dispose()
