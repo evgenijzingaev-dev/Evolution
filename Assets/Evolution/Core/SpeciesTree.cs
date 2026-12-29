@@ -49,6 +49,26 @@ namespace Evolution.Core
             }
             return -1;
         }
+        // Rows of a drawn tree: every species stands under its parent, the youngest child first, so that lines do not cross.
+        // Without everybody only living species and their ancestors are listed. Gives positions in this tree and depths.
+        public void Order(List<int> rows, List<int> depths, bool everybody)
+        {
+            rows.Clear(); depths.Clear();
+            var shown = new bool[species.Count];
+            // Parents always stand before their children.
+            for (int i = species.Count - 1; i >= 0; i--) {
+                shown[i] |= everybody || species[i].Alive;
+                int parent = IndexOf(species[i].ParentId);
+                if (shown[i] && parent >= 0) shown[parent] = true;
+            }
+            var waiting = new Stack<(int Index, int Depth)>();
+            if (species.Count > 0 && shown[0]) waiting.Push((0, 0));
+            while (waiting.Count > 0) {
+                var next = waiting.Pop(); rows.Add(next.Index); depths.Add(next.Depth);
+                for (int i = next.Index + 1; i < species.Count; i++)
+                    if (shown[i] && species[i].ParentId == species[next.Index].Id) waiting.Push((i, next.Depth + 1));
+            }
+        }
         public static float Trait(in Genome g, int trait)
         {
             switch (trait) {

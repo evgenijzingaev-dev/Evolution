@@ -6,6 +6,7 @@ namespace Evolution.Localization
     public enum TextKey
     {
         SpeciesKinds, SpeciesMarks, SpeciesFirst, SpeciesNamed, SpeciesNumbered, SpeciesUnknown, JournalSpecies, JournalSpeciesExtinct, SpeciesLiving,
+        TreeOpen, TreeTitle, TreeHint, TreeClose, TreeEverybody, TreeOnlyLiving, TreePopulation,
         MenuOpen, MenuIntro, MenuSettings, MenuQuit, MenuBack, NewWorldConfirm, WindowMode, FullScreenMode,
         HintsAgain, HintLook, HintSelect, HintSpeed, HintBrush, HintRegions, HintSkip, HintNext, HintDone,
         RegionShallows, RegionDepths, RegionFloor, RegionsTitle, RegionClosed, RegionsOpen, RegionOpened, RegionOpenedHint, RegionShow, JournalRegion,
@@ -64,6 +65,13 @@ namespace Evolution.Localization
                 [TextKey.JournalSpecies] = "Новый вид: {0}. Предок: {1}",
                 [TextKey.JournalSpeciesExtinct] = "Вымер вид {0}. В расцвете: {1}",
                 [TextKey.SpeciesLiving] = "Живых видов: {0}, всего было: {1}",
+                [TextKey.TreeOpen] = "Древо жизни",
+                [TextKey.TreeTitle] = "Древо жизни",
+                [TextKey.TreeHint] = "Время идёт слева направо. Толщина линии показывает, сколько клеток было у вида. Нажмите на живой вид, чтобы увидеть его в воде.",
+                [TextKey.TreeClose] = "Закрыть",
+                [TextKey.TreeEverybody] = "Показать и вымерших",
+                [TextKey.TreeOnlyLiving] = "Только живые и предки",
+                [TextKey.TreePopulation] = "сейчас {0}",
                 [TextKey.MenuOpen] = "Меню",
                 [TextKey.MenuIntro] = "Две дюжины одинаковых клеток, свет и вода. Что из них вырастет, решит сама жизнь.",
                 [TextKey.MenuSettings] = "Настройки",

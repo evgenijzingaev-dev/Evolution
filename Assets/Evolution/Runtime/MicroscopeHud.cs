@@ -130,6 +130,11 @@ namespace Evolution.Runtime
                 GUI.matrix = oldMatrix; GUI.skin = oldSkin;
                 return;
             }
+            if (treeOpen) {
+                DrawSpeciesTree();
+                GUI.matrix = oldMatrix; GUI.skin = oldSkin;
+                return;
+            }
             DrawWorldGuides();
             DrawRegionBanner();
             DrawHint();
@@ -180,6 +185,7 @@ namespace Evolution.Runtime
                 if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
                 if (showGoals) DrawJourney();
             }
+            if (ShowLifeChart && GUILayout.Button(GameText.Get(TextKey.TreeOpen))) { treeOpen = true; PutBrushAway(); }
             if (GUILayout.Button(GameText.Get(showJournal ? TextKey.HideJournal : TextKey.ShowJournal))) showJournal = !showJournal;
             if (showJournal) DrawJournal();
             if (simulation.Count == 0) GUILayout.Label(GameText.Get(TextKey.Extinction));
