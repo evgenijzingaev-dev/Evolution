@@ -9,7 +9,7 @@ namespace Evolution.Runtime
     {
         readonly Mesh plane, mote, lightSheet;
         readonly Material water, cloud, particles, minerals, shafts, volumeLight;
-        readonly Texture2D resources, ecology;
+        readonly Texture2D resources, ecology, veil;
         readonly Color[] pixels, ecologyPixels;
         readonly Matrix4x4[] matrices = new Matrix4x4[512];
         readonly Vector4[] colors = new Vector4[512];
@@ -19,6 +19,11 @@ namespace Evolution.Runtime
         readonly Vector3[] motes = new Vector3[512];
         float lastTime;
         long uploadedTick = -1;
+        Simulation shown;
+        Vector2 veilClosed;
+        // The capture tool turns the fog off to photograph cells anywhere in the world.
+        bool showVeil = true;
+        public bool ShowVeil { set { showVeil = value; shown = null; } }
         readonly Vector3[] vents = new Vector3[64];
         int ventCount;
         readonly int grid;
@@ -35,6 +40,7 @@ namespace Evolution.Runtime
             ecology = new Texture2D(grid, grid, TextureFormat.RGBA32, false, true) {
                 name = "Ocean ecological zones", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat
             };
+            veil = VeilShapes(world);
             pixels = new Color[grid * grid]; ecologyPixels = new Color[pixels.Length];
             for (int i = 0; i < motes.Length; i++) motes[i] = new Vector3(Mathf.Repeat(i * 7.137f, world), -8 + Mathf.Repeat(i * .719f, 14), Mathf.Repeat(i * 11.319f, world));
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16 && ventCount < vents.Length; x++) {
@@ -46,21 +52,51 @@ namespace Evolution.Runtime
             water.SetTexture("_Ecology", ecology); cloud.SetTexture("_Ecology", ecology);
             shafts.SetTexture("_Ecology", ecology);
         }
+        static Texture2D VeilShapes(float world)
+        {
+            const int size = 128;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false, true) {
+                name = "Closed region shapes", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat
+            };
+            var shapes = new Color[size * size];
+            for (int i = 0; i < shapes.Length; i++) {
+                float x = (i % size + .5f) * world / size, z = (i / size + .5f) * world / size;
+                shapes[i] = new Color(RegionMap.Fog(x, z, world, false, true), RegionMap.Fog(x, z, world, true, false), 0, 1);
+            }
+            texture.SetPixels(shapes); texture.Apply(false, true);
+            return texture;
+        }
+        // Worlds without ocean zones never open a region and have no fog in the middle of the organic floor.
+        bool HasRegions(Simulation simulation) => simulation.FogAt(world * .75f, world * .75f) > 0
+            || simulation.Regions[WorldRegion.OrganicFloor].Open;
+        void DrawVeil(Simulation simulation, float time)
+        {
+            var target = !showVeil || !HasRegions(simulation) ? Vector2.zero : new Vector2(
+                simulation.Regions[WorldRegion.Depths].Open ? 0 : 1, simulation.Regions[WorldRegion.OrganicFloor].Open ? 0 : 1);
+            // An opened region clears over several seconds. A loaded or new world shows its state at once.
+            veilClosed = shown != simulation ? target : Vector2.MoveTowards(veilClosed, target, Time.unscaledDeltaTime / 6);
+            shown = simulation;
+            Shader.SetGlobalTexture("_Veil", veil); Shader.SetGlobalVector("_VeilClosed", veilClosed);
+            Shader.SetGlobalFloat("_VeilWorld", world); Shader.SetGlobalFloat("_OceanTime", time);
+        }
         static Material Create(string shader) => new Material(Resources.Load<Shader>(shader)) { enableInstancing = true };
         public void Draw(Simulation simulation, Camera camera, float time, Vector3 focus)
         {
             if (uploadedTick < 0 || simulation.Tick >= uploadedTick + 4) {
                 float capacity = nutrientCapacity;
+                bool regions = HasRegions(simulation);
                 for (int i = 0; i < pixels.Length; i++) {
                     var sample = simulation.EnvironmentAt((i % grid + .5f) * world / grid,
                         (i / grid + .5f) * world / grid);
                     pixels[i] = new Color(simulation.GetNutrient(i) / capacity,
                         1 - Mathf.Exp(-simulation.GetOrganicEnergy(i) / 8), Mathf.Clamp01(sample.Temperature / 50), 1);
-                    ecologyPixels[i] = new Color(Mathf.Clamp01(sample.Light), Mathf.Clamp01(sample.Toxicity), 0, 1);
+                    ecologyPixels[i] = new Color(Mathf.Clamp01(sample.Light), Mathf.Clamp01(sample.Toxicity),
+                        regions ? RegionMap.Floor((i % grid + .5f) * world / grid, (i / grid + .5f) * world / grid, world) : 0, 1);
                 }
                 ecology.SetPixels(ecologyPixels); ecology.Apply(false);
                 resources.SetPixels(pixels); resources.Apply(false); uploadedTick = simulation.Tick;
             }
+            DrawVeil(simulation, time);
             water.SetFloat("_OceanTime", time); cloud.SetFloat("_OceanTime", time);
             water.SetFloat("_WorldSize", world); cloud.SetFloat("_WorldSize", world);
             shafts.SetFloat("_WorldSize", world); shafts.SetFloat("_OceanTime", time);
@@ -153,6 +189,7 @@ namespace Evolution.Runtime
         public void Dispose()
         {
             Object.Destroy(minerals); Object.Destroy(water); Object.Destroy(cloud); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
+            Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0);
             Object.Destroy(volumeLight); Object.Destroy(lightSheet);
         }
     }

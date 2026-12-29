@@ -25,13 +25,14 @@ namespace Evolution.Runtime
             // Includes inherited axial growth plus the largest animated division stretch.
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4.2f); return mesh;
         }
-        // A neck of living tissue between two cells: wide where it leaves each body, narrow in the middle.
-        // Unit length along X. The open ends stay hidden inside the bodies.
-        public static Mesh Bridge(int rings = 8, int sides = 10)
+        // A neck of living tissue between two cells: wider at each body, narrow in the middle.
+        // Unit length along X. The rounded ends sit just inside the walls.
+        public static Mesh Bridge(int rings = 12, int sides = 10)
         {
             var vertices = new List<Vector3>(); var triangles = new List<int>();
             for (int i = 0; i <= rings; i++) {
-                float x = i / (float)rings - .5f, radius = .5f * (.42f + .58f * 4 * x * x);
+                float x = i / (float)rings - .5f, wide = 4 * x * x;
+                float radius = .25f * (1 + wide) * Mathf.Sqrt(1 - wide * wide * wide);
                 for (int j = 0; j < sides; j++) {
                     float angle = 2 * Mathf.PI * j / sides;
                     vertices.Add(new Vector3(x, radius * Mathf.Cos(angle), radius * Mathf.Sin(angle)));

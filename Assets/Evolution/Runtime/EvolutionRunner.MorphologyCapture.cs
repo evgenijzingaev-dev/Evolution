@@ -88,6 +88,8 @@ namespace Evolution.Runtime
             }
 
             var frames = new List<MorphologyFrame>();
+            // Cells are photographed wherever they live, including the regions that are still closed.
+            ocean.ShowVeil = false;
             // Find a dense area that already has different organisms in the live world.
             yield return null;
             ViewDiversity(out Vector3 focus);
@@ -131,6 +133,8 @@ namespace Evolution.Runtime
                     Application.Quit(1);
                     yield break;
                 }
+                // The simulation has moved on, so let the renderer place the cells before aiming at them.
+                yield return null;
                 SelectCell(colony.Id);
                 OrganismFrame(colony, out Vector3 colonyCenter, out float colonyRadius);
                 rig.FrameImmediately(colonyCenter, Mathf.Max(3.9f, colonyRadius * 3.2f));
@@ -154,6 +158,7 @@ namespace Evolution.Runtime
                     Application.Quit(1);
                     yield break;
                 }
+                yield return null;
                 SelectCell(hub.Id);
                 rig.FrameImmediately(organismRenderer.Position(hub), 3.9f);
                 yield return null;
@@ -166,6 +171,16 @@ namespace Evolution.Runtime
                 yield return null;
                 yield return CaptureMorphologyFrame(directory, "11-rosette-microscope.png", hub, frames, largestGap);
                 CloseInspection();
+                // Extra pictures of the region borders. They are not cell evidence, so morphology.json omits them.
+                ClearSelection();
+                float world = activeSettings.WorldSize;
+                rig.FrameImmediately(new Vector3(world * .5f, .54f, world * .62f), world);
+                foreach (bool closed in new[] { true, false }) {
+                    ocean.ShowVeil = closed;
+                    yield return null;
+                    yield return CaptureMorphologyFrame(directory, closed ? "12-regions-closed.png" : "13-regions-open.png",
+                        default, new List<MorphologyFrame>());
+                }
             }
 
             rig.FrameImmediately(focus, 18);
