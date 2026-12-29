@@ -1,15 +1,24 @@
 using System;
+using System.Collections.Generic;
 using Evolution.Core;
 using Evolution.Presentation;
 using UnityEngine;
 namespace Evolution.Runtime
 {
+    internal enum WorldSoundKind { Birth, Bite, Death }
+    internal struct WorldSound { public WorldSoundKind Kind; public float X, Z, Size; public int CellId; }
     // Original synthesized atmosphere. No downloaded assets, external libraries, or biology random calls.
     internal sealed class OceanAudio : IDisposable
     {
         readonly GameObject root;
-        readonly AudioSource ambient, effects, music;
-        readonly AudioClip drone, feeding, division, bite, hurt, warning, climate, click, brace, boost;
+        readonly AudioSource effects, music;
+        // One loop per region, mixed by the place the camera looks at.
+        readonly AudioSource[] ambience = new AudioSource[RegionMap.Count];
+        // Voices of the other cells on the screen. Few at a time, so that a crowd stays a murmur.
+        readonly AudioSource[] voices = new AudioSource[6];
+        const float VoiceGap = .11f;
+        float nextVoice; int voice;
+        readonly AudioClip birth, nibble, death, feeding, division, bite, hurt, warning, climate, click, brace, boost;
         long lastTick = -1;
         int lastSelected;
         NaturalEvent lastEvent;
@@ -18,14 +27,19 @@ namespace Evolution.Runtime
         public OceanAudio(Transform parent)
         {
             root = new GameObject("Ocean soundscape"); root.transform.SetParent(parent,false);
-            ambient = root.AddComponent<AudioSource>(); effects = root.AddComponent<AudioSource>();
-            ambient.spatialBlend = effects.spatialBlend = 0;
-            ambient.playOnAwake = effects.playOnAwake = false;
+            effects = Source();
+            for (int i = 0; i < voices.Length; i++) voices[i] = Source();
             music = root.AddComponent<AudioSource>();
             music.playOnAwake = false; music.loop = true; music.volume = 0;
             music.clip = Resources.Load<AudioClip>("FirstTide");
             if (music.clip) music.Play();
-            drone = Synthesize("Underwater drift",OceanSound.LoopSeconds,0,0,true);
+            for (int i = 0; i < ambience.Length; i++) {
+                ambience[i] = Source(); ambience[i].clip = Ambience((WorldRegion)i);
+                ambience[i].loop = true; ambience[i].volume = 0; ambience[i].Play();
+            }
+            birth = Synthesize("Birth",.32f,260,520);
+            nibble = Synthesize("Bite nearby",.13f,150,-300);
+            death = Synthesize("Death",.6f,210,-190);
             feeding = Synthesize("Assimilation",.18f,320,150);
             division = Synthesize("Cell division",.7f,180,110);
             bite = Synthesize("Capture",.15f,120,-60);
@@ -35,20 +49,37 @@ namespace Evolution.Runtime
             click = Synthesize("Selection",.07f,380,-50);
             brace=Synthesize("Membrane brace",.35f,190,-60);
             boost=Synthesize("Flagellar drive",.3f,110,70);
-            ambient.clip = drone; ambient.loop = true; ambient.volume=0; ambient.Play();
         }
-        static AudioClip Synthesize(string name, float duration, float frequency, float sweep, bool loop = false)
+        AudioSource Source()
+        {
+            var source = root.AddComponent<AudioSource>(); source.spatialBlend = 0; source.playOnAwake = false; return source;
+        }
+        static AudioClip Ambience(WorldRegion region)
+        {
+            // The dark regions have no high tones, so half the rate is enough.
+            int rate = region == WorldRegion.Shallows ? 24000 : 12000, frames = Mathf.RoundToInt(OceanSound.LoopSeconds * rate);
+            var samples = new float[frames * 2];
+            for (int i = 0; i < samples.Length; i++) samples[i] = OceanSound.Ambience(i / 2 / (double)rate, i % 2, region);
+            var clip = AudioClip.Create("Ambience " + region, frames, 2, rate, false); clip.SetData(samples, 0); return clip;
+        }
+        static AudioClip Synthesize(string name, float duration, float frequency, float sweep)
         {
             const int rate = 24000;
-            int frames=Mathf.RoundToInt(duration*rate),channels=loop?2:1;
-            var samples = new float[frames*channels];
-            for (int i = 0; i < frames; i++) for(int c=0;c<channels;c++)
-                samples[i*channels+c]=loop?OceanSound.Ambience(i/(double)rate,c):OceanSound.Interaction(i/(double)rate,duration,frequency,sweep);
-            var clip = AudioClip.Create(name,frames,channels,rate,false); clip.SetData(samples,0); return clip;
+            int frames = Mathf.RoundToInt(duration * rate);
+            var samples = new float[frames];
+            for (int i = 0; i < frames; i++) samples[i] = OceanSound.Interaction(i / (double)rate, duration, frequency, sweep);
+            var clip = AudioClip.Create(name,frames,1,rate,false); clip.SetData(samples,0); return clip;
         }
-        public void Tick(Simulation world, int selected, float volume, float musicVolume, bool paused)
+        public void Tick(Simulation world, int selected, float volume, float musicVolume, bool paused, Camera view, MicroscopeCamera rig, List<WorldSound> heard)
         {
-            ambient.volume = volume<=0?0:Mathf.MoveTowards(ambient.volume,Mathf.Clamp01(volume) * (paused ? .12f : .65f),Time.unscaledDeltaTime*.7f);
+            var focus = rig.RenderedFocus;
+            var here = RegionMap.At(Mathf.Repeat(focus.x, world.WorldSize), Mathf.Repeat(focus.z, world.WorldSize), world.WorldSize);
+            for (int i = 0; i < ambience.Length; i++) {
+                float level = Mathf.Clamp01(volume) * (paused ? .12f : .65f) * (i == (int)here ? 1 : 0);
+                ambience[i].volume = volume <= 0 ? 0 : Mathf.MoveTowards(ambience[i].volume, level, Time.unscaledDeltaTime * .35f);
+            }
+            if (!paused && volume > 0) foreach (var sound in heard) if (sound.CellId != selected) Speak(sound, volume, view, rig);
+            heard.Clear();
             music.volume = Mathf.Clamp01(musicVolume) * (paused ? .45f : 1f);
             effects.volume = Mathf.Clamp01(volume);
             if (selected != lastSelected) { if (selected != 0) effects.PlayOneShot(click,.18f); lastSelected = selected; wasDefending=wasBoosting=false; }
@@ -67,10 +98,27 @@ namespace Evolution.Runtime
             if (world.LastDivisionParentId == selected && world.LastDivisionTick == world.Tick) effects.PlayOneShot(division,.45f);
             if (c.Energy < Biology.Capacity(c.Genes)*.15f && now >= nextDanger) { effects.PlayOneShot(warning,.25f); nextDanger = now+7; }
         }
+        // Heard from its place on the screen: panned, quieter from afar, and lower for a bigger cell.
+        void Speak(in WorldSound sound, float volume, Camera view, MicroscopeCamera rig)
+        {
+            float now = Time.unscaledTime;
+            if (now < nextVoice) return;
+            var source = voices[voice];
+            if (source.isPlaying) return;
+            var place = view.WorldToViewportPoint(rig.NearestImage(new Vector3(sound.X, .5f, sound.Z)));
+            if (place.z <= 0 || place.x < -.1f || place.x > 1.1f || place.y < -.1f || place.y > 1.1f) return;
+            nextVoice = now + VoiceGap; voice = (voice + 1) % voices.Length;
+            source.panStereo = Mathf.Clamp((place.x - .5f) * 1.5f, -.8f, .8f);
+            source.pitch = Mathf.Clamp(1.25f / Mathf.Sqrt(Mathf.Max(.2f, sound.Size)), .6f, 1.7f) * (.94f + sound.CellId % 7 * .02f);
+            source.clip = sound.Kind == WorldSoundKind.Birth ? birth : sound.Kind == WorldSoundKind.Bite ? nibble : death;
+            source.volume = Mathf.Clamp01(volume) * (sound.Kind == WorldSoundKind.Death ? .30f : .38f) / (1 + rig.Distance * .09f);
+            source.Play();
+        }
         public void Dispose()
         {
+            foreach (var source in ambience) UnityEngine.Object.Destroy(source.clip);
             UnityEngine.Object.Destroy(root);
-            foreach (var clip in new[] {drone,feeding,division,bite,hurt,warning,climate,click,brace,boost}) UnityEngine.Object.Destroy(clip);
+            foreach (var clip in new[] {birth,nibble,death,feeding,division,bite,hurt,warning,climate,click,brace,boost}) UnityEngine.Object.Destroy(clip);
         }
     }
 }
