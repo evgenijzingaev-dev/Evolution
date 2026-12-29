@@ -213,7 +213,8 @@ namespace Evolution.Runtime
                 if (worldStarted && Input.GetKeyDown(KeyCode.Escape)) CloseMenu();
                 RenderFrame(); return;
             }
-            WatchHints();
+            if (cinemaOn && Input.anyKeyDown) { StopCinema(); RenderFrame(); return; }
+            if (!cinemaOn) WatchHints();
             if (inspectionToggleRequested) {
                 inspectionToggleRequested = false;
                 if (IsInspecting ? CloseInspection() : InspectSelected()) {
@@ -274,6 +275,7 @@ namespace Evolution.Runtime
             if (clock.Limited) limitedUntil = Time.unscaledTime + .75f;
             if (selectedId != 0 && !Observation.TryFind(simulation, selectedId, out _)) ClearSelection();
             if (rig.Following && Observation.TryFind(simulation, selectedId, out var selected)) { OrganismFrame(selected, out var center, out _); rig.FollowPoint(center); }
+            PlayCinema();
             rig.Tick(overUI, IsControlling);
             RenderFrame();
         }
