@@ -40,7 +40,7 @@ namespace Evolution.Core
             switch (shape.Family) {
                 case MorphologyFamily.Amoeba: stretch = 1.33f; breadth = 1.2f; break;
                 case MorphologyFamily.Ciliate: breadth = 1.07f; break;
-                case MorphologyFamily.Rod: arc = .5f; break;
+                case MorphologyFamily.Rod: breadth = 1.02f; arc = .5f; break;
                 case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .5f; break;
                 case MorphologyFamily.Spiral: breadth = 1.5f; arc = .4f; break;
                 case MorphologyFamily.Diatom: breadth = 1.05f; break;
