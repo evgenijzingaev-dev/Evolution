@@ -10,13 +10,14 @@ namespace Evolution.Core
             NutrientRegeneration = .12f, NutrientCapacity = 8, Temperature = 22,
             MutationProbability = .15f, MutationStrength = .06f, MaxAge = 180,
             InitialOrganicEnergy = 0, OrganicDecayRate = .02f,
-            OrganicRain = 0; // Remains sinking to the organic floor from outside, energy per tile and second.
+            OrganicRain = 0, // Remains sinking to the organic floor from outside, energy per tile and second.
+            DayLength = 0; // Seconds from noon to noon; zero is an endless day.
         public void Validate()
         {
             if (MaxColonyCells < 2 || MaxColonyCells > 64 || Capacity < 1 || InitialPopulation < 0 || InitialPopulation > Capacity || GridSize < 2 || GridSize > 512 ||
                 !Positive(WorldSize) || !Positive(StepSeconds) || !Positive(MaxAge) || !Positive(NutrientCapacity) ||
                 !Nonnegative(InitialNutrients) || !Nonnegative(NutrientRegeneration) ||
-                !Nonnegative(InitialOrganicEnergy) || !Nonnegative(OrganicRain) || !Nonnegative(OrganicDecayRate) ||
+                !Nonnegative(InitialOrganicEnergy) || !Nonnegative(OrganicRain) || !Nonnegative(DayLength) || !Nonnegative(OrganicDecayRate) ||
                 !Nonnegative(MutationStrength) || !Nonnegative(MutationProbability) || MutationProbability > 1 ||
                 float.IsNaN(Temperature) || float.IsInfinity(Temperature)) throw new ArgumentException("Invalid simulation configuration");
         }
@@ -26,7 +27,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .035f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .035f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }
