@@ -27,14 +27,37 @@ half3 RegionVeil(half3 color, float3 positionWS) {
         half wisps = OceanNoise(p * .16 + drift) * .65 + OceanNoise(p * .47 - drift) * .35;
         // Thin torn edge, dense middle.
         cover = saturate(cover * 1.5 - (1 - cover) * wisps * .9);
-        veiled = lerp(color, lerp(half3(.115,.190,.225), half3(.225,.310,.335), wisps), cover * .93);
+        veiled = lerp(color, lerp(half3(.075,.235,.390), half3(.190,.400,.545), wisps), cover * .93);
     }
     return veiled;
 }
 half3 OceanFog(half3 color, float3 positionWS) {
     float distanceInWater = length(positionWS - GetCameraPositionWS());
     // Modest scattering retains readable organisms even at the overview zoom.
-    half mist = 1 - exp(-distanceInWater * .0045);
-    return RegionVeil(lerp(color, half3(.065,.24,.34), min(.52,mist)), positionWS);
+    half mist = 1 - exp(-distanceInWater * .0035);
+    return RegionVeil(lerp(color, half3(.02,.24,.42), min(.45,mist)), positionWS);
+}
+// R: light, G: toxins, B: the organic floor.
+TEXTURE2D(_Ecology); SAMPLER(sampler_Ecology);
+TEXTURE2D(_Resources); SAMPLER(sampler_Resources);
+float _WorldSize;
+// Bright lines where the moving surface focuses sunlight.
+float WaterRidge(float2 p) { float r = 1 - abs(OceanNoise(p) * 2 - 1); return r * r * r; }
+float Caustics(float2 p, float time) {
+    float2 bent = p + 1.3 * float2(OceanNoise(p * .8 + time * .21), OceanNoise(p * .8 + 17 - time * .17));
+    float2 a = float2(dot(bent, float2(.8,.6)), dot(bent, float2(-.6,.8))), b = float2(dot(bent, float2(.5,-.87)), dot(bent, float2(.87,.5)));
+    return WaterRidge(a + time * .09) * WaterRidge(b * 1.27 - time * .07);
+}
+// Clear lagoon water. The bed point carries the pattern, the living point carries the ecology.
+half3 LagoonWater(float2 bed, float2 living) {
+    half3 zone = SAMPLE_TEXTURE2D_LOD(_Ecology, sampler_Ecology, living / _WorldSize, 0).rgb;
+    half food = SAMPLE_TEXTURE2D_LOD(_Resources, sampler_Resources, living / _WorldSize, 0).r;
+    half sun = smoothstep(.05,.85,zone.r);
+    half pool = OceanNoise(bed * .045 + _OceanTime * .008) * .6 + OceanNoise(bed * .11 - _OceanTime * .01) * .4;
+    half3 water = lerp(half3(.010,.120,.300), half3(.030,.400,.560), sun * (.42 + .58 * smoothstep(.2,.8,pool)));
+    water = lerp(water, half3(.17,.10,.36), zone.b * .75);
+    water += Caustics(bed * .36, _OceanTime) * (.18 + .82 * sun) * half3(.11,.31,.31);
+    water += food * pool * half3(.02,.08,.05);
+    return lerp(water, half3(.36,.10,.34), zone.g * .4);
 }
 #endif

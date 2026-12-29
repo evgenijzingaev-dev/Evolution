@@ -166,8 +166,6 @@ Shader "Evolution/CellMembrane"
             half4 Frag(Varyings input) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).rgb;
-                // Teal water swallows muted pigments, so push them away from grey.
-                tint = saturate(lerp(dot(tint, half3(.3,.59,.11)).xxx, tint, 1.45));
                 float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
@@ -221,16 +219,17 @@ Shader "Evolution/CellMembrane"
                     }
                 }
                 // Light passes through the middle of a cell, so the water behind it shows there.
-                half through = 1 - smoothstep(.10h,.70h,edge);
+                half through = 1 - smoothstep(.25h,.85h,edge);
                 float3 direction = TransformWorldToObjectDir(-eye);
                 float3 inside = p + direction * .16;
                 float grainFade = 1 - smoothstep(.35, 1, (shellFootprint.x + shellFootprint.y) * 13);
                 half granularity = lerp(.5, OceanNoise(inside.xz * 13 + inside.y * 7), grainFade);
                 half clouds = OceanNoise(inside.xz * 4.3 + 17);
-                half3 cytoplasm = albedo * (.30 + .24 * granularity + .26 * clouds) + half3(.014,.062,.074);
+                half3 cytoplasm = albedo * (.62 + .20 * granularity + .24 * clouds);
                 half clarity = family == DiatomFamily ? .55h : .95h - .30h * anatomy.z;
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
+                half3 empty = albedo;
                 if (family < BridgeFamily) albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
@@ -246,18 +245,33 @@ Shader "Evolution/CellMembrane"
                     albedo = lerp(albedo, tint * .30 + half3(.12,.15,.13), pores * .22h);
                     albedo = lerp(albedo, half3(.66,.73,.68), raphe * .30h);
                 }
-                // A bright membrane line inside a thin dark contour reads as a wall instead of plastic.
-                half rim = smoothstep(.34h,.62h,edge) * (1 - smoothstep(.74h,.96h,edge));
-                // A silica shell already has its own ribs there, and a full line would bleach them.
-                if (family == DiatomFamily) rim *= .12h;
-                albedo = lerp(albedo, min(tint * 1.18 + .08, .92), rim * (.45 + .35 * anatomy.z));
-                albedo *= 1 - .55 * smoothstep(.78h,1.0h,edge);
-                // Leave headroom for sunlight and exposure, or the muted pigments clip to white.
-                albedo *= .84;
-                // Scattering inside the cell softens the shadow side.
+                // What the cell contains stays solid. Everything else lets the water through.
+                half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * 1.6);
+                // A saturated membrane line, softened by water at the very edge.
+                half rim = smoothstep(.34h,.66h,edge);
+                if (family == DiatomFamily) rim *= .3h;
+                albedo = lerp(albedo, min(tint * 1.10 + .10, 1), rim * (.55 + .35 * anatomy.z));
+                albedo *= .80 - .30 * contents;
                 half3 soft = normalize(n + eye * .30);
-                half4 lit = CellLighting(input.positionWS, soft, albedo, .20 + anatomy.z * .16, .10);
-                return half4(OceanFog(lit.rgb, input.positionWS), 1);
+                half4 lit = CellLighting(input.positionWS, soft, albedo, .34 + anatomy.z * .12, .16);
+                // The body is a lens: water behind it is seen through a bent ray and takes on the pigment.
+                float3 ray = normalize(-eye - n * .30);
+                float2 bed = input.positionWS.xz + ray.xz * ((input.positionWS.y + 12) / max(.25, -ray.y));
+                half3 behind = LagoonWater(bed, input.positionWS.xz);
+                half3 stained = behind * (.42 + .90 * tint) + tint * (.13 + .12 * tint);
+                half clear = (family == DiatomFamily ? .50h : .88h - .22h * anatomy.z) * (1 - .8h * contents) * (1 - .75h * rim);
+                // Blue water would turn coral and amber grey, so warm pigments let less of it through.
+                clear *= 1 - .7h * saturate((tint.r - tint.b) * 1.4);
+                if (family == BridgeFamily) clear *= .6h;
+                half3 color = lerp(lit.rgb, stained, clear);
+                // The same net of sunlight that lies on the bed plays over the upper side.
+                color += Caustics(input.positionWS.xz * .9, _OceanTime) * saturate(n.y) * (.10 + .20 * tint);
+                // A wet highlight where the wall faces the sun.
+                half gloss = saturate(dot(n, normalize(eye + half3(.35,.80,-.45))));
+                color += pow(gloss, 90) * .22 + pow(gloss, 9) * .05 * (tint + .3);
+                // Light scattered by the water wraps the silhouette instead of a black contour.
+                color = lerp(color, behind * .75 + tint * .35, smoothstep(.80h,1.0h,edge) * .65h);
+                return half4(OceanFog(color, input.positionWS), 1);
             }
             ENDHLSL
         }

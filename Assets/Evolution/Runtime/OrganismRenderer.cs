@@ -304,10 +304,10 @@ namespace Evolution.Runtime
         {
             var g = c.Genes;
             Color color = Color.Lerp(OrganicPalette.CoolPigment, OrganicPalette.GreenPigment, g.Photosynthesis);
-            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .62f);
+            color = Color.Lerp(color, OrganicPalette.WarmPigment, g.Predation * .8f);
             color = Color.Lerp(color, OrganicPalette.Membrane, g.Membrane * .34f);
-            color = Color.Lerp(color, OrganicPalette.Cytoplasm, Mathf.Clamp01((g.Speed - 1) / 2) * .22f);
-            return Color.Lerp(color, RoleColor(c.Role), c.Specialization * .18f);
+            color = Color.Lerp(color, OrganicPalette.Lineages[Mathf.Abs(c.LineageId) % OrganicPalette.Lineages.Length], .55f);
+            return OrganicPalette.Clean(Color.Lerp(color, RoleColor(c.Role), c.Specialization * .18f));
         }
         Color Tint(Cell c, int mode) => mode == 4 ? NaturalColor(c) : mode == 3 ? Color.Lerp(StrategyColor(c), RoleColor(c.Role), c.Specialization * .55f) : mode == 1 ? Color.Lerp(new Color(.18f, .9f, .55f), new Color(1, .52f, .24f), c.Genes.OrganicSpecialization)
             : mode == 2 ? Color.Lerp(RoleColor(CellRole.Generalist), RoleColor(c.Role), c.Specialization)
@@ -573,7 +573,6 @@ namespace Evolution.Runtime
                 properties.SetVectorArray("_Interior", interiors);
                 properties.SetVectorArray("_Cavity", cavities);
             } else {
-                properties.SetFloat("_WorldSize", world);
             }
             Graphics.DrawMeshInstanced(currentMesh, 0, current, matrices, used, properties, ShadowCastingMode.Off, false);
             used = 0;
