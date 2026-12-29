@@ -260,10 +260,9 @@ namespace Evolution.Runtime
                 }
                 // Only the real newborn gets a bounded birth offset. No phantom daughters or forces.
                 float birth = BirthScale(c);
-                if (birth < 1 && byId.TryGetValue(c.ParentId, out var parent)) {
-                    Vector3 delta = Center(parent) - point;
-                    delta.x = Observation.PeriodicDelta(delta.x, world); delta.z = Observation.PeriodicDelta(delta.z, world);
-                    point += Vector3.ClampMagnitude(delta, (1 - birth) * .5f * CellMorphology.Describe(c.Genes).Width * c.Genes.Size * Mathf.Lerp(.55f, 1, a.Growth));
+                if (birth < 1 && c.BondParentId == 0 && byId.TryGetValue(c.ParentId, out var parent)) {
+                    CellBody.ContactPoint(c, parent, world, out float contactX, out float contactZ);
+                    point += new Vector3(contactX, 0, contactZ) * (1 - birth);
                 }
                 if (c.BondParentId > 0) {
                     // Bounded tissue compliance (<= 1.5% of body size), entirely in presentation.
