@@ -85,6 +85,16 @@ namespace Evolution.Tests
             for (int i = 0; i < 200; i++) old.Step();
             Assert.Greater(old.OrganicRained, 0); Assert.IsFalse(old.Regions[WorldRegion.Depths].Open);
         }
+        [TestCase(1)] [TestCase(2)] [TestCase(3)]
+        public void WorldsOfEveryOlderFormatLiveOn(int version)
+        {
+            var world = Lived(7, 1500); var old = WorldSave.Read(WorldSave.Write(world, 7, version), out _);
+            Assert.AreEqual(world.Count, old.Count); Assert.AreEqual(0, old.Config.DayLength, "An old world keeps its endless day.");
+            for (int i = 0; i < 300; i++) old.Step();
+            Assert.Greater(old.Count, 0); Assert.GreaterOrEqual(old.Species.Living, 1);
+            int known = 0; for (int i = 0; i < old.Count; i++) if (old.Species.TryFind(old.GetCell(i).SpeciesId, out _)) known++;
+            Assert.AreEqual(old.Count, known, "Every cell belongs to a species.");
+        }
         [Test] public void DamagedDataIsRefusedWithoutAWorld()
         {
             var good = WorldSave.Write(Lived(1, 50), 1);
