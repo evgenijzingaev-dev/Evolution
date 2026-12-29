@@ -83,6 +83,7 @@ Shader "Evolution/CellMembrane"
             }
 
             static const float RodFamily = 3;
+            static const float SpiralFamily = 5;
             static const float DiatomFamily = 6;
             static const float CoccusFamily = 7;
 
@@ -96,10 +97,12 @@ Shader "Evolution/CellMembrane"
                 return projected > 0 ? smoothstep(.02, .78, chord) : 0;
             }
 
+            // The main structures are drawn at every zoom. Fine contents are only for the close view.
             half3 Cytoplasm(float3 position, float3 direction, float4 cavity, float3 radii, float4 anatomy,
-                float family, half3 albedo) {
+                float family, float division, half3 albedo) {
                 float3 origin = (position - cavity.xyz) / max(radii, .001);
                 float3 ray = normalize(direction / max(radii, .001));
+                bool close = cavity.w > .5;
                 if (family == DiatomFamily) {
                     // Paired golden-brown plastids flank the clear axis beneath the silica valves.
                     float3 shape = float3(1.65,.48,.45);
@@ -108,36 +111,39 @@ Shader "Evolution/CellMembrane"
                         Organelle(origin, ray, float3(0,0, .92), shape));
                     albedo = lerp(albedo, albedo * .40 + half3(.32,.16,.035),
                         plastids * (.50 + .30 * saturate(anatomy.x)));
-                    if (cavity.w <= .5) return albedo;
                 } else if (family == CoccusFamily) {
                     // The same diffuse nucleoid stays visible through the wall at either zoom.
-                    float nucleoid = Organelle(origin, ray, float3(-.16,.04,-.08), float3(.60,.54,.57));
-                    albedo = lerp(albedo, albedo * .49 + half3(.025,.008,.019), nucleoid * .72);
-                    if (cavity.w <= .5) return albedo;
+                    float nucleoid = Organelle(origin, ray, float3(-.16,.04,-.08), float3(.78,.70,.74));
+                    albedo = lerp(albedo, albedo * .46 + half3(.025,.008,.019), nucleoid * .72);
+                } else if (family >= RodFamily && family <= SpiralFamily) {
+                    // Bacteria have no nucleus: their DNA is one long cloud that splits as the cell divides.
+                    float apart = .55 + .75 * division;
+                    float3 shape = float3(1.35 - .45 * division,.92,.88);
+                    float nucleoid = max(
+                        Organelle(origin, ray, float3(-apart,.02,-.10), shape),
+                        Organelle(origin, ray, float3(apart,.02,.10), shape));
+                    albedo = lerp(albedo, albedo * .40 + half3(.030,.028,.060), nucleoid * .62);
                 } else {
-                    bool bacterium = family >= 3 && family <= 5;
-                    float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.34,.48,.42));
-                    if (bacterium) {
-                        albedo = lerp(albedo, albedo * .67, nucleus * .48);
-                    } else {
-                        float core = Organelle(origin, ray, float3(-.27,.05,-.10), float3(.15,.23,.17));
-                        albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
-                        albedo = lerp(albedo, albedo * .65 + half3(.14,.08,.19), core * .67);
-                    }
-                    float vacuole = Organelle(origin, ray, float3(.48,-.10,.19), float3(.30,.38,.35));
+                    float nucleus = Organelle(origin, ray, float3(-.25,.04,-.08), float3(.52,.62,.58));
+                    float core = Organelle(origin, ray, float3(-.29,.05,-.10), float3(.20,.28,.23));
+                    albedo = lerp(albedo, albedo * .44 + half3(.055,.016,.07), nucleus * .77);
+                    albedo = lerp(albedo, albedo * .55 + half3(.05,.02,.07), core * .67);
+                    float vacuole = Organelle(origin, ray, float3(.72,-.10,.22), float3(.40,.48,.45));
                     albedo = lerp(albedo, albedo * .62 + half3(.14,.095,.05), vacuole * (.26 + anatomy.y * .55));
-                    if (anatomy.x > .25) {
-                        float plastid = Organelle(origin, ray, float3(.25,.03,-.52), float3(.34,.27,.25));
-                        plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.52), float3(.46,.22,.22)));
+                }
+                if (close) {
+                    if (family < RodFamily && anatomy.x > .25) {
+                        float plastid = Organelle(origin, ray, float3(.25,.03,-.82), float3(.40,.30,.28));
+                        plastid = max(plastid, Organelle(origin, ray, float3(-.03,.22,.80), float3(.50,.26,.26)));
                         albedo = lerp(albedo, half3(.10,.31,.12) + albedo * .25, plastid * anatomy.x);
                     }
-                }
-                int granules = 2 + (int)clamp(anatomy.w * 1.4, 0, 3);
-                for (int j = 0; j < granules; j++) {
-                    float angle = j * 2.399963;
-                    float3 center = float3(.54 * cos(angle), -.30, .51 * sin(angle));
-                    float granule = Organelle(origin, ray, center, float3(.14,.19,.15));
-                    albedo = lerp(albedo, albedo * .68 + half3(.13,.11,.08), granule * .55);
+                    int granules = 2 + (int)clamp(anatomy.w * 1.4, 0, 3);
+                    for (int j = 0; j < granules; j++) {
+                        float angle = j * 2.399963;
+                        float3 center = float3(1.25 * cos(angle), -.30, .70 * sin(angle));
+                        float granule = Organelle(origin, ray, center, float3(.14,.19,.15));
+                        albedo = lerp(albedo, albedo * .68 + half3(.13,.11,.08), granule * .55);
+                    }
                 }
                 return albedo;
             }
@@ -149,7 +155,9 @@ Shader "Evolution/CellMembrane"
                 tint = saturate(lerp(dot(tint, half3(.3,.59,.11)).xxx, tint, 1.45));
                 float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
-                float family = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse).w;
+                float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
+                float family = pulse.w;
+                float division = smoothstep(.01, .10, pulse.z);
                 float3 p = input.positionOS;
                 float2 shellFootprint = fwidth(p.xz);
                 // Estimate pixel coverage before branching on the instanced family.
@@ -191,11 +199,18 @@ Shader "Evolution/CellMembrane"
                         albedo = lerp(albedo, tint * .55 + half3(.16,.13,.09), spiralSheath * .24h);
                     }
                 }
-                if (cavity.w > .5 || family == DiatomFamily || family == CoccusFamily) {
-                    float3 direction = TransformWorldToObjectDir(-eye);
-                    float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
-                    albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, albedo);
-                }
+                // Light passes through the middle of a cell, so the water behind it shows there.
+                half through = 1 - smoothstep(.10h,.70h,edge);
+                float3 direction = TransformWorldToObjectDir(-eye);
+                float3 inside = p + direction * .16;
+                float grainFade = 1 - smoothstep(.35, 1, (shellFootprint.x + shellFootprint.y) * 13);
+                half granularity = lerp(.5, OceanNoise(inside.xz * 13 + inside.y * 7), grainFade);
+                half clouds = OceanNoise(inside.xz * 4.3 + 17);
+                half3 cytoplasm = albedo * (.30 + .24 * granularity + .26 * clouds) + half3(.014,.062,.074);
+                half clarity = family == DiatomFamily ? .55h : .95h - .30h * anatomy.z;
+                albedo = lerp(albedo, cytoplasm, through * clarity);
+                float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
+                albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));
@@ -210,10 +225,17 @@ Shader "Evolution/CellMembrane"
                     albedo = lerp(albedo, tint * .30 + half3(.12,.15,.13), pores * .22h);
                     albedo = lerp(albedo, half3(.66,.73,.68), raphe * .30h);
                 }
-                albedo *= 1 - edge * edge * (.17 + .22 * anatomy.z);
+                // A bright membrane line inside a thin dark contour reads as a wall instead of plastic.
+                half rim = smoothstep(.34h,.62h,edge) * (1 - smoothstep(.74h,.96h,edge));
+                // A silica shell already has its own ribs there, and a full line would bleach them.
+                if (family == DiatomFamily) rim *= .12h;
+                albedo = lerp(albedo, min(tint * 1.18 + .08, .92), rim * (.45 + .35 * anatomy.z));
+                albedo *= 1 - .55 * smoothstep(.78h,1.0h,edge);
                 // Leave headroom for sunlight and exposure, or the muted pigments clip to white.
                 albedo *= .84;
-                half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .10);
+                // Scattering inside the cell softens the shadow side.
+                half3 soft = normalize(n + eye * .30);
+                half4 lit = CellLighting(input.positionWS, soft, albedo, .20 + anatomy.z * .16, .10);
                 return half4(OceanFog(lit.rgb, input.positionWS), 1);
             }
             ENDHLSL

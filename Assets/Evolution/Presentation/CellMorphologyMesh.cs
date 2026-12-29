@@ -87,19 +87,16 @@ namespace Evolution.Presentation
         const float Tau = 2 * Pi;
 
         static int PolarSegments(MorphologyFamily family, bool detailed)
-            => (family == MorphologyFamily.Spiral ? 24 : family == MorphologyFamily.Amoeba ? 20 : 14) * (detailed ? 2 : 1);
+            => (family == MorphologyFamily.Spiral ? 36 : family == MorphologyFamily.Amoeba ? 20 : 14) * (detailed ? 2 : 1);
 
         static int AzimuthSegments(MorphologyFamily family, bool detailed)
-            => (family == MorphologyFamily.Spiral ? 12 : family == MorphologyFamily.Amoeba ? 28 : 20) * (detailed ? 2 : 1);
+            => (family == MorphologyFamily.Spiral ? 14 : family == MorphologyFamily.Amoeba ? 28 : 20) * (detailed ? 2 : 1);
 
         // Polar runs from +X to -X. Increasing azimuth rotates +Y toward +Z.
         public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
         {
             float t = polar <= 0 ? 1 : polar >= Pi ? -1 : (float)Math.Cos(polar);
-            // A spiral needs equally spaced sections along its length so the middle turns
-            // receive the same geometric resolution as the tips.
-            if (descriptor.Family == MorphologyFamily.Spiral)
-                t = 1 - 2 * Math.Max(0, Math.Min(Pi, polar)) / Pi;
+            if (descriptor.Family == MorphologyFamily.Spiral) return SpiralSurface(descriptor, polar, azimuth);
             float radius = (float)Math.Sqrt(Math.Max(0, 1 - t * t));
             float vertical = (float)Math.Cos(azimuth);
             float horizontal = (float)Math.Sin(azimuth);
@@ -144,10 +141,6 @@ namespace Evolution.Presentation
                     height = 1 - .10f * t;
                     width = 1 - .12f * t;
                     break;
-                case MorphologyFamily.Spiral:
-                    // Keep the membrane thinner than the excursion of the centerline so
-                    // the three corkscrew turns remain visible in the full silhouette.
-                    return SpiralSurface(descriptor, t, .55f * CapsuleRadius(t, 5), vertical, horizontal);
                 case MorphologyFamily.Diatom:
                     // Broad valves and a low girdle define the lanceolate shell at either resolution.
                     // Fine striae and pores are resolved in the material.
@@ -170,11 +163,35 @@ namespace Evolution.Presentation
 
         // Rings stand across the corkscrew centerline. Rings across the X axis would
         // flatten the steep parts of each turn into a ribbon.
-        static MorphologyPoint SpiralSurface(MorphologyDescriptor descriptor, float t, float radius, float vertical, float horizontal)
+        static MorphologyPoint SpiralSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
         {
             const double Twist = 9.8;
+            // Share of the polar range that rounds off each tip. The rest is spaced evenly along
+            // the length so the middle turns receive the same resolution as the outer ones.
+            const double Cap = 1 / 9d;
             double lift = .90 * descriptor.Bend * descriptor.Height * .5;
             double sway = 1.02 * descriptor.Bend * descriptor.Width * .5;
+            // Keep the membrane thinner than the excursion of the centerline so
+            // the three corkscrew turns remain visible in the full silhouette.
+            const double Thickness = .55, TipThickness = .42;
+            double tipSin = Math.Sin(Twist), tipCos = Math.Cos(Twist);
+            double tipSpeed = Math.Sqrt(descriptor.Length * descriptor.Length * .25
+                + lift * lift * Twist * Twist * tipSin * tipSin + sway * sway * Twist * Twist * tipCos * tipCos);
+            double capDepth = TipThickness * (descriptor.Height + descriptor.Width) * .25 / tipSpeed;
+
+            double along = Math.Max(0, Math.Min(1, polar / Pi));
+            double fromTip = Math.Min(along, 1 - along);
+            double axial, radius = 1;
+            if (fromTip < Cap) {
+                double angle = fromTip / Cap * Math.PI * .5;
+                radius = Math.Sin(angle);
+                axial = 1 - capDepth * (1 - Math.Cos(angle));
+            } else {
+                axial = (1 - capDepth) * (1 - (fromTip - Cap) / (.5 - Cap));
+            }
+            radius *= Thickness + (TipThickness - Thickness) * axial * axial * axial * axial;
+            double t = along <= .5 ? axial : -axial;
+            double vertical = Math.Cos(azimuth), horizontal = Math.Sin(azimuth);
             double sin = Math.Sin(Twist * t), cos = Math.Cos(Twist * t);
             double tx = descriptor.Length * .5, ty = -lift * Twist * sin, tz = sway * Twist * cos;
             double length = Math.Sqrt(tx * tx + ty * ty + tz * tz);
