@@ -18,7 +18,6 @@ namespace Evolution.Runtime
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Initialize()
         {
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-evolution-visual-preview") >= 0) return;
             source = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (!Available) return;
             previousOverride = QualitySettings.renderPipeline;

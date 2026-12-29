@@ -13,7 +13,6 @@
 - Черновые PR #62 (восемь форм клеток) и #67 (основа нового стиля) сведены в [PR #69](https://github.com/evgenijzingaev-dev/Evolution/pull/69). Новую работу над отрисовкой клеток вести от него.
 - Открытые задачи: #63 (столкновения), #64 (новая графика), #65 (концепция), #66 (аудит).
 - Unity Editor CI на `68da002` прошёл компиляцию, Edit Mode, Play Mode и сборку Linux, но [упал на съёмке кадров](https://github.com/evgenijzingaev-dev/Evolution/actions/runs/47330900559).
-- Workflow Visual Preview рассчитан на удалённую сцену: `Tools/ci/check_visual_preview.py` требует `WaterPrototype3D`, а код съёмки `WaterVisualPreview.cs` удалён. До починки он не может служить доказательством. Вывод сделан по коду, workflow не запускался.
 
 ## Очередь задач
 Порядок и критерии — в [дорожной карте](docs/ROADMAP.md). Ближайшее:

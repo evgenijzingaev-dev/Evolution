@@ -59,7 +59,7 @@ jobs:
 
   unity:
     # Only jobs that use Unity enter the license queue. Skipped draft checks
-    # must not replace a pending Visual Preview run in GitHub concurrency.
+    # must not replace a pending run in GitHub concurrency.
     concurrency:
       group: evolution-unity-personal
       cancel-in-progress: false
