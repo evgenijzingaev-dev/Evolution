@@ -249,12 +249,16 @@ Shader "Evolution/CellMembrane"
                 float3 ray = normalize(-eye - n * .42);
                 float2 bed = input.positionWS.xz + ray.xz * ((input.positionWS.y + 12) / max(.25, -ray.y));
                 half3 behind = LagoonWater(bed, input.positionWS.xz);
-                half3 color = behind * (.72 + .62 * tint) + tint * (.055 + .05 * clouds + .05 * granularity);
+                half warm = saturate((tint.r - tint.b) * 1.6);
+                half3 color = behind * (.72 - .50 * warm + .62 * tint) + tint * (.055 + .05 * clouds + .05 * granularity);
                 // Blue water would swallow lilac, coral and amber, so these pigments glow a little by themselves.
-                color += tint * tint * .55 * saturate(tint.r - .55);
+                color += tint * tint * (.55 + .25 * warm) * saturate(tint.r - .55);
                 // Light gathers along the membrane, so the silhouette glows from its edge inwards.
                 half halo = smoothstep(.12h,.95h,edge), wall = smoothstep(.52h,.74h,edge) * (1 - .55h * smoothstep(.86h,1,edge));
                 color += tint * (halo * halo * .40 + wall * (.40 + .22 * anatomy.z));
+                // Small on the screen, glass would melt into the water, so from afar the pigment and the rim brighten.
+                half afar = smoothstep(9, 30, length(input.positionWS - GetCameraPositionWS()));
+                color += afar * tint * (.07 + .16 * tint + .22 * halo);
                 // Nucleus, plastids and granules float inside as the most solid part of the cell.
                 half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * (family == DiatomFamily ? 1.1h : 1.5h));
                 half3 pigment = lerp(tint, saturate(albedo * 1.5), .45h);
