@@ -145,6 +145,8 @@ Shader "Evolution/CellMembrane"
             half4 Frag(Varyings input) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).rgb;
+                // Teal water swallows muted pigments, so push them away from grey.
+                tint = saturate(lerp(dot(tint, half3(.3,.59,.11)).xxx, tint, 1.45));
                 float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
                 float family = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse).w;
@@ -210,8 +212,8 @@ Shader "Evolution/CellMembrane"
                 }
                 albedo *= 1 - edge * edge * (.17 + .22 * anatomy.z);
                 // Leave headroom for sunlight and exposure, or the muted pigments clip to white.
-                albedo *= .68;
-                half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .08);
+                albedo *= .84;
+                half4 lit = CellLighting(input.positionWS, n, albedo, .20 + anatomy.z * .16, .10);
                 return half4(OceanFog(lit.rgb, input.positionWS), 1);
             }
             ENDHLSL
