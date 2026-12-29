@@ -10,7 +10,7 @@ for path in (root / "Assets/Evolution/Runtime").rglob("*.cs"):
     for call in re.finditer(r"GUILayout\.(?:Label|Button|Box|Toggle)\s*\(", source):
         # Current UI calls all obtain their visible text directly from the catalog.
         # Fail closed for new call sites so new text must follow the same convention.
-        if not re.match(r"\s*GameText\.(?:Get|Format|LineageName)\s*\(", source[call.end():]):
+        if not re.match(r"\s*GameText\.(?:Get|Format|Count|LineageName)\s*\(", source[call.end():]):
             line = source.count("\n", 0, call.start()) + 1
             errors.append(f"{path.relative_to(root)}:{line}: UI text must use GameText")
 if errors:
