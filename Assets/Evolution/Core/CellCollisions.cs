@@ -39,8 +39,8 @@ namespace Evolution.Core
             float breadth = 1, shift = 0; bond = Math.Max(shape.Length, shape.Width);
             switch (shape.Family) {
                 case MorphologyFamily.Amoeba: breadth = 1.28f; break;
-                case MorphologyFamily.Ciliate: breadth = 1.13f; break;
-                case MorphologyFamily.CurvedRod: breadth = 1.17f; shift = .66f; break;
+                case MorphologyFamily.Ciliate: breadth = 1.10f; break;
+                case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .5f; break;
                 case MorphologyFamily.Spiral: breadth = 1.45f; break;
                 case MorphologyFamily.Diatom: breadth = 1.05f; break;
             }

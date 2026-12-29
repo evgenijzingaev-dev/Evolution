@@ -19,7 +19,7 @@ namespace Evolution.Core
             float speed = Unit((genes.Speed - .6f) / 1.2f);
             float uptake = Unit((genes.Uptake - .65f) / 1.05f);
             Dimensions(family, out float length, out float height, out float width);
-            if (family != MorphologyFamily.Spiral && family != MorphologyFamily.Diatom) {
+            if (family != MorphologyFamily.Spiral && family != MorphologyFamily.CurvedRod) {
                 // A thickening wall in the light brings the body closer to a diatom before it becomes one.
                 float armour = .7f * Unit((genes.Membrane - .42f) / .27f) * Unit((genes.Photosynthesis - .17f) / .20f);
                 Dimensions(MorphologyFamily.Diatom, out float shell, out _, out float valve);
@@ -42,7 +42,8 @@ namespace Evolution.Core
         static float Suppleness(MorphologyFamily family)
         {
             switch (family) {
-                case MorphologyFamily.Amoeba: case MorphologyFamily.CurvedRod: return .4f;
+                case MorphologyFamily.CurvedRod: return .2f; // Already bent: more would leave the solid outline.
+                case MorphologyFamily.Amoeba: return .4f;
                 case MorphologyFamily.Coccus: case MorphologyFamily.Diatom: return .6f;
                 default: return 1;
             }
