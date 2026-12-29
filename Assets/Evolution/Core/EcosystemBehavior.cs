@@ -9,7 +9,7 @@ namespace Evolution.Core
             wandering ??= new bool[cells.Length];
             ecologyIndex.Build(cells, Count, Tick);
             steersPlayer = Observation.TryFind(this, ControlledId, out steeredPlayer);
-            PhaseNow(); // The cells share it, so it must be ready before they are split.
+            PhaseNow(); UpdateSun(); // The cells share them, so both must be ready before they are split.
             Workers.Run(Count, steer ??= SteerCells);
             // Random draws keep their order whatever the number of cores.
             for (int i = 0; i < Count; i++) if (wandering[i]) cells[i].TargetHeading += random.Range(-.12f, .12f);

@@ -147,6 +147,7 @@ namespace Evolution.Runtime
             GUILayout.Label(GameText.Get(TextKey.Title), barTitleStyle);
             if (DirectControl) GUILayout.Label(GameText.Get(IsControlling ? TextKey.ControlledMode : TextKey.Observe), barStyle);
             GUILayout.FlexibleSpace();
+            if (activeSettings.DayLength > 0) GUILayout.Label(GameText.Format(TextKey.DayLine, simulation.Day, GameText.DayPhase(simulation.DayTime)), barStyle, GUILayout.Width(170));
             var timeLabel = !paused && Time.unscaledTime < limitedUntil ? TextKey.TimeShortLimited : TextKey.TimeShort;
             GUILayout.Label(GameText.Format(timeLabel, simulation.Tick * activeSettings.StepSeconds), barStyle, GUILayout.Width(260));
             if (GUILayout.Button(GameText.Get(paused ? TextKey.Resume : TextKey.Pause), GUILayout.Width(125))) paused = !paused;
