@@ -1,5 +1,5 @@
 import unittest
-from unity_plan import WORKFLOW, fingerprint, verified_run
+from unity_plan import NOT_VISUAL, WORKFLOW, fingerprint, verified_run
 
 
 def tree(**changes):
@@ -15,6 +15,13 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(base, fingerprint(tree(files={path: "2"})), path)
         for path in ("Assets/A.cs", "Assets/Notes.md", ".github/workflows/unity.yml", "Tools/ci/x.sh", "docsX/a"):
             self.assertNotEqual(base, fingerprint(tree(files={path: "2"})), path)
+
+    def test_captures_repeat_unless_only_rules_or_tests_changed(self):
+        base = fingerprint(tree(), NOT_VISUAL)
+        for path in ("Assets/Evolution/Core/A.cs", "Assets/Evolution/Tests/A.cs", "docs/A.md"):
+            self.assertEqual(base, fingerprint(tree(files={path: "2"}), NOT_VISUAL), path)
+        for path in ("Assets/Evolution/Runtime/A.cs", "Assets/Evolution/Localization/A.cs", "Assets/New/A.cs", "Tools/ci/capture_player.sh", "Packages/manifest.json"):
+            self.assertNotEqual(base, fingerprint(tree(files={path: "2"}), NOT_VISUAL), path)
 
     def find(self, artifact=None, run=None):
         item = {"name": "m", "expired": False, "workflow_run": {"id": 5, "head_repository_id": 1}, **(artifact or {})}
