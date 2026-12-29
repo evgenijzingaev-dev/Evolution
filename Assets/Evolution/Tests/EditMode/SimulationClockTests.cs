@@ -23,7 +23,7 @@ namespace Evolution.Tests
             var clock = new MicroscopeFrameClock();
             clock.BeginFrame(.2, .05, 10, false);
             Assert.IsTrue(clock.TryTakeTick(0));
-            Assert.IsFalse(clock.TryTakeTick(15));
+            Assert.IsFalse(clock.TryTakeTick(18));
             Assert.IsTrue(clock.Limited);
             clock.BeginFrame(30, .05, 10, true);
             Assert.IsFalse(clock.TryTakeTick(0));
@@ -33,6 +33,22 @@ namespace Evolution.Tests
             Assert.IsTrue(clock.TryTakeTick(0));
             Assert.IsFalse(clock.TryTakeTick(0));
             Assert.AreEqual(.32, clock.Blend, .0001);
+        }
+        [Test]
+        public void TenTimesSpeedIsReachedAboveThirtyFramesWhenTheWorldIsFullOfCells()
+        {
+            // The slowest minute of the sandbox takes 3.4 ms a tick; drawing is assumed to take 8 ms.
+            const double tick = 3.4, drawing = 8;
+            var clock = new MicroscopeFrameClock();
+            double frame = drawing, elapsed = 0; int ticks = 0, frames = 0;
+            while (elapsed < 20000) {
+                clock.BeginFrame(frame / 1000, .05, 10, false);
+                double spent = 0;
+                while (clock.TryTakeTick(spent)) { spent += tick; ticks++; }
+                frame = drawing + spent; elapsed += frame; frames++;
+            }
+            Assert.That(ticks / (elapsed / 1000), Is.GreaterThan(195), "x10 must really be ten times x1.");
+            Assert.That(frames / (elapsed / 1000), Is.GreaterThan(30));
         }
     }
 }
