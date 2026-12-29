@@ -54,30 +54,47 @@ namespace Evolution.Presentation
             => new MorphologyPoint(a.X * wa + b.X * wb + c.X * wc, a.Y * wa + b.Y * wb + c.Y * wc, a.Z * wa + b.Z * wb + c.Z * wc);
     }
 
+    // Matches PulsePoint in CellMembrane.shader.
     public readonly struct MembraneDeformation
     {
-        readonly float phase, amplitude, pinch;
+        readonly float phase, amplitude, pinch, taper, arc, shift;
 
-        public MembraneDeformation(float phase, float amplitude, float pinch)
+        // Taper and arc are given per unit of the resting mesh: width grows by taper * x, the axis moves by shift - arc * x * x.
+        public MembraneDeformation(float phase, float amplitude, float pinch, float taper = 0, float arc = 0, float shift = 0)
         {
             this.phase = phase;
             this.amplitude = amplitude;
             this.pinch = pinch;
+            this.taper = taper;
+            this.arc = arc;
+            this.shift = shift;
         }
 
-        // Matches PulsePoint in CellMembrane.shader.
         public MorphologyPoint Apply(MorphologyPoint point)
         {
             float radial = 1;
             if (amplitude > 0) {
                 float horizontal = point.X * point.X + point.Z * point.Z;
-                float angle = horizontal > .000001f ? (float)Math.Atan2(point.Z, point.X) : 0;
+                float across = (float)Math.Sqrt(horizontal), x0 = across > .001f ? point.X / across : 1, z0 = across > .001f ? point.Z / across : 0;
                 float equator = horizontal / Math.Max(.000001f, horizontal + point.Y * point.Y);
-                radial += amplitude * equator *
-                    ((float)Math.Sin(3 * angle - phase) + .4f * (float)Math.Cos(2 * angle + phase));
+                // Each pseudopod wanders, grows and is drawn back at its own pace. Rates are whole
+                // multiples of 1/20, so they close when the phase wraps after twenty turns.
+                float reach = Pseudopod(x0, z0, .4f, .05f, 0) + Pseudopod(x0, z0, 2.1f, .10f, 2.3f)
+                    + Pseudopod(x0, z0, 3.7f, .05f, 4.1f) + Pseudopod(x0, z0, 5.2f, .10f, 5.4f);
+                radial += amplitude * equator * (reach - .30f);
             }
             float waist = pinch > 0 ? 1 - pinch * (float)Math.Exp(-point.X * point.X * 64) : 1;
-            return new MorphologyPoint(point.X * radial, point.Y * waist, point.Z * radial * waist);
+            float x = point.X * radial, wide = waist * (1 + taper * x);
+            return new MorphologyPoint(x, point.Y * wide, point.Z * radial * wide + shift - arc * x * x);
+        }
+
+        float Pseudopod(float x, float z, float direction, float rate, float offset)
+        {
+            float grown = .5f + .5f * (float)Math.Sin(phase * rate + offset);
+            float aim = direction + .5f * (float)Math.Sin(phase * .05f + 2 * offset);
+            float facing = .5f + .5f * (x * (float)Math.Cos(aim) + z * (float)Math.Sin(aim));
+            facing *= facing; facing *= facing;
+            return grown * facing * facing;
         }
     }
 
@@ -212,7 +229,8 @@ namespace Evolution.Presentation
         static float PseudopodExtension(MorphologyDescriptor descriptor, float polar, float azimuth)
         {
             float phase = (descriptor.Detail - .5f) * .28f;
-            float strength = .32f + descriptor.Protrusion * .55f;
+            // The resting body is only uneven. MembraneDeformation adds the pseudopods that grow and retract.
+            float strength = .14f + descriptor.Protrusion * .28f;
             // Pseudopods spread sideways, where the world camera sees them, on broad bases
             // that end in blunt tips instead of spikes.
             return

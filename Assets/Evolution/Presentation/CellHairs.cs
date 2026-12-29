@@ -11,11 +11,12 @@ namespace Evolution.Presentation
         public readonly struct Vertex
         {
             // Point lies on the resting hair. The shader moves it along Side by its thickness and along Bend as it beats.
-            public readonly MorphologyPoint Point, Side, Bend;
+            // Reach leads from the root to Point: genes stretch it. Rank thins the coat out: a cell shows ranks below its density.
+            public readonly MorphologyPoint Point, Side, Bend, Reach;
             // T runs from 0 at the root to 1 at the tip.
-            public readonly float T, Phase, Thickness;
-            public Vertex(MorphologyPoint point, MorphologyPoint side, MorphologyPoint bend, float t, float phase, float thickness)
-            { Point = point; Side = side; Bend = bend; T = t; Phase = phase; Thickness = thickness; }
+            public readonly float T, Phase, Thickness, Rank;
+            public Vertex(MorphologyPoint point, MorphologyPoint side, MorphologyPoint bend, MorphologyPoint reach, float t, float phase, float thickness, float rank)
+            { Point = point; Side = side; Bend = bend; Reach = reach; T = t; Phase = phase; Thickness = thickness; Rank = rank; }
         }
 
         const int Sides = 3;
@@ -60,6 +61,8 @@ namespace Evolution.Presentation
                     // Neighbouring rows beat one after another, which reads as a wave along the body.
                     float phase = polar * 5 + (cilia ? .3f * azimuth : azimuth * 2.3f);
                     float reach = length * (cilia ? 1 : .8f + .3f * (float)Math.Cos(row * 3.7f + j * 2.9f));
+                    double scattered = (row * 31 + j) * .6180339887;
+                    float rank = (float)(scattered - Math.Floor(scattered));
                     int start = vertices.Count;
                     for (int k = 0; k <= segments; k++) {
                         float t = k / (float)segments;
@@ -68,7 +71,8 @@ namespace Evolution.Presentation
                         for (int s = 0; s < Sides; s++) {
                             double angle = s * 2 * Math.PI / Sides;
                             var outward = Plus(Plus(default, axial, (float)Math.Cos(angle)), side, (float)Math.Sin(angle));
-                            vertices.Add(new Vertex(point, outward, axial, t, phase, thickness * (1 - .6f * t)));
+                            vertices.Add(new Vertex(point, outward, axial, Plus(default, normal, reach * t),
+                                t, phase, thickness * (1 - .6f * t), rank));
                         }
                         if (k == segments) continue;
                         for (int s = 0; s < Sides; s++) {

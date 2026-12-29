@@ -122,7 +122,12 @@ namespace Evolution.Tests
                 var shape = CellMorphology.Describe(genes); seen.Add(shape.Family);
                 var body = CellBody.Of(new Cell { Genes = genes, Growth = 1 });
                 float minX = 0, maxX = 0, minZ = 0, maxZ = 0, axis = body.AxisX * body.AxisX + body.AxisZ * body.AxisZ;
-                foreach (var v in CellMorphology.Build(shape, false).Vertices) {
+                var curve = CellMorphology.Curvature(shape, shape);
+                // Pseudopods come and go, so the outline of an amoeba is checked with them half grown.
+                float pseudopods = shape.Family == MorphologyFamily.Amoeba ? .32f + shape.Protrusion * .55f : 0;
+                var deformation = new MembraneDeformation(0, pseudopods, 0, curve.Taper, curve.Arc, curve.Shift);
+                foreach (var rest in CellMorphology.Build(shape, false).Vertices) {
+                    var v = deformation.Apply(rest);
                     float x = v.X - body.OffsetX, z = v.Z - body.OffsetZ;
                     float t = axis > 0 ? Math.Max(-1, Math.Min(1, (x * body.AxisX + z * body.AxisZ) / axis)) : 0;
                     x -= t * body.AxisX; z -= t * body.AxisZ;

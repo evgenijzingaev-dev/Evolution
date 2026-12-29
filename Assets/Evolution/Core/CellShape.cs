@@ -8,8 +8,10 @@ namespace Evolution.Core
     {
         public readonly MorphologyFamily Family;
         public readonly float Length, Height, Width;
-        CellShape(MorphologyFamily family, float length, float height, float width)
-        { Family = family; Length = length; Height = height; Width = width; }
+        public readonly float Bend;  // Depth of the arc of the whole body along +Z, at unit size; negative bends the other way.
+        public readonly float Taper; // How much wider the front is than the middle; negative makes the rear wider.
+        CellShape(MorphologyFamily family, float length, float height, float width, float bend, float taper)
+        { Family = family; Length = length; Height = height; Width = width; Bend = bend; Taper = taper; }
 
         public static CellShape Of(in Genome genes)
         {
@@ -17,8 +19,20 @@ namespace Evolution.Core
             float speed = Unit((genes.Speed - .6f) / 1.2f);
             float uptake = Unit((genes.Uptake - .65f) / 1.05f);
             Dimensions(family, out float length, out float height, out float width);
-            return new CellShape(family, length * (.91f + .18f * speed), height * (.90f + .20f * Unit(genes.Membrane)),
-                width * (.88f + .24f * uptake));
+            length *= .84f + .32f * speed; width *= .80f + .40f * uptake;
+            // A stiff wall keeps a cell straight.
+            float bend = (2 * Unit(genes.RolePattern) - 1) * .20f * length * (1 - .6f * Unit(genes.Membrane)) * Suppleness(family);
+            return new CellShape(family, length, height * (.84f + .32f * Unit(genes.Membrane)), width,
+                bend, (2 * Unit(genes.Transport) - 1) * .26f);
+        }
+
+        static float Suppleness(MorphologyFamily family)
+        {
+            switch (family) {
+                case MorphologyFamily.Amoeba: case MorphologyFamily.CurvedRod: return .4f;
+                case MorphologyFamily.Coccus: case MorphologyFamily.Diatom: return .6f;
+                default: return 1;
+            }
         }
 
         static MorphologyFamily FamilyOf(in Genome g)

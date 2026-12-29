@@ -20,6 +20,8 @@ Shader "Evolution/CellMembrane"
             UNITY_DEFINE_INSTANCED_PROP(float4, _Anatomy)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Interior)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Cavity)
+            // Taper, arc and shift of the body, then the length of its hairs. Their density is in _Interior.w.
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Shape)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Attributes {
@@ -27,29 +29,47 @@ Shader "Evolution/CellMembrane"
             float3 normalOS : NORMAL;
             float4 bendOS : TANGENT;
             float4 hair : TEXCOORD0;
+            float3 reach : TEXCOORD1;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
         // Matches MembraneDeformation.Apply for picking and attachment sockets.
-        float3 PulsePoint(float3 p, float4 pulse) {
+        float Pseudopod(float phase, float2 side, float direction, float rate, float offset) {
+            float grown = .5 + .5 * sin(phase * rate + offset);
+            float aim = direction + .5 * sin(phase * .05 + 2 * offset);
+            float facing = .5 + .5 * dot(side, float2(cos(aim), sin(aim)));
+            facing *= facing; facing *= facing;
+            return grown * facing * facing;
+        }
+
+        float3 PulsePoint(float3 p, float4 pulse, float4 shape) {
             float radial = 1;
             if (pulse.y > 0) {
                 float horizontal = dot(p.xz, p.xz);
-                float angle = horizontal > .000001 ? atan2(p.z, p.x) : 0;
+                float2 side = horizontal > .000001 ? p.xz / sqrt(horizontal) : float2(1, 0);
                 float equator = horizontal / max(.000001, dot(p, p));
-                radial += pulse.y * equator * (sin(3 * angle - pulse.x) + .4 * cos(2 * angle + pulse.x));
+                float reach = Pseudopod(pulse.x, side, .4, .05, 0) + Pseudopod(pulse.x, side, 2.1, .10, 2.3)
+                    + Pseudopod(pulse.x, side, 3.7, .05, 4.1) + Pseudopod(pulse.x, side, 5.2, .10, 5.4);
+                radial += pulse.y * equator * (reach - .30);
             }
             float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
-            return p * float3(radial, pinch, radial * pinch);
+            float x = p.x * radial, wide = pinch * (1 + shape.x * x);
+            return float3(x, p.y * wide, p.z * radial * wide + shape.z - shape.y * x * x);
         }
 
-        // Hair data: position from root to tip, phase, thickness. Bodies have zero thickness.
-        float3 HairPoint(float3 p, float3 side, float3 bend, float4 hair, float4 pulse) {
+        // Undo the arc and the taper, so that the contents follow the bent body.
+        float3 Straighten(float3 p, float4 shape) {
+            float wide = 1 + shape.x * p.x;
+            return float3(p.x, p.y / wide, (p.z - shape.z + shape.y * p.x * p.x) / wide);
+        }
+
+        // Hair data: position from root to tip, phase, thickness, rank. Bodies have zero thickness.
+        float3 HairPoint(float3 p, float3 side, float3 bend, float3 reach, float4 hair, float4 pulse, float stretch, float density) {
             float beat = sin(pulse.x + hair.y - hair.x * 1.4) + .35;
-            p += bend * (beat * .055 * hair.x * hair.x);
+            p += reach * (stretch - 1) + bend * (beat * .055 * stretch * hair.x * hair.x);
             // Far away a hair would be thinner than a pixel and flicker, so it grows with distance.
             float away = distance(TransformObjectToWorld(p), GetCameraPositionWS());
-            return p + side * hair.z * clamp(away * .16, 1, 2.6);
+            return p + side * hair.z * clamp(away * .16, 1, 2.6) * step(hair.w, density);
         }
         ENDHLSL
 
@@ -79,16 +99,18 @@ Shader "Evolution/CellMembrane"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
                 float3 source = input.positionOS.xyz;
-                float3 p = PulsePoint(source, pulse);
+                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape);
+                float3 p = PulsePoint(source, pulse, shape);
                 float3 normal = input.normalOS;
-                if (pulse.y + pulse.z > .001) {
+                if (pulse.y + pulse.z + abs(shape.x) + abs(shape.y) > .001) {
                     float3 tangent = normalize(cross(abs(normal.y) > .9 ? float3(1,0,0) : float3(0,1,0), normal));
                     float3 bitangent = cross(normal, tangent);
-                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse) - p,
-                        PulsePoint(source + bitangent * .002, pulse) - p));
+                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse, shape) - p,
+                        PulsePoint(source + bitangent * .002, pulse, shape) - p));
                 }
                 output.hair = input.hair.z > 0 ? 1 + input.hair.x : 0;
-                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.hair, pulse);
+                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
+                    shape.w, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
                 output.positionOS = p;
                 output.positionWS = TransformObjectToWorld(p);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
@@ -230,7 +252,7 @@ Shader "Evolution/CellMembrane"
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                 half3 empty = albedo;
-                if (family < BridgeFamily) albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
+                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), direction, cavity, radii, anatomy, family, division, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));
@@ -288,8 +310,10 @@ Shader "Evolution/CellMembrane"
             float4 DepthVertex(Attributes input) : SV_POSITION {
                 UNITY_SETUP_INSTANCE_ID(input);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
-                float3 p = PulsePoint(input.positionOS.xyz, pulse);
-                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.hair, pulse);
+                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape);
+                float3 p = PulsePoint(input.positionOS.xyz, pulse, shape);
+                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
+                    shape.w, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
                 return TransformObjectToHClip(p);
             }
             half4 DepthFragment() : SV_Target { return 0; }
