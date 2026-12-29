@@ -97,7 +97,16 @@ namespace Evolution.Core
         readonly CellBody[] bodies;
         readonly float[] bodyX, bodyZ, shiftX, shiftZ, mass, spacing, centerX, centerZ;
         readonly int[] sockets, movedPass; // movedPass: one past the last pass that shifted an organism.
-        int[] pairs = new int[256];
+        readonly int[][] found = NewPairLists();
+        readonly int[] foundCount = new int[Workers.Parts];
+        Action<int, int, int> findPairs;
+        float pairMargin, pairWorld;
+        static int[][] NewPairLists()
+        {
+            var lists = new int[Workers.Parts][];
+            for (int i = 0; i < lists.Length; i++) lists[i] = new int[256];
+            return lists;
+        }
         int occupied, settled; // Bodies recorded this tick, including newborns, and those present before births.
         // Longest body in the world: keeps neighbour searches as short as the actual population allows.
         public float LargestExtent { get; private set; }
@@ -159,7 +168,7 @@ namespace Evolution.Core
         // Returns whether any overlap had to be corrected.
         bool Resolve(Cell[] cells, int count, float world, float limit)
         {
-            float largest = LargestExtent, margin = Math.Max(SearchMargin, 2 * limit);
+            float margin = Math.Max(SearchMargin, 2 * limit);
             Array.Clear(mass, 0, count); Array.Clear(shiftX, 0, count); Array.Clear(shiftZ, 0, count);
             Array.Clear(centerX, 0, count); Array.Clear(centerZ, 0, count);
             for (int i = 0; i < count; i++) {
@@ -169,22 +178,14 @@ namespace Evolution.Core
                 centerX[r] += weight * Delta(bodyX[i] - bodyX[r], world); centerZ[r] += weight * Delta(bodyZ[i] - bodyZ[r], world);
             }
             occupied = settled = count; grid.Build(bodyX, bodyZ, count);
-            int pairCount = 0;
-            for (int i = 1; i < count; i++) {
-                float x = bodyX[i], z = bodyZ[i], extent = bodies[i].Extent + margin, widest = extent + largest;
-                float limitSquared = widest * widest;
-                var near = grid.Around(x, z, widest);
-                while (near.NextTile(out int slot, out int end)) for (; slot < end; slot++) {
-                    int j = grid.Items[slot];
-                    if (j >= i) break; // Every tile lists its cells in ascending order.
-                    float dx = Delta(x - grid.X[slot], world), dz = Delta(z - grid.Z[slot], world), d2 = dx * dx + dz * dz;
-                    if (d2 > limitSquared || root[i] == root[j]) continue;
-                    float reach = extent + bodies[j].Extent;
-                    if (d2 > reach * reach) continue;
-                    if (pairCount + 2 > pairs.Length) Array.Resize(ref pairs, pairs.Length * 2);
-                    pairs[pairCount++] = i; pairs[pairCount++] = j;
-                }
+            // Each part lists the pairs of its own cells; joined in order they equal one single list.
+            pairMargin = margin; pairWorld = world; Workers.Run(count, findPairs ??= FindPairs);
+            int pairCount = foundCount[0], parts = Workers.Shares(count) ? Workers.Parts : 1;
+            for (int p = 1; p < parts; p++) {
+                while (pairCount + foundCount[p] > found[0].Length) Array.Resize(ref found[0], found[0].Length * 2);
+                Array.Copy(found[p], 0, found[0], pairCount, foundCount[p]); pairCount += foundCount[p];
             }
+            int[] pairs = found[0];
             bool corrected = false;
             Array.Clear(movedPass, 0, count);
             for (int pass = 0; pass < SeparationPasses; pass++) {
@@ -230,6 +231,27 @@ namespace Evolution.Core
             }
             occupancyReady = false;
             return corrected;
+        }
+        void FindPairs(int part, int from, int to)
+        {
+            float largest = LargestExtent, margin = pairMargin, world = pairWorld;
+            int[] pairs = found[part]; int pairCount = 0;
+            for (int i = from; i < to; i++) {
+                float x = bodyX[i], z = bodyZ[i], extent = bodies[i].Extent + margin, widest = extent + largest;
+                float limitSquared = widest * widest;
+                var near = grid.Around(x, z, widest);
+                while (near.NextTile(out int slot, out int end)) for (; slot < end; slot++) {
+                    int j = grid.Items[slot];
+                    if (j >= i) break; // Every tile lists its cells in ascending order.
+                    float dx = Delta(x - grid.X[slot], world), dz = Delta(z - grid.Z[slot], world), d2 = dx * dx + dz * dz;
+                    if (d2 > limitSquared || root[i] == root[j]) continue;
+                    float reach = extent + bodies[j].Extent;
+                    if (d2 > reach * reach) continue;
+                    if (pairCount + 2 > pairs.Length) { Array.Resize(ref pairs, pairs.Length * 2); found[part] = pairs; }
+                    pairs[pairCount++] = i; pairs[pairCount++] = j;
+                }
+            }
+            foundCount[part] = pairCount;
         }
         void Shift(int organism, float x, float z, float limit)
         {

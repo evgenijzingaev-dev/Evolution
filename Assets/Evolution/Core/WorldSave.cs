@@ -122,16 +122,20 @@ namespace Evolution.Core
             SunlightEnergy = a.Value(SunlightEnergy); PredatorCount = a.Value(PredatorCount); a.Value(ref climateRandom.State);
             a.Value(ref eventStartTick); a.Value(ref eventEndTick); a.Value(ref nextEventTick); a.Value(ref nextCensusTick);
             a.Value(ref seenStrategies); a.Value(ref lastPopulation);
-            // The order of entries is kept: it decides the order of chronicle records.
+            // Sorted by lineage, because the order inside a dictionary depends on its past.
             Map(a, lineageCounts, (int v) => a.Value(v)); Map(a, adaptationMasks, (int v) => a.Value(v));
             Map(a, lineagePlaces, ((float X, float Z) v) => (a.Value(v.X), a.Value(v.Z)));
             Journal.Archive(a); LifeHistory.Archive(a);
             if (a.Version >= 2) { Regions.Archive(a); OrganicRained = a.Value(OrganicRained); }
         }
+        static int[] Ordered<T>(Dictionary<int, T> map)
+        {
+            var keys = new int[map.Count]; map.Keys.CopyTo(keys, 0); Array.Sort(keys); return keys;
+        }
         void Map<T>(SaveArchive a, Dictionary<int, T> map, Func<T, T> item)
         {
             int count = a.Length(map.Count, 1 << 20);
-            if (!a.Loading) { foreach (var pair in map) { a.Value(pair.Key); item(pair.Value); } return; }
+            if (!a.Loading) { foreach (int key in Ordered(map)) { a.Value(key); item(map[key]); } return; }
             map.Clear();
             for (int i = 0; i < count; i++) { int key = a.Value(0); map.Add(key, item(default)); }
         }

@@ -19,17 +19,35 @@ namespace Evolution.Core
             Sin = Math.Sin(phase); Cos = Math.Cos(phase); ToxinSin = Math.Sin(phase * .3); ToxinCos = Math.Cos(phase * .3);
         }
     }
+    // Sine and cosine of a share of the full turn, from a table. The error is below a millionth.
+    internal static class Wave
+    {
+        const int Size = 4096, Quarter = Size / 4;
+        static readonly double[] sine = Table();
+        static double[] Table()
+        {
+            var table = new double[Size + Quarter + 2];
+            for (int i = 0; i < table.Length; i++) table[i] = Math.Sin(i * (Math.PI * 2 / Size));
+            return table;
+        }
+        internal static void At(double turn, out double sin, out double cos)
+        {
+            double place = (turn - Math.Floor(turn)) * Size; int i = (int)place; double rest = place - i;
+            sin = sine[i] + (sine[i + 1] - sine[i]) * rest;
+            i += Quarter; cos = sine[i] + (sine[i + 1] - sine[i]) * rest;
+        }
+        internal static double Sin(double turn) { At(turn, out double sin, out _); return sin; }
+    }
     // Smooth periodic zones share the world's toroidal boundaries. No PRNG or engine state.
     public static class OceanEnvironment
     {
         public static OceanSample Sample(float x, float z, float world, float time, float temperature, bool enabled) =>
             Sample(x, z, world, new OceanPhase(time), temperature, enabled);
-        // Sampled thousands of times per step: four trigonometric calls, the rest follows from angle sums.
+        // Sampled thousands of times per step: two table lookups, the rest follows from angle sums.
         public static OceanSample Sample(float x, float z, float world, in OceanPhase phase, float temperature, bool enabled)
         {
             if (!enabled) return new OceanSample { Temperature = temperature, Fertility = 1, Light = 1 };
-            double a = x / world * Math.PI * 2, b = z / world * Math.PI * 2;
-            double sinA = Math.Sin(a), cosA = Math.Cos(a), sinB = Math.Sin(b), cosB = Math.Cos(b);
+            Wave.At(x / world, out double sinA, out double cosA); Wave.At(z / world, out double sinB, out double cosB);
             double sinDiff = sinA * cosB - cosA * sinB, cosDiff = cosA * cosB + sinA * sinB;
             float light = .08f + .92f * (float)(.5 + .5 * sinB);
             double v = .5 + .5 * (cosA * cosB - sinA * sinB), v4 = v * v * v * v;
