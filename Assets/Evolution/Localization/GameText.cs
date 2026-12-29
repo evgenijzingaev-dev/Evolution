@@ -6,6 +6,7 @@ namespace Evolution.Localization
     public enum TextKey
     {
         SpeciesKinds, SpeciesMarks, SpeciesFirst, SpeciesNamed, SpeciesNumbered, SpeciesUnknown, JournalSpecies, JournalSpeciesExtinct, SpeciesLiving,
+        VirusNames, VirusNamed, VirusNumbered, JournalVirusSpread, JournalVirusGone, VirusesNow, CardIll, CardImmune, ProblemIllness,
         DayLine, DayPhases, TreeOpen, TreeTitle, TreeHint, TreeClose, TreeEverybody, TreeOnlyLiving, TreePopulation,
         MenuOpen, MenuIntro, MenuSettings, MenuQuit, MenuBack, NewWorldConfirm, WindowMode, FullScreenMode,
         HintsAgain, HintLook, HintSelect, HintSpeed, HintBrush, HintRegions, HintSkip, HintNext, HintDone,
@@ -64,6 +65,15 @@ namespace Evolution.Localization
                 [TextKey.SpeciesUnknown] = "Забытый вид",
                 [TextKey.JournalSpecies] = "Новый вид: {0}. Предок: {1}",
                 [TextKey.JournalSpeciesExtinct] = "Вымер вид {0}. В расцвете: {1}",
+                [TextKey.VirusNames] = "Рябь Искра Иней Морок Ржа Вихрь Зыбь Тлен Шорох Пыльца Тень Осколок Паутина Короста Туман Жгут",
+                [TextKey.VirusNamed] = "вирус «{0}»",
+                [TextKey.VirusNumbered] = "вирус «{0}-{1}»",
+                [TextKey.JournalVirusSpread] = "Эпидемия: {0}. Заражает похожие друг на друга клетки",
+                [TextKey.JournalVirusGone] = "Эпидемия прошла: {0}. Погибло: {1}",
+                [TextKey.VirusesNow] = "Сейчас болеют: {0}",
+                [TextKey.CardIll] = "Заражена: {0}. До выздоровления {1:F0} с, если хватит энергии",
+                [TextKey.CardImmune] = "Не заразится снова: {0}",
+                [TextKey.ProblemIllness] = "Болеет",
                 [TextKey.SpeciesLiving] = "Живых видов: {0}, всего было: {1}",
                 [TextKey.DayLine] = "Сутки {0} · {1}",
                 [TextKey.DayPhases] = "утро день вечер ночь",
@@ -487,6 +497,11 @@ namespace Evolution.Localization
             string noun = Get(TextKey.SpeciesKinds).Split(' ')[kind];
             string trait = mark < 0 ? Get(TextKey.SpeciesFirst) : Get(TextKey.SpeciesMarks).Split(' ')[mark];
             return ordinal < 2 ? Format(TextKey.SpeciesNamed, noun, trait) : Format(TextKey.SpeciesNumbered, noun, trait, ordinal);
+        }
+        public static string VirusName(int id)
+        {
+            var names = Get(TextKey.VirusNames).Split(' '); int i = id > 1 ? id - 1 : 0; string name = names[i % names.Length];
+            return i < names.Length ? Format(TextKey.VirusNamed, name) : Format(TextKey.VirusNumbered, name, i / names.Length + 1);
         }
         // Different worlds shuffle the names; inside one world a name repeats only with a number.
         public static string LineageName(int lineageId, uint seed)
