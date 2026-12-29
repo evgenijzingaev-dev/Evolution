@@ -14,9 +14,10 @@ namespace Evolution.Presentation
     {
         public readonly MorphologyFamily Family;
         public readonly float Length, Height, Width, Protrusion, Bend;
+        public readonly float Arc, Taper; // Drawn by MembraneDeformation, so one mesh serves every curvature.
         internal readonly float Detail;
 
-        internal MorphologyDescriptor(MorphologyFamily family, float length, float height, float width, float detail, float protrusion, float bend)
+        internal MorphologyDescriptor(MorphologyFamily family, float length, float height, float width, float detail, float protrusion, float bend, float arc, float taper)
         {
             Family = family;
             Length = length;
@@ -25,6 +26,8 @@ namespace Evolution.Presentation
             Detail = detail;
             Protrusion = protrusion;
             Bend = bend;
+            Arc = arc;
+            Taper = taper;
         }
 
         // A conservative ellipsoid for organelles, including the offset of a bent cell.
@@ -44,8 +47,10 @@ namespace Evolution.Presentation
         internal const float CurvedRodArc = 1.2f;
         public const int VariantCount = ((int)MorphologyFamily.Coccus + 1) * VariantsPerFamily;
 
-        public static int FlagellumSegments(MorphologyFamily family, bool detailed)
-            => family != MorphologyFamily.Flagellate ? 0 : detailed ? 10 : 5;
+        // Cells that push themselves with a tail. Ciliates row, amoebae crawl, spirals screw themselves forward,
+        // while cocci and diatoms have no organ of movement.
+        public static bool HasTail(MorphologyFamily family) => family == MorphologyFamily.Flagellate
+            || family == MorphologyFamily.Rod || family == MorphologyFamily.CurvedRod;
 
         public static MorphologyDescriptor Describe(Genome genes)
         {
@@ -55,7 +60,7 @@ namespace Evolution.Presentation
             float sensitivity = Unit(genes.Sensitivity);
             float organic = Unit(genes.OrganicSpecialization);
             float detail = Unit(.30f * sensitivity + .28f * organic + .22f * uptake + .20f * speed);
-            return Descriptor(shape.Family, shape.Length, shape.Height, shape.Width, detail);
+            return Descriptor(shape.Family, shape.Length, shape.Height, shape.Width, detail, shape.Bend, shape.Taper);
         }
 
         public static int Variant(MorphologyDescriptor descriptor)
@@ -73,11 +78,12 @@ namespace Evolution.Presentation
             return Descriptor(family, length, height, width, detail);
         }
 
-        static MorphologyDescriptor Descriptor(MorphologyFamily family, float length, float height, float width, float detail)
+        static MorphologyDescriptor Descriptor(MorphologyFamily family, float length, float height, float width, float detail,
+            float arc = 0, float taper = 0)
         {
             float protrusion = .12f + .25f * detail;
             float bend = .65f + .46f * detail;
-            return new MorphologyDescriptor(family, length, height, width, detail, protrusion, bend);
+            return new MorphologyDescriptor(family, length, height, width, detail, protrusion, bend, arc, taper);
         }
 
         static float Unit(float value) => Math.Max(0, Math.Min(1, value));

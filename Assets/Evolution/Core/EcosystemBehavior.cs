@@ -63,7 +63,7 @@ namespace Evolution.Core
                         float h = c.Heading + n * .7853982f;
                         float x = Wrap(c.X + cos), z = Wrap(c.Z + sin);
                         float turned = (cos - sin) * .70710678f; sin = (cos + sin) * .70710678f; cos = turned; // Next eighth of a turn.
-                        float score = HabitatValue(c, x, z) - .015f * Math.Abs(n < 4 ? n : n - 8);
+                        float score = HabitatValue(c, x, z) - .03f * Math.Abs(n < 4 ? n : n - 8);
                         if (score > best) { best = score; heading = h; }
                     }
                     c.TargetHeading = heading; wandering[i] = true;

@@ -21,7 +21,8 @@ namespace Evolution.Runtime
         const int BatchSize = 128;
         readonly Matrix4x4[] matrices = new Matrix4x4[BatchSize];
         readonly Vector4[] colors = new Vector4[BatchSize], pulses = new Vector4[BatchSize];
-        readonly Vector4[] anatomies = new Vector4[BatchSize], interiors = new Vector4[BatchSize], cavities = new Vector4[BatchSize];
+        readonly Vector4[] anatomies = new Vector4[BatchSize], interiors = new Vector4[BatchSize], cavities = new Vector4[BatchSize],
+            shapes = new Vector4[BatchSize], motions = new Vector4[BatchSize];
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         readonly Dictionary<int, Cell> previousTick, byId;
         readonly Dictionary<int, CellAnimation> animations;
@@ -47,7 +48,7 @@ namespace Evolution.Runtime
             public Vector3 Position, Scale;
             public Quaternion Rotation;
             public Color Color;
-            public Vector4 Pulse, Anatomy, Interior, Cavity;
+            public Vector4 Pulse, Anatomy, Interior, Cavity, Shape, Motion;
         }
 
         // The last look of a cell that has just died. The simulation no longer knows it.
@@ -57,8 +58,8 @@ namespace Evolution.Runtime
             public double DiedAt;
             public Vector3 Position;
             public Quaternion Rotation;
-            public float Size;
-            public Vector4 Pulse;
+            public CellDraw Body;
+            public int Variant;
             public int HunterId;
         }
         const int MaxRemains = 256;
@@ -110,13 +111,14 @@ namespace Evolution.Runtime
             var vertices = new List<Vector3>(mesh.vertices); var normals = new List<Vector3>(mesh.normals);
             var triangles = new List<int>(mesh.triangles);
             var bends = new List<Vector4>(new Vector4[body]); var hair = new List<Vector4>(new Vector4[body]);
+            var reaches = new List<Vector3>(new Vector3[body]);
             foreach (var v in hairs.Vertices) {
                 vertices.Add(Point(v.Point)); normals.Add(Point(v.Side));
                 bends.Add(new Vector4(v.Bend.X, v.Bend.Y, v.Bend.Z, 1));
-                hair.Add(new Vector4(v.T, v.Phase, v.Thickness, 0));
+                hair.Add(new Vector4(v.T, v.Phase, v.Thickness, v.Rank)); reaches.Add(Point(v.Reach));
             }
             foreach (int index in hairs.Triangles) triangles.Add(body + index);
-            mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetTangents(bends); mesh.SetUVs(0, hair);
+            mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetTangents(bends); mesh.SetUVs(0, hair); mesh.SetUVs(1, reaches);
             mesh.SetTriangles(triangles, 0); mesh.RecalculateBounds();
         }
 
@@ -132,19 +134,35 @@ namespace Evolution.Runtime
         }
 
         static Vector3 Point(MorphologyPoint p) => new Vector3(p.X, p.Y, p.Z);
-        static Vector3 Scale(MorphologyDescriptor exact, MorphologyDescriptor mesh, float size)
-            => new Vector3(exact.Length / mesh.Length, exact.Height / mesh.Height, exact.Width / mesh.Width) * size;
-
-        static MembraneDeformation Deformation(Vector4 pulse) => new MembraneDeformation(pulse.x, pulse.y, pulse.z);
-
-        static Vector4 Pulse(MorphologyDescriptor descriptor, CellAnimation animation, double time)
+        // A soft body stretches as it swims off or prepares to divide, and is squeezed by a blow. Its volume stays about the same.
+        static Vector3 Scale(CellLook look, float size, CellAnimation animation, double time)
         {
-            float phase = animation == null ? 0 : (float)(animation.Phase % (40 * System.Math.PI));
-            bool amoeba = descriptor.Family == MorphologyFamily.Amoeba;
-            float active = animation == null ? 0 : animation.Activity;
-            float amplitude = amoeba ? .025f + descriptor.Protrusion * .10f + active * .035f : 0;
-            float pinch = animation == null ? 0 : MembranePose.From(animation, time, phase).Pinch * .16f;
-            return new Vector4(phase, amplitude, pinch, (float)descriptor.Family);
+            var scale = new Vector3(look.ScaleX, look.ScaleY, look.ScaleZ) * size;
+            if (animation == null) return scale;
+            float stretch = 1 + .05f * animation.Drive + .03f * animation.Acceleration + .04f * animation.Readiness
+                - .10f * animation.Damage(time) - .04f * animation.Defense;
+            return new Vector3(scale.x * stretch, scale.y, scale.z / stretch);
+        }
+
+        static float Phase(CellAnimation animation) => animation == null ? 0 : (float)(animation.Phase % (40 * System.Math.PI));
+        static float Pinch(CellAnimation animation, double time) => animation == null ? 0 : animation.Division(time) * .16f;
+        static MembraneDeformation Deform(CellLook look, CellAnimation animation, double time)
+            => look.Deform(animation, Phase(animation), Pinch(animation, time));
+        static CellLook Look(Cell c, CellAnimation animation) => animation?.Look ?? new CellLook(c.Genes);
+
+        // What the shader needs to know about one body.
+        static CellDraw Body(CellLook look, Genome genes, CellAnimation animation, double time)
+        {
+            float phase = Phase(animation);
+            var curve = look.Curve(animation.Turn); var motion = look.Motion(animation, phase); var interior = look.Mesh.InteriorRadii;
+            return new CellDraw {
+                Pulse = new Vector4(phase, look.PseudopodAmplitude(animation.Activity), Pinch(animation, time), (float)look.Shape.Family),
+                Shape = new Vector4(curve.Taper, curve.Arc, curve.Shift, look.HairLength),
+                Motion = new Vector4(motion.Drive, motion.Turn, motion.Angle, motion.Extra),
+                Anatomy = new Vector4(genes.Photosynthesis, genes.Predation, genes.Membrane, genes.Uptake),
+                Interior = new Vector4(interior.X * .78f, interior.Y * .78f, interior.Z * .78f, look.HairDensity),
+                Cavity = new Vector4(animation.ContactAngle, animation.Meal(time), look.Mesh.InteriorCenter.Z, animation.Readiness * .9f)
+            };
         }
 
         internal int LastBodyCount { get; private set; }
@@ -157,15 +175,10 @@ namespace Evolution.Runtime
         internal Vector3 InspectionPoint(Cell cell)
         {
             Vector3 position = Position(cell);
-            var morphology = CellMorphology.Describe(cell.Genes);
-            var surface = CellMorphology.DescribeVariant(CellMorphology.Variant(morphology));
-            var interior = Point(surface.InteriorCenter);
-            if (interior == Vector3.zero) return position;
-
             animations.TryGetValue(cell.Id, out var animation);
-            float size = BodySize(cell, morphology, animation == null ? cell.Growth : animation.Growth);
-            var offset = Vector3.Scale(Point(Deformation(Pulse(morphology, animation, lastTime)).Apply(surface.InteriorCenter)),
-                Scale(morphology, surface, size));
+            var look = Look(cell, animation);
+            float size = BodySize(cell, look.Shape, animation == null ? cell.Growth : animation.Growth);
+            var offset = Vector3.Scale(Point(Deform(look, animation, lastTime).Apply(look.Mesh.InteriorCenter)), Scale(look, size, animation, lastTime));
             return position + Rotation(cell) * offset;
         }
 
@@ -175,22 +188,23 @@ namespace Evolution.Runtime
             if(float.IsPositiveInfinity(Observation.RaySphere(offset.x,offset.y,offset.z,ray.direction.x,ray.direction.y,ray.direction.z,c.Genes.Size*1.8f)))
                 return float.PositiveInfinity;
             animations.TryGetValue(c.Id, out var animation);
-            var morphology = CellMorphology.Describe(c.Genes);
-            var surface = SurfaceMesh(CellMorphology.Variant(morphology), detailedIds.Contains(c.Id) ? 1 : 0);
-            float size = BodySize(c, morphology, animation == null ? c.Growth : animation.Growth);
-            var scale = Scale(morphology, surface.Descriptor, size);
-            var pulse = Pulse(morphology, animation, lastTime);
+            var look = Look(c, animation);
+            var surface = SurfaceMesh(look.Variant, detailedIds.Contains(c.Id) ? 1 : 0);
+            float size = BodySize(c, look.Shape, animation == null ? c.Growth : animation.Growth);
+            var scale = Scale(look, size, animation, lastTime);
             Quaternion inverse = Quaternion.Inverse(Rotation(c));
             Vector3 origin = inverse * offset, direction = inverse * ray.direction;
             origin = new Vector3(origin.x / scale.x, origin.y / scale.y, origin.z / scale.z);
             direction = new Vector3(direction.x / scale.x, direction.y / scale.y, direction.z / scale.z);
             float conversion = direction.magnitude; direction /= conversion;
-            var deformation = Deformation(pulse);
+            var deformation = Deform(look, animation, lastTime);
             var vertices = surface.Geometry.Vertices;
             if (pickSurface.Length < vertices.Length) pickSurface = new Vector3[vertices.Length];
             for (int i = 0; i < vertices.Length; i++)
                 pickSurface[i] = Point(deformation.Apply(vertices[i]));
             int[] pickTriangles = surface.Geometry.Triangles;
+            // A ray through the seam between two triangles must not slip between them.
+            const float Seam=.00001f;
             float nearest=float.PositiveInfinity;
             for(int i=0;i<pickTriangles.Length;i+=3) {
                 var v0=pickSurface[pickTriangles[i]]; var edge1=pickSurface[pickTriangles[i+1]]-v0;
@@ -198,9 +212,9 @@ namespace Evolution.Runtime
                 Vector3 h=Vector3.Cross(direction,edge2); float determinant=Vector3.Dot(edge1,h);
                 if(Mathf.Abs(determinant)<.0000001f) continue;
                 float inv=1/determinant; Vector3 s=origin-v0; float u=Vector3.Dot(s,h)*inv;
-                if(u<0||u>1) continue;
+                if(u<-Seam||u>1+Seam) continue;
                 Vector3 q=Vector3.Cross(s,edge1); float v=Vector3.Dot(direction,q)*inv;
-                if(v<0||u+v>1) continue;
+                if(v<-Seam||u+v>1+Seam) continue;
                 float distance=Vector3.Dot(edge2,q)*inv/conversion;
                 if(distance>=0 && distance<nearest) nearest=distance;
             }
@@ -209,7 +223,7 @@ namespace Evolution.Runtime
         CellAnimation Ensure(Cell c, Simulation simulation, float previousSpeed)
         {
             var target = AnimationTargets.From(c, simulation.EnvironmentAt(c.X, c.Z), previousSpeed, simulation.StepSeconds);
-            if (!animations.TryGetValue(c.Id, out var a)) { a = new CellAnimation(c.Id, target); animations.Add(c.Id, a); }
+            if (!animations.TryGetValue(c.Id, out var a)) { a = new CellAnimation(c.Id, target) { Look = new CellLook(c.Genes) }; animations.Add(c.Id, a); }
             a.Target = target; return a;
         }
         public void Capture(Simulation simulation)
@@ -249,10 +263,13 @@ namespace Evolution.Runtime
         {
             // Only cells that were on the screen leave a trace, so fast-forward costs nothing.
             if (remains.Count >= MaxRemains || !previousTick.TryGetValue(id, out var cell) || !positions.TryGetValue(id, out var position) || !Visible(cell)) return;
-            var shape = CellMorphology.Describe(cell.Genes); var animation = animations[id];
+            var animation = animations[id]; var body = Body(animation.Look, cell.Genes, animation, lastTime);
+            body.Position = position; body.Rotation = Rotation(cell);
+            body.Scale = Scale(animation.Look, BodySize(cell, animation.Look.Shape, animation.Growth), animation, lastTime);
+            // The organs stop, and nothing inside goes on.
+            body.Motion.x = body.Motion.y = 0; body.Cavity.y = body.Cavity.w = 0;
             hunters.TryGetValue(id, out int hunter);
-            remains.Add(new Remains { Cell = cell, DiedAt = time, Position = position, Rotation = Rotation(cell),
-                Size = BodySize(cell, shape, animation.Growth), Pulse = Pulse(shape, animation, lastTime), HunterId = hunter });
+            remains.Add(new Remains { Cell = cell, DiedAt = time, Position = position, Body = body, Variant = animation.Look.Variant, HunterId = hunter });
         }
         // Remains join the batches of the living, so they add no draw calls of their own.
         int DrawRemains(int mode, double time)
@@ -264,21 +281,13 @@ namespace Evolution.Runtime
                 float left = VisualMotion.RemainsScale(age, swallowed);
                 if (left <= 0) { remains[i] = remains[remains.Count - 1]; remains.RemoveAt(remains.Count - 1); continue; }
                 if (!Visible(r.Cell)) continue;
-                var shape = CellMorphology.Describe(r.Cell.Genes);
-                int variant = CellMorphology.Variant(shape);
-                var surface = SurfaceMesh(variant, 0).Descriptor;
-                Vector3 position = r.Position;
+                var body = r.Body; Vector3 position = r.Position;
                 if (swallowed) position += Periodic(Position(byId[r.HunterId]) - position) * (1 - left);
                 else position.y -= .25f * (1 - left);
                 float fade = swallowed ? 0 : Mathf.Clamp01((float)age * 1.6f);
-                var genes = r.Cell.Genes;
                 Color color = Color.Lerp(Tint(r.Cell, mode), new Color(.40f, .36f, .30f), .85f * fade); color.a = 1;
-                draws[variant, 0].Add(new CellDraw {
-                    Position = position, Rotation = r.Rotation, Scale = Scale(shape, surface, r.Size * left), Color = color, Pulse = r.Pulse,
-                    Anatomy = new Vector4(genes.Photosynthesis * (1 - fade), genes.Predation, genes.Membrane, genes.Uptake),
-                    Interior = Point(surface.InteriorRadii) * .78f,
-                    Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, 0)
-                });
+                body.Position = position; body.Scale *= left; body.Color = color; body.Anatomy.x *= 1 - fade;
+                draws[r.Variant, 0].Add(body);
                 drawn++;
             }
             return drawn;
@@ -356,8 +365,18 @@ namespace Evolution.Runtime
                     float lunge = .16f * c.Genes.Size * a.Attack(time), aim = heading + a.AttackAngle;
                     point += new Vector3(Mathf.Cos(aim), 0, Mathf.Sin(aim)) * lunge;
                 }
-                if (headings.TryGetValue(c.Id,out float oldHeading))
-                    heading = VisualMotion.Heading(oldHeading,heading,dt);
+                // An amoeba has no front: it flows towards its goal while its body hardly turns.
+                bool crawls = a.Look.Shape.Family == MorphologyFamily.Amoeba && c.ColonyId == 0;
+                float course = heading;
+                if (float.IsNaN(a.Frame)) a.Course = course;
+                heading = a.Frame = float.IsNaN(a.Frame) ? heading : VisualMotion.Heading(a.Frame, heading, dt, crawls ? .3 : 16);
+                if (crawls) {
+                    float aim = CellMotion.AngleDelta(course - heading);
+                    a.Lag = VisualMotion.Lag(a.Lag, CellMotion.AngleDelta(course - a.Course), dt); a.Aim = aim; a.Course = course;
+                } else a.Aim = a.Lag = 0;
+                // The strokes of a tail rock the body from side to side.
+                if (c.ColonyId == 0 && CellMorphology.HasTail(a.Look.Shape.Family))
+                    heading += .055f * a.Drive * Mathf.Sin((float)(a.Phase % (2 * System.Math.PI)) + 1);
                 // Small shared vertical drift gives tissue depth without changing XZ biology or bond topology.
                 int bodyId=c.ColonyId>0?c.ColonyId:c.Id;
                 point.y += VisualMotion.Depth(bodyId,c.TissueSlot,time);
@@ -381,7 +400,7 @@ namespace Evolution.Runtime
                 var position = Position(cell);
                 var rotation = Rotation(cell);
                 var genes = cell.Genes;
-                var shape = CellMorphology.Describe(genes);
+                var look = animation.Look; var shape = look.Shape;
                 // A meal rounds the body out for a moment. A hunter takes bigger bites.
                 float size = BodySize(cell, shape, animation.Growth)
                     * (1 + (genes.Predation > .55f ? .07f : .025f) * animation.Feeding(time));
@@ -392,11 +411,8 @@ namespace Evolution.Runtime
                     (detailedIds.Count < 64 && Periodic(position - cameraFocus).sqrMagnitude < 120));
                 if (detail) detailedIds.Add(cell.Id);
                 int lod = detail ? 1 : 0;
-                int variant = CellMorphology.Variant(shape);
-                var mesh = SurfaceMesh(variant, lod);
-                var surface = mesh.Descriptor;
-                var scale = Scale(shape, surface, size);
-                var pulse = Pulse(shape, animation, time);
+                var mesh = SurfaceMesh(look.Variant, lod);
+                var scale = Scale(look, size, animation, time);
                 Color color = Tint(cell, mode);
                 color = Color.Lerp(color, new Color(.65f, .25f, .8f), animation.Stress * .2f);
                 color = Color.Lerp(color, new Color(1, .85f, .4f), animation.Defense * .34f);
@@ -405,23 +421,18 @@ namespace Evolution.Runtime
                 color *= .86f + .14f * animation.Activity;
                 color.a = 1;
 
-                draws[variant, lod].Add(new CellDraw {
-                    Position = position, Rotation = rotation, Scale = scale, Color = color, Pulse = pulse,
-                    Anatomy = new Vector4(genes.Photosynthesis, genes.Predation, genes.Membrane, genes.Uptake),
-                    Interior = Point(surface.InteriorRadii) * .78f,
-                    Cavity = new Vector4(surface.InteriorCenter.X, surface.InteriorCenter.Y, surface.InteriorCenter.Z, detail ? 1 : 0)
-                });
+                var draw = Body(look, genes, animation, time);
+                draw.Position = position; draw.Rotation = rotation; draw.Scale = scale; draw.Color = color;
+                if (detail) draw.Cavity.w += 2;
+                draws[look.Variant, lod].Add(draw);
 
-                int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
-                if (flagellumSegments > 0)
-                    DrawFlagella(genes, mesh.Geometry, pulse, animation, position, rotation, scale, size, color, flagellumSegments);
                 if (attached) {
                     var bondParent = byId[cell.BondParentId];
-                    var seat = Seat(mesh.Geometry, shape, pulse, rotation, scale, Periodic(Position(bondParent) - position));
+                    var seat = Seat(mesh.Geometry, shape, Deform(look, animation, time), rotation, scale, Periodic(Position(bondParent) - position));
                     DrawBond(cell, bondParent, position, seat, size, size * shape.Height, closeView, Color.Lerp(color, Tint(bondParent, mode), .5f));
                 }
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
-                    DrawSelection(mesh.Geometry, pulse, position, rotation, scale, size);
+                    DrawSelection(mesh.Geometry, Deform(look, animation, time), position, rotation, scale, size);
             }
             Flush();
             int dead = DrawRemains(mode, time);
@@ -432,7 +443,7 @@ namespace Evolution.Runtime
                     if (batch.Count == 0) continue;
                     currentMesh = SurfaceMesh(variant, lod).Mesh;
                     foreach (var cell in batch)
-                        Add(cell.Position, cell.Rotation, cell.Scale, cell.Color, cell.Pulse, cell.Anatomy, cell.Interior, cell.Cavity);
+                        Add(cell.Position, cell.Rotation, cell.Scale, cell.Color, cell.Pulse, cell.Anatomy, cell.Interior, cell.Cavity, cell.Shape, cell.Motion);
                     Flush();
                     batch.Clear();
                 }
@@ -462,53 +473,29 @@ namespace Evolution.Runtime
             return Mathf.Min(size, Mathf.Max(.12f * size, spacing * .92f / diameter));
         }
 
-        static Vector3 Socket(MorphologyMesh surface, Vector4 pulse, float angle, Vector3 scale)
+        static Vector3 Socket(MorphologyMesh surface, MembraneDeformation deformation, float angle, Vector3 scale)
         {
             float polar = Mathf.Acos(Mathf.Cos(angle));
             float azimuth = Mathf.Sin(angle) >= 0 ? Mathf.PI * .5f : Mathf.PI * 1.5f;
-            return SurfacePoint(surface, polar, azimuth, scale, pulse);
+            return Vector3.Scale(Point(surface.SampleSurface(polar, azimuth, deformation)), scale);
         }
 
-        static Vector3 SurfacePoint(MorphologyMesh surface, float polar, float azimuth, Vector3 scale, Vector4 pulse)
-            => Vector3.Scale(Point(surface.SampleSurface(polar, azimuth, Deformation(pulse))), scale);
-
-        void DrawSelection(MorphologyMesh surface, Vector4 pulse, Vector3 position, Quaternion rotation, Vector3 scale, float size)
+        void DrawSelection(MorphologyMesh surface, MembraneDeformation deformation, Vector3 position, Quaternion rotation, Vector3 scale, float size)
         {
             for (int j = 0; j < 12; j++) {
                 float angle = j * Mathf.PI / 6;
-                Vector3 socket = Socket(surface, pulse, angle, scale);
+                Vector3 socket = Socket(surface, deformation, angle, scale);
                 Vector3 mark = socket + new Vector3(Mathf.Cos(angle), .08f, Mathf.Sin(angle)) * (.08f * size);
                 Add(position + rotation * mark, Quaternion.identity, Vector3.one * (.045f * size), new Color(.55f, 1, 1));
             }
         }
 
-        void DrawFlagella(Genome genes, MorphologyMesh surface, Vector4 pulse, CellAnimation animation,
-            Vector3 center, Quaternion rotation, Vector3 scale, float size, Color color, int segments)
-        {
-            int count = genes.Speed >= 1.85f ? 2 : 1;
-            float length = .73f + .35f * Mathf.InverseLerp(1.2f, 2.8f, genes.Speed);
-            float amplitude = .04f + .09f * animation.Drive;
-            for (int motor = 0; motor < count; motor++) {
-                float tip = count == 1 ? 0 : (motor == 0 ? -.16f : .16f);
-                // Seat the root just inside the anterior pole of the selected mesh.
-                Vector3 root = Socket(surface, pulse, tip, scale);
-                Vector3 last = center + rotation * (root - Vector3.right * (.025f * size));
-                for (int j = 1; j <= segments; j++) {
-                    float t = j / (float)segments;
-                    float wave = Mathf.Sin(t * 10 - pulse.x + motor * 1.3f) * amplitude * t;
-                    Vector3 next = center + rotation * (root + new Vector3(t * length, .06f * t, wave + tip * t) * size);
-                    Segment(last, next, .031f * size * (1 - .55f * t), color);
-                    last = next;
-                }
-            }
-        }
-
         // A point inside the wall of a drawn body, on the side that faces the neighbour.
-        static Vector3 Seat(MorphologyMesh surface, MorphologyDescriptor shape, Vector4 pulse, Quaternion rotation, Vector3 scale, Vector3 toward)
+        static Vector3 Seat(MorphologyMesh surface, MorphologyDescriptor shape, MembraneDeformation deformation, Quaternion rotation, Vector3 scale, Vector3 toward)
         {
             Vector3 local = Quaternion.Inverse(rotation) * toward;
             float angle = Mathf.Atan2(local.z / shape.Width, local.x / shape.Length);
-            return rotation * Socket(surface, pulse, angle, scale) * .82f;
+            return rotation * Socket(surface, deformation, angle, scale) * .82f;
         }
 
         void DrawBond(Cell cell, Cell parent, Vector3 position, Vector3 seat, float size, float height, bool closeView, Color color)
@@ -519,12 +506,11 @@ namespace Evolution.Runtime
             float sheath = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.58f, .92f, cohesion))
                 * Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane);
             // The neck follows the drawn bodies, because cells inside a colony are drawn smaller.
-            var parentShape = CellMorphology.Describe(parent.Genes);
-            var parentAnimation = animations[parent.Id];
+            var parentAnimation = animations[parent.Id]; var parentLook = parentAnimation.Look; var parentShape = parentLook.Shape;
             float parentSize = BodySize(parent, parentShape, parentAnimation.Growth);
-            var parentMesh = SurfaceMesh(CellMorphology.Variant(parentShape), 0);
-            Vector3 end = delta + Seat(parentMesh.Geometry, parentShape, Pulse(parentShape, parentAnimation, lastTime),
-                Rotation(parent), Scale(parentShape, parentMesh.Descriptor, parentSize), -delta);
+            var parentMesh = SurfaceMesh(parentLook.Variant, 0);
+            Vector3 end = delta + Seat(parentMesh.Geometry, parentShape, Deform(parentLook, parentAnimation, lastTime),
+                Rotation(parent), Scale(parentLook, parentSize, parentAnimation, lastTime), -delta);
             float thickness = Mathf.Lerp(.95f, 1.2f, sheath) * Mathf.Min(height, parentSize * parentShape.Height);
             Vector3 neck = end - seat;
             // Bodies pressed deep into each other need no neck.
@@ -549,17 +535,12 @@ namespace Evolution.Runtime
         {
             delta.x = Observation.PeriodicDelta(delta.x,world); delta.z = Observation.PeriodicDelta(delta.z,world); return delta;
         }
-        void Segment(Vector3 a, Vector3 b, float thickness, Color color)
-        {
-            Vector3 d = b-a;
-            if (d.sqrMagnitude > .00000001f) Add((a+b)*.5f,Quaternion.FromToRotation(Vector3.right,d),new Vector3(d.magnitude+thickness,thickness,thickness),color);
-        }
         void Add(Vector3 position, Quaternion rotation, Vector3 scale, Color color, Vector4 pulse = default,
-            Vector4 anatomy = default, Vector4 interior = default, Vector4 cavity = default)
+            Vector4 anatomy = default, Vector4 interior = default, Vector4 cavity = default, Vector4 shape = default, Vector4 motion = default)
         {
             position = cameraFocus + Periodic(position - cameraFocus);
             matrices[used] = Matrix4x4.TRS(position, rotation, scale);
-            colors[used] = color; pulses[used] = pulse; anatomies[used] = anatomy; interiors[used] = interior; cavities[used] = cavity;
+            colors[used] = color; pulses[used] = pulse; anatomies[used] = anatomy; interiors[used] = interior; cavities[used] = cavity; shapes[used] = shape; motions[used] = motion;
             if (++used == matrices.Length) Flush();
         }
 
@@ -573,7 +554,7 @@ namespace Evolution.Runtime
                 properties.SetVectorArray("_Anatomy", anatomies);
                 properties.SetVectorArray("_Interior", interiors);
                 properties.SetVectorArray("_Cavity", cavities);
-            } else {
+                properties.SetVectorArray("_Shape", shapes); properties.SetVectorArray("_Motion", motions);
             }
             Graphics.DrawMeshInstanced(currentMesh, 0, current, matrices, used, properties, ShadowCastingMode.Off, false);
             used = 0;

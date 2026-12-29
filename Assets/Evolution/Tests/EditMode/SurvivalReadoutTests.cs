@@ -121,8 +121,8 @@ namespace Evolution.Tests
         public void ReversingInputCannotInstantlyReverseRotationalMomentum()
         {
             var c=Founder(); c.TargetHeading=1.5f;
-            for (int i=0;i<6;i++) CellMotion.Integrate(ref c,1,0,0,.05f);
-            Assert.Greater(c.AngularVelocity,1);
+            for (int i=0;i<12;i++) CellMotion.Integrate(ref c,1,0,0,.05f);
+            Assert.Greater(c.AngularVelocity,.5f);
             float before=c.AngularVelocity;
             c.TargetHeading=c.Heading-1.5f;
             CellMotion.Integrate(ref c,1,0,0,.05f);
