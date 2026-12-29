@@ -195,14 +195,14 @@ namespace Evolution.Presentation
         static float PseudopodExtension(MorphologyDescriptor descriptor, float polar, float azimuth)
         {
             float phase = (descriptor.Detail - .5f) * .28f;
-            float strength = .32f + descriptor.Protrusion * 1.05f;
+            float strength = .32f + descriptor.Protrusion * .55f;
             // Pseudopods spread sideways, where the world camera sees them, on broad bases
             // that end in blunt tips instead of spikes.
             return
-                Lobe(polar, azimuth, .70f + phase, 1.30f, .46f, .50f, strength * 1.02f) +
-                Lobe(polar, azimuth, 1.88f - phase * .4f, 1.80f, .40f, .46f, strength * .62f) +
+                Lobe(polar, azimuth, .70f + phase, 1.30f, .46f, .40f, strength * 1.02f) +
+                Lobe(polar, azimuth, 1.88f - phase * .4f, 1.80f, .40f, .46f, strength * .74f) +
                 Lobe(polar, azimuth, 1.38f + phase * .6f, 4.50f, .48f, .54f, strength * .96f) +
-                Lobe(polar, azimuth, 2.52f, 4.95f - phase, .40f, .48f, strength * .88f);
+                Lobe(polar, azimuth, 2.52f, 4.95f - phase, .40f, .36f, strength * .92f);
         }
 
         static float Lobe(float polar, float azimuth, float centerPolar, float centerAzimuth,
