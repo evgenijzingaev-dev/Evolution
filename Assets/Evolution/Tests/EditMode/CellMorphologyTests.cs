@@ -23,18 +23,55 @@ namespace Evolution.Tests
             Assert.AreEqual(0, CellMorphology.FlagellumSegments(MorphologyFamily.Ciliate, false));
         }
 
-        [TestCase(0f, 12)]
-        [TestCase(.5f, 14)]
-        [TestCase(1f, 16)]
-        public void CiliateRetainsAPeripheralFringeAtOverviewDetail(float sensitivity, int overviewCilia)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CiliateCarriesAFringeAlongBothFlanksRootedInItsWall(bool detailed)
         {
-            var overview = CellMorphology.CiliumLayout(sensitivity, false);
-            var close = CellMorphology.CiliumLayout(sensitivity, true);
-            Assert.AreEqual(overviewCilia, overview.Bands * overview.Around);
-            Assert.AreEqual(close.Bands, overview.Bands * 2);
-            Assert.AreEqual(close.Around, overview.Around * 2);
-            Assert.AreEqual(1, overview.Segments);
-            Assert.AreEqual(2, close.Segments);
+            for (int variant = 0; variant < 3; variant++) {
+                var descriptor = CellMorphology.DescribeVariant((int)MorphologyFamily.Ciliate * 3 + variant);
+                var surface = CellMorphology.Build(descriptor, detailed);
+                var hairs = HairMesh.Build(descriptor, surface, detailed);
+                Assert.Less(surface.Vertices.Length + hairs.Vertices.Length, 65000, "Unity meshes here use 16-bit indices.");
+                int left = 0, right = 0;
+                foreach (var vertex in hairs.Vertices) {
+                    Assert.Greater(vertex.Thickness, 0);
+                    if (vertex.T == 0) Assert.IsTrue(IsInterior(surface, vertex.Point), "A root must not float beside the wall.");
+                    if (vertex.T < 1) continue;
+                    Assert.IsFalse(IsInterior(surface, vertex.Point), "A tip must stand outside the wall.");
+                    if (vertex.Point.Z > descriptor.Width * .3f) right++;
+                    if (vertex.Point.Z < -descriptor.Width * .3f) left++;
+                }
+                for (int i = 0; i < hairs.Triangles.Length; i += 3) {
+                    // Compare with the wall offset, since back faces are not drawn.
+                    MorphologyPoint Wall(int corner) {
+                        var v = hairs.Vertices[hairs.Triangles[i + corner]];
+                        return new MorphologyPoint(v.Point.X + v.Side.X * v.Thickness, v.Point.Y + v.Side.Y * v.Thickness,
+                            v.Point.Z + v.Side.Z * v.Thickness);
+                    }
+                    var a = Wall(0);
+                    var face = Cross(Difference(Wall(1), a), Difference(Wall(2), a));
+                    var first = hairs.Vertices[hairs.Triangles[i]].Side; var third = hairs.Vertices[hairs.Triangles[i + 2]].Side;
+                    Assert.Greater(Dot(face, new MorphologyPoint(first.X + third.X, first.Y + third.Y, first.Z + third.Z)), 0,
+                        "Hair walls must face outward.");
+                }
+                Assert.Greater(left / 3, 6); Assert.Greater(right / 3, 6);
+            }
+        }
+
+        [Test]
+        public void OnlyCiliatesAndCloseRodsHaveHairs()
+        {
+            foreach (MorphologyFamily family in Enum.GetValues(typeof(MorphologyFamily)))
+                foreach (bool detailed in new[] { false, true }) {
+                    bool expected = family == MorphologyFamily.Ciliate || family == MorphologyFamily.Rod && detailed;
+                    Assert.AreEqual(expected, HairMesh.Layout(family, detailed).Rows > 0, family.ToString());
+                    for (int variant = 0; variant < 3; variant++) {
+                        var descriptor = CellMorphology.DescribeVariant((int)family * 3 + variant);
+                        foreach (var vertex in HairMesh.Build(descriptor, CellMorphology.Build(descriptor, detailed), detailed).Vertices)
+                            foreach (var p in new[] { vertex.Point, vertex.Side, vertex.Bend })
+                                Assert.IsTrue(Finite(p.X) && Finite(p.Y) && Finite(p.Z), family.ToString());
+                    }
+                }
         }
 
         [Test]
