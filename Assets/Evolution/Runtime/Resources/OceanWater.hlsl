@@ -1,6 +1,8 @@
 #ifndef EVOLUTION_OCEAN_WATER
 #define EVOLUTION_OCEAN_WATER
 float _OceanTime;
+// How deep the night is, and how low the sun stands at dawn and dusk. Both are 0 in full daylight.
+float4 _Day;
 float OceanNoise(float2 p) {
     float2 a = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
     float4 h = frac(sin(float4(dot(a,float2(127.1,311.7)),dot(a+float2(1,0),float2(127.1,311.7)),
@@ -35,7 +37,7 @@ half3 OceanFog(half3 color, float3 positionWS) {
     float distanceInWater = length(positionWS - GetCameraPositionWS());
     // Modest scattering retains readable organisms even at the overview zoom.
     half mist = 1 - exp(-distanceInWater * .0035);
-    return RegionVeil(lerp(color, half3(.02,.24,.42), min(.45,mist)), positionWS);
+    return RegionVeil(lerp(color, half3(.02,.24,.42) * (1 - .55 * _Day.x), min(.45,mist)), positionWS);
 }
 // R: light, G: toxins, B: the organic floor.
 TEXTURE2D(_Ecology); SAMPLER(sampler_Ecology);
@@ -63,9 +65,12 @@ half3 LagoonWater(float2 bed, float2 living) {
     half pool = OceanNoise(bed * .035 + _OceanTime * .006) * .65 + OceanNoise(bed * .09 - _OceanTime * .008) * .35;
     half3 water = lerp(half3(.010,.105,.235), half3(.022,.300,.430), sun * (.30 + .70 * smoothstep(.15,.85,pool)));
     water = lerp(water, half3(.175,.115,.360), zone.b * .80);
+    // The night is deep indigo, dawn and dusk turn the sunlit water violet and rose.
+    water *= lerp(half3(1,1,1), half3(.42,.42,.62), _Day.x);
+    water = lerp(water, water * half3(1,.66,1.05) + half3(.135,.005,.055), _Day.y * (.25 + .75 * sun));
     // Details melt away with distance, as they do outside the focus of a lens.
     half focus = exp(-length(float3(bed.x, -12, bed.y) - GetCameraPositionWS()) * .022);
-    water += Caustics(bed * .13, _OceanTime) * (.2 + .8 * sun) * focus * half3(.10,.42,.44);
+    water += Caustics(bed * .13, _OceanTime) * (1 - .82 * _Day.x) * lerp(half3(1,1,1), half3(3.4,.62,.62), _Day.y) * (.2 + .8 * sun) * focus * half3(.10,.42,.44);
     water += (Bokeh(bed * .16 + _OceanTime * .004) + .6 * Bokeh(bed * .29 + 7.3 - _OceanTime * .003)) * focus * (.3 + .7 * sun) * half3(.020,.070,.075);
     water += food * pool * half3(.01,.06,.04);
     return lerp(water, half3(.36,.10,.34), zone.g * .4);
