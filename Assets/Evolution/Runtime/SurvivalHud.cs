@@ -30,7 +30,7 @@ namespace Evolution.Runtime
             GUILayout.Label(GameText.Format(TextKey.TacticalBalance,c.Budget.Net/dt));
             GUILayout.Label(GameText.Format(TextKey.SourceAndDrain,GameText.Get(SourceKeys[(int)survival.Source]),GameText.Get(DrainKeys[(int)survival.Drain])),hintStyle);
             DrawIncomeBar(c.Budget,dt);
-            GUILayout.Label(GameText.Get(AdviceKeys[(int)survival.Advice]));
+            if (IsControlling) GUILayout.Label(GameText.Get(AdviceKeys[(int)survival.Advice]));
             DrawReproductionReadiness(c);
             if(!IsControlling || !WorldHints || showSelectionDetails) DrawSenseCompass(c);
             if (IsControlling) {

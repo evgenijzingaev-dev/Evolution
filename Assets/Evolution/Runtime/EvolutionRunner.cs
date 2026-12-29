@@ -7,7 +7,10 @@ namespace Evolution.Runtime
 {
     public sealed partial class EvolutionRunner : MonoBehaviour
     {
-        internal bool StartFromOneCell { get; set; }
+        // The sandbox starts as an observer of one small species.
+        internal bool StartFromSpecies { get; set; }
+        // Optional experiment: one directly controlled cell with lineage goals.
+        internal bool DirectControl { get; set; }
         public int Seed = 42;
         public bool LivingOcean = true;
         public bool DynamicEcosystem = true;
@@ -112,7 +115,7 @@ namespace Evolution.Runtime
             }
             activeSettings.Ecosystem = DynamicEcosystem; activeSettings.NaturalEvents = DynamicEcosystem;
             uint seed = unchecked((uint)Seed);
-            if (StartFromOneCell) {
+            if (DirectControl) {
                 activeSettings.InitialPopulation = 1;
                 var random = new RandomSource(seed);
                 var genes = Genome.Founder(ref random);
@@ -126,16 +129,22 @@ namespace Evolution.Runtime
                 float center = activeSettings.WorldSize * .5f;
                 var founder = new Cell { Genes = genes, X = center, Z = center, Energy = Biology.Capacity(genes) * .6f };
                 simulation = new Simulation(activeSettings, seed, new[] { founder });
+            } else if (StartFromSpecies) {
+                simulation = new Simulation(activeSettings, seed, StarterPopulation.Create(activeSettings, seed));
             } else simulation = new Simulation(activeSettings, seed);
             Journey = new EvolutionJourney();
-            tutorialVisible = StartFromOneCell; tutorialSwam = false;
+            tutorialVisible = DirectControl; tutorialSwam = false;
             clock = default;
             visualTime = limitedUntil = 0;
             organismRenderer?.Dispose();
             organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity);
             ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
-            if (StartFromOneCell) {
+            if (StartFromSpecies && !DirectControl && simulation.Count > 0) {
+                var first = simulation.GetCell(0);
+                rig.FrameImmediately(new Vector3(first.X, .54f, first.Z), 24);
+            }
+            if (DirectControl) {
                 SelectCell(simulation.GetCell(0).Id);
                 PlaySelected();
             }
@@ -231,7 +240,7 @@ namespace Evolution.Runtime
                 simulation.SetControlActions(input && Input.GetKey(KeyCode.E), input && Input.GetKey(KeyCode.LeftShift), input && Input.GetKey(KeyCode.Q));
                 if (input && Input.GetKeyDown(KeyCode.R)) simulation.RequestDivision(DivisionConnection.Separate);
             }
-            if (Application.isFocused && Input.GetKeyDown(KeyCode.T)) {
+            if (DirectControl && Application.isFocused && Input.GetKeyDown(KeyCode.T)) {
                 if (IsControlling) PlayOffspring();
                 else ContinueLineage();
             }

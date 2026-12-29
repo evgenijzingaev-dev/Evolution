@@ -16,7 +16,7 @@ namespace Evolution.Runtime
         float UiWidth => Screen.width / UiScale;
         float UiHeight => Screen.height / UiScale;
         Rect TopPanel => new Rect(20, 16, UiWidth - 40, 72);
-        Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || showGoals || showJournal ? 740 : 194, UiHeight - 210));
+        Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || DirectControl && showGoals || showJournal ? 740 : 194, UiHeight - 210));
         Rect RightPanel => new Rect(UiWidth - 360, 98, 340, Mathf.Min(selectedId == 0 && !Journey.Active ? 180 : showSelectionDetails ? 740 : 570, UiHeight - (showHelp ? 254 : 210)));
         Rect BottomPanel => new Rect(20, UiHeight - (showHelp ? 140 : 92), UiWidth - 40, showHelp ? 124 : 76);
         bool PointerOverUI(Vector3 pointer)
@@ -113,10 +113,12 @@ namespace Evolution.Runtime
                 GUILayout.Label(GameText.Get(TextKey.SoundSetting)); SoundVolume = GUILayout.HorizontalSlider(SoundVolume, 0, 1);
                 GUILayout.Label(GameText.Get(TextKey.MusicSetting));
                 MusicVolume = GUILayout.HorizontalSlider(MusicVolume, 0, 1);
-                if (GUILayout.Button(GameText.Get(tutorialVisible ? TextKey.HideTutorial : TextKey.Tutorial))) tutorialVisible = !tutorialVisible;
+                if (DirectControl && GUILayout.Button(GameText.Get(tutorialVisible ? TextKey.HideTutorial : TextKey.Tutorial))) tutorialVisible = !tutorialVisible;
             }
-            if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
-            if (showGoals) DrawJourney();
+            if (DirectControl) {
+                if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
+                if (showGoals) DrawJourney();
+            }
             if (GUILayout.Button(GameText.Get(showJournal ? TextKey.HideJournal : TextKey.ShowJournal))) showJournal = !showJournal;
             if (showJournal) DrawJournal();
             if (simulation.Count == 0) GUILayout.Label(GameText.Get(TextKey.Extinction));
@@ -124,7 +126,7 @@ namespace Evolution.Runtime
             GUILayout.BeginArea(RightPanel, panelStyle);
             BeginPanelScroll(ref selectionScroll, RightPanel);
             if (Observation.TryFind(simulation, selectedId, out var selected)) DrawSelection(selected);
-            else if (Journey.Active) DrawSuccession();
+            else if (DirectControl && Journey.Active) DrawSuccession();
             else {
                 GUILayout.Label(GameText.Get(TextKey.NothingSelected), titleStyle);
                 GUILayout.Label(GameText.Get(TextKey.PickHelp));
@@ -132,7 +134,10 @@ namespace Evolution.Runtime
             EndPanelScroll(); GUILayout.EndArea();
             GUILayout.BeginArea(BottomPanel, panelStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.BeginVertical(); DrawCurrentGoal(); GUILayout.EndVertical();
+            GUILayout.BeginVertical();
+            if (DirectControl) DrawCurrentGoal();
+            else GUILayout.Label(GameText.Get(TextKey.ObserverIntro), hintStyle);
+            GUILayout.EndVertical();
             if (GUILayout.Button(GameText.Get(showHelp ? TextKey.HelpClose : TextKey.HelpOpen),GUILayout.Width(170))) showHelp = !showHelp;
             GUILayout.EndHorizontal();
             if (showHelp) GUILayout.Label(GameText.Get(IsControlling ? TextKey.GameHelp : TextKey.ObserverHelp), hintStyle);
@@ -280,8 +285,8 @@ namespace Evolution.Runtime
                     if (GUILayout.Button(GameText.Get(TextKey.HideTutorial))) tutorialVisible = false;
                 }
                 DrawDivisionOptions(c);
-            } else if (GUILayout.Button(GameText.Get(TextKey.PlayOrganism))) PlaySelected();
-            if (Journey.LivingOffspringOf(c.Id) != 0) {
+            } else if (DirectControl && GUILayout.Button(GameText.Get(TextKey.PlayOrganism))) PlaySelected();
+            if (DirectControl && Journey.LivingOffspringOf(c.Id) != 0) {
                 if (GUILayout.Button(GameText.Get(TextKey.PlayChild))) PlayOffspring();
             }
             DrawTactical(c);
