@@ -24,10 +24,11 @@ namespace Evolution.Presentation
                 Flagellum = flagellum, Cilia = cilia,
                 Style = g.Membrane > .7f ? SwimmingStyle.Armored : flagellum ? SwimmingStyle.Flagellar : cilia ? SwimmingStyle.Ciliary : SwimmingStyle.Amoeboid,
                 Drive = Clamp(c.SwimSpeed / Math.Max(.1f, Ecology.Mobility(g))),
-                Turn = (float)Math.Tanh(c.AngularVelocity * .5f + (water.CurrentZ * (float)Math.Cos(c.Heading) - water.CurrentX * (float)Math.Sin(c.Heading)) * .2f),
+                // The organs answer to the wish to turn, so they start before the body does.
+                Turn = (float)Math.Tanh(CellMotion.AngleDelta(c.TargetHeading - c.Heading) * .8f + c.AngularVelocity * .35f + (water.CurrentZ * (float)Math.Cos(c.Heading) - water.CurrentX * (float)Math.Sin(c.Heading)) * .2f),
                 Acceleration = Math.Max(-1, Math.Min(1, (c.SwimSpeed - previousSpeed) / Math.Max(.001f, tickSeconds))),
                 Activity = activity, Stress = stress,
-                Frequency = (1.2f + 2.5f * Clamp(c.SwimSpeed)) / (float)Math.Sqrt(g.Size) * activity,
+                Frequency = (.45f + 2.4f * Clamp(c.SwimSpeed)) / (float)Math.Sqrt(g.Size) * activity,
                 Compliance = (.035f + .09f * (1 - g.Membrane)) / (float)Math.Sqrt(g.Size) * (c.Defending ? .55f : 1),
                 Defense = c.Defending ? 1 : 0, Repair = Clamp(c.RepairLastStep * 100),
                 Light = Clamp(c.Budget.Light * 20), Growth = c.Growth,
@@ -40,6 +41,10 @@ namespace Evolution.Presentation
     public sealed class CellAnimation
     {
         public AnimationTargets Target;
+        // What the genes make of the body. Genes never change during a life.
+        public CellLook Look;
+        // The orientation in which the body is drawn, and the direction of travel seen from it.
+        public float Frame = float.NaN, Aim;
         public float Drive, Turn, Activity, Compliance, Stress, Defense, Repair, Light, Growth, Acceleration, Readiness;
         public double Phase { get; private set; }
         public double IdentityPhase { get; }

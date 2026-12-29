@@ -27,7 +27,7 @@ namespace Evolution.Core
             }
             length *= .78f + .44f * speed; width *= .70f + .60f * uptake;
             // A stiff wall keeps a cell straight.
-            float bend = Lean(genes.RolePattern) * .32f * length * (1 - .6f * Unit(genes.Membrane)) * Suppleness(family);
+            float bend = Lean(genes.RolePattern) * .28f * length * (1 - .6f * Unit(genes.Membrane)) * Suppleness(family);
             return new CellShape(family, length, height * (.84f + .32f * Unit(genes.Membrane)), width,
                 bend, Lean(genes.Transport) * .40f);
         }
@@ -45,6 +45,7 @@ namespace Evolution.Core
                 case MorphologyFamily.CurvedRod: return .2f; // Already bent: more would leave the solid outline.
                 case MorphologyFamily.Amoeba: return .4f;
                 case MorphologyFamily.Coccus: case MorphologyFamily.Diatom: return .6f;
+                case MorphologyFamily.Spiral: return .7f;
                 default: return 1;
             }
         }

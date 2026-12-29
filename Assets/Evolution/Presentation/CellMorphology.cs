@@ -47,8 +47,10 @@ namespace Evolution.Presentation
         internal const float CurvedRodArc = 1.2f;
         public const int VariantCount = ((int)MorphologyFamily.Coccus + 1) * VariantsPerFamily;
 
-        public static int FlagellumSegments(MorphologyFamily family, bool detailed)
-            => family != MorphologyFamily.Flagellate ? 0 : detailed ? 10 : 5;
+        // Cells that push themselves with a tail. Ciliates row, amoebae crawl, spirals screw themselves forward,
+        // while cocci and diatoms have no organ of movement.
+        public static bool HasTail(MorphologyFamily family) => family == MorphologyFamily.Flagellate
+            || family == MorphologyFamily.Rod || family == MorphologyFamily.CurvedRod;
 
         public static MorphologyDescriptor Describe(Genome genes)
         {
@@ -74,15 +76,6 @@ namespace Evolution.Presentation
             float detail = (variant % VariantsPerFamily + .5f) / VariantsPerFamily;
             CellShape.Dimensions(family, out float length, out float height, out float width);
             return Descriptor(family, length, height, width, detail);
-        }
-
-        // Taper, arc and shift for MembraneDeformation, in the units of the shared mesh.
-        // A turning cell leans: both of its ends lag behind on the inner side.
-        public static (float Taper, float Arc, float Shift) Curvature(MorphologyDescriptor exact, MorphologyDescriptor mesh, float lean = 0)
-        {
-            float half = mesh.Length * .5f;
-            float depth = (exact.Arc - lean * exact.Length) * mesh.Width / exact.Width;
-            return (exact.Taper / half, depth / (half * half), depth * .5f);
         }
 
         static MorphologyDescriptor Descriptor(MorphologyFamily family, float length, float height, float width, float detail,

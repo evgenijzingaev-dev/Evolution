@@ -20,12 +20,16 @@ namespace Evolution.Core
         // Steering changes torque, torque changes heading, thrust changes velocity. Water damps both.
         public static void Integrate(ref Cell c, float speed, float currentX, float currentZ, float dt, int members = 1)
         {
-            float agility = (2 + c.Genes.Speed + c.Genes.Uptake * .3f) / (c.Genes.Size * (1 + .12f * (members - 1)) * (1 + c.Genes.Membrane * .5f));
-            float wanted = Math.Max(-agility, Math.Min(agility, AngleDelta(c.TargetHeading - c.Heading) * 4));
-            float change = (wanted - c.AngularVelocity) * (1 - (float)Math.Exp(-7 * dt));
-            // Bounded torque prevents a sudden full-speed turn when input reverses by 180 degrees.
+            float agility = (1.1f + .5f * c.Genes.Speed + c.Genes.Uptake * .15f) / (c.Genes.Size * (1 + .12f * (members - 1)) * (1 + c.Genes.Membrane * .5f));
+            float off = AngleDelta(c.TargetHeading - c.Heading);
+            float wanted = Math.Max(-agility, Math.Min(agility, off * 1.8f));
+            float change = (wanted - c.AngularVelocity) * (1 - (float)Math.Exp(-5 * dt));
+            // Bounded torque: a turn gathers and fades, and never flips when the target reverses.
             float angularAcceleration = agility * 2.5f;
             c.AngularVelocity += Math.Max(-angularAcceleration * dt, Math.Min(angularAcceleration * dt, change));
+            // A cell eases off before a sharp turn and swims an arc instead of pivoting at full speed.
+            float ahead = Math.Min(1, Math.Abs(off) / 2.2f);
+            speed *= 1 - .6f * ahead * ahead;
             c.Heading = AngleDelta(c.Heading + c.AngularVelocity * dt);
             float blend = 1 - (float)Math.Exp(-4 * dt / (c.Genes.Size * (1 + .08f * (members - 1))));
             c.SwimSpeed += (speed - c.SwimSpeed) * blend;

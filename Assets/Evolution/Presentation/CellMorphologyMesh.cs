@@ -57,44 +57,51 @@ namespace Evolution.Presentation
     // Matches PulsePoint in CellMembrane.shader.
     public readonly struct MembraneDeformation
     {
-        readonly float phase, amplitude, pinch, taper, arc, shift;
+        readonly float phase, amplitude, pinch, taper, arc, shift, drive, turn, angle, rollAxis;
+        readonly bool rolls;
 
         // Taper and arc are given per unit of the resting mesh: width grows by taper * x, the axis moves by shift - arc * x * x.
-        public MembraneDeformation(float phase, float amplitude, float pinch, float taper = 0, float arc = 0, float shift = 0)
+        public MembraneDeformation(float phase, float amplitude, float pinch, float taper = 0, float arc = 0, float shift = 0,
+            float drive = 0, float turn = 0, float angle = 0, float rollAxis = 0, bool rolls = false)
         {
-            this.phase = phase;
-            this.amplitude = amplitude;
-            this.pinch = pinch;
-            this.taper = taper;
-            this.arc = arc;
-            this.shift = shift;
+            this.phase = phase; this.amplitude = amplitude; this.pinch = pinch;
+            this.taper = taper; this.arc = arc; this.shift = shift;
+            this.drive = drive; this.turn = turn; this.angle = angle; this.rollAxis = rollAxis; this.rolls = rolls;
         }
 
         public MorphologyPoint Apply(MorphologyPoint point)
         {
+            if (rolls) {
+                // A corkscrew turns about its own axis, so its windings travel along the body.
+                float sin = (float)Math.Sin(angle), cos = (float)Math.Cos(angle), y = point.Y - rollAxis;
+                point = new MorphologyPoint(point.X, rollAxis + y * cos - point.Z * sin, y * sin + point.Z * cos);
+            }
             float radial = 1;
             if (amplitude > 0) {
                 float horizontal = point.X * point.X + point.Z * point.Z;
                 float across = (float)Math.Sqrt(horizontal), x0 = across > .001f ? point.X / across : 1, z0 = across > .001f ? point.Z / across : 0;
                 float equator = horizontal / Math.Max(.000001f, horizontal + point.Y * point.Y);
-                // Each pseudopod wanders, grows and is drawn back at its own pace. Rates are whole
-                // multiples of 1/20, so they close when the phase wraps after twenty turns.
-                float reach = Pseudopod(x0, z0, .4f, .05f, 0) + Pseudopod(x0, z0, 2.1f, .10f, 2.3f)
-                    + Pseudopod(x0, z0, 3.7f, .05f, 4.1f) + Pseudopod(x0, z0, 5.2f, .10f, 5.4f);
-                radial += amplitude * equator * (reach - .30f);
+                // Two leading pseudopods take turns on the way ahead, and the one on the inner side of a turn reaches further.
+                // Rates are whole multiples of 1/20, so they close when the phase wraps after twenty turns.
+                float step = .5f + .5f * (float)Math.Sin(phase * .15f), lead = .3f + 2.2f * drive, rest = .55f - .35f * drive;
+                float reach = lead * step * (1 + .5f * turn) * Facing(x0, z0, angle + .38f + .9f * Math.Max(0, turn))
+                    + lead * (1 - step) * (1 - .5f * turn) * Facing(x0, z0, angle - .38f + .9f * Math.Min(0, turn))
+                    + rest * (.5f + .5f * (float)Math.Sin(phase * .05f + 1)) * Facing(x0, z0, 2.1f + .5f * (float)Math.Sin(phase * .05f))
+                    + rest * (.5f + .5f * (float)Math.Sin(phase * .10f + 4)) * Facing(x0, z0, 4.4f + .5f * (float)Math.Sin(phase * .05f + 2));
+                // The rear is drawn in after the body.
+                float behind = .5f - .5f * (x0 * (float)Math.Cos(angle) + z0 * (float)Math.Sin(angle));
+                radial += equator * (amplitude * (reach - .25f) - .20f * drive * behind * behind);
             }
             float waist = pinch > 0 ? 1 - pinch * (float)Math.Exp(-point.X * point.X * 64) : 1;
             float x = point.X * radial, wide = waist * (1 + taper * x);
             return new MorphologyPoint(x, point.Y * wide, point.Z * radial * wide + shift - arc * x * x);
         }
 
-        float Pseudopod(float x, float z, float direction, float rate, float offset)
+        static float Facing(float x, float z, float direction)
         {
-            float grown = .5f + .5f * (float)Math.Sin(phase * rate + offset);
-            float aim = direction + .5f * (float)Math.Sin(phase * .05f + 2 * offset);
-            float facing = .5f + .5f * (x * (float)Math.Cos(aim) + z * (float)Math.Sin(aim));
-            facing *= facing; facing *= facing;
-            return grown * facing * facing;
+            float facing = .5f + .5f * (x * (float)Math.Cos(direction) + z * (float)Math.Sin(direction));
+            facing *= facing; facing *= facing; facing *= facing;
+            return facing * facing;
         }
     }
 
@@ -178,6 +185,8 @@ namespace Evolution.Presentation
                 (offsetZ + radius * horizontal * width) * descriptor.Width * .5f);
         }
 
+        internal static float SpiralLift(MorphologyDescriptor descriptor) => .90f * descriptor.Bend * descriptor.Height * .5f;
+
         // Rings stand across the corkscrew centerline. Rings across the X axis would
         // flatten the steep parts of each turn into a ribbon.
         static MorphologyPoint SpiralSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
@@ -186,7 +195,7 @@ namespace Evolution.Presentation
             // Share of the polar range that rounds off each tip. The rest is spaced evenly along
             // the length so the middle turns receive the same resolution as the outer ones.
             const double Cap = 1 / 9d;
-            double lift = .90 * descriptor.Bend * descriptor.Height * .5;
+            double lift = SpiralLift(descriptor);
             double sway = 1.02 * descriptor.Bend * descriptor.Width * .5;
             // Keep the membrane thinner than the excursion of the centerline so
             // the three corkscrew turns remain visible in the full silhouette.
@@ -230,7 +239,7 @@ namespace Evolution.Presentation
         {
             float phase = (descriptor.Detail - .5f) * .28f;
             // The resting body is only uneven. MembraneDeformation adds the pseudopods that grow and retract.
-            float strength = .14f + descriptor.Protrusion * .28f;
+            float strength = .08f + descriptor.Protrusion * .16f;
             // Pseudopods spread sideways, where the world camera sees them, on broad bases
             // that end in blunt tips instead of spikes.
             return

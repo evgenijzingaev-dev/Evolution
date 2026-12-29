@@ -24,6 +24,8 @@ Shader "Evolution/CellMembrane"
             UNITY_DEFINE_INSTANCED_PROP(float4, _Cavity)
             // Taper, arc and shift of the body, then the length of its hairs. Their density is in _Interior.w.
             UNITY_DEFINE_INSTANCED_PROP(float4, _Shape)
+            // Thrust, steering, then the roll of a spiral or the way of an amoeba, and the roll axis or the length of a tail.
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Motion)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Attributes {
@@ -35,24 +37,32 @@ Shader "Evolution/CellMembrane"
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
+        static const float SpiralBody = 5;
+
         // Matches MembraneDeformation.Apply for picking and attachment sockets.
-        float Pseudopod(float phase, float2 side, float direction, float rate, float offset) {
-            float grown = .5 + .5 * sin(phase * rate + offset);
-            float aim = direction + .5 * sin(phase * .05 + 2 * offset);
-            float facing = .5 + .5 * dot(side, float2(cos(aim), sin(aim)));
-            facing *= facing; facing *= facing;
-            return grown * facing * facing;
+        float Facing(float2 side, float direction) {
+            float facing = .5 + .5 * dot(side, float2(cos(direction), sin(direction)));
+            facing *= facing; facing *= facing; facing *= facing;
+            return facing * facing;
         }
 
-        float3 PulsePoint(float3 p, float4 pulse, float4 shape) {
+        float3 PulsePoint(float3 p, float4 pulse, float4 shape, float4 motion) {
+            if (pulse.w == SpiralBody) {
+                float s = sin(motion.z), c = cos(motion.z), y = p.y - motion.w;
+                p.yz = float2(motion.w + y * c - p.z * s, y * s + p.z * c);
+            }
             float radial = 1;
             if (pulse.y > 0) {
-                float horizontal = dot(p.xz, p.xz);
+                float horizontal = dot(p.xz, p.xz), drive = motion.x, turn = motion.y;
                 float2 side = horizontal > .000001 ? p.xz / sqrt(horizontal) : float2(1, 0);
                 float equator = horizontal / max(.000001, dot(p, p));
-                float reach = Pseudopod(pulse.x, side, .4, .05, 0) + Pseudopod(pulse.x, side, 2.1, .10, 2.3)
-                    + Pseudopod(pulse.x, side, 3.7, .05, 4.1) + Pseudopod(pulse.x, side, 5.2, .10, 5.4);
-                radial += pulse.y * equator * (reach - .30);
+                float swing = .5 + .5 * sin(pulse.x * .15), lead = .3 + 2.2 * drive, rest = .55 - .35 * drive;
+                float reach = lead * swing * (1 + .5 * turn) * Facing(side, motion.z + .38 + .9 * max(0, turn))
+                    + lead * (1 - swing) * (1 - .5 * turn) * Facing(side, motion.z - .38 + .9 * min(0, turn))
+                    + rest * (.5 + .5 * sin(pulse.x * .05 + 1)) * Facing(side, 2.1 + .5 * sin(pulse.x * .05))
+                    + rest * (.5 + .5 * sin(pulse.x * .10 + 4)) * Facing(side, 4.4 + .5 * sin(pulse.x * .05 + 2));
+                float behind = .5 - .5 * dot(side, float2(cos(motion.z), sin(motion.z)));
+                radial += equator * (pulse.y * (reach - .25) - .20 * drive * behind * behind);
             }
             float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
             float x = p.x * radial, wide = pinch * (1 + shape.x * x);
@@ -66,12 +76,31 @@ Shader "Evolution/CellMembrane"
         }
 
         // Hair data: position from root to tip, phase, thickness, rank. Bodies have zero thickness.
-        float3 HairPoint(float3 p, float3 side, float3 bend, float3 reach, float4 hair, float4 pulse, float stretch, float density) {
-            float beat = sin(pulse.x + hair.y - hair.x * 1.4) + .35;
-            p += reach * (stretch - 1) + bend * (beat * .055 * stretch * hair.x * hair.x);
+        // The source is a point of the resting mesh, p is the same point on the moving body.
+        float3 HairPoint(float3 source, float3 p, float3 side, float3 bend, float3 reach, float4 hair, float4 pulse, float4 shape, float4 motion, float density) {
+            float drive = motion.x, turn = motion.y, s = hair.x, shown;
+            if (hair.w > 1.5) {
+                // A tail grows out of the rear pole along the bent axis. Waves run from its root to its tip:
+                // wider and faster under thrust, almost still at rest. In a turn it swings aside like a rudder.
+                float3 root = source - reach;
+                float along = reach.x * motion.w, size = (.025 + .125 * drive) * s * (1.7 - .7 * s);
+                p = PulsePoint(root, pulse, shape, motion);
+                p += float3(along, size * .4 * cos(pulse.x - s * 7.5),
+                    along * -2 * shape.y * root.x + size * sin(pulse.x - s * 7.5) + turn * .42 * s * s);
+                shown = 1;
+            } else {
+                // Cilia row: a quick stroke to the rear and a slow return, one row after another.
+                // In a turn the outer flank rows harder while the inner one backs water.
+                float inner = turn * clamp(source.z * 6, -1, 1);
+                float pull = (.2 + .8 * drive) * (1 - 1.6 * max(0, inner)) + .5 * max(0, -inner);
+                float beat = pulse.x + hair.y;
+                beat = sin(beat + .7 * sin(beat));
+                p += reach * (shape.w - 1) - bend * ((beat + .3) * pull * .095 * shape.w * s * s);
+                shown = step(hair.w, density);
+            }
             // Far away a hair would be thinner than a pixel and flicker, so it grows with distance.
             float away = distance(TransformObjectToWorld(p), GetCameraPositionWS());
-            return p + side * hair.z * clamp(away * .16, 1, 2.6) * step(hair.w, density);
+            return p + side * hair.z * clamp(away * .16, 1, 2.6) * shown;
         }
         ENDHLSL
 
@@ -101,18 +130,18 @@ Shader "Evolution/CellMembrane"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
                 float3 source = input.positionOS.xyz;
-                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape);
-                float3 p = PulsePoint(source, pulse, shape);
+                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape), motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
+                float3 p = PulsePoint(source, pulse, shape, motion);
                 float3 normal = input.normalOS;
-                if (pulse.y + pulse.z + abs(shape.x) + abs(shape.y) > .001) {
+                if (pulse.y + pulse.z + abs(shape.x) + abs(shape.y) + abs(motion.z) > .001) {
                     float3 tangent = normalize(cross(abs(normal.y) > .9 ? float3(1,0,0) : float3(0,1,0), normal));
                     float3 bitangent = cross(normal, tangent);
-                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse, shape) - p,
-                        PulsePoint(source + bitangent * .002, pulse, shape) - p));
+                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse, shape, motion) - p,
+                        PulsePoint(source + bitangent * .002, pulse, shape, motion) - p));
                 }
                 output.hair = input.hair.z > 0 ? 1 + input.hair.x : 0;
-                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
-                    shape.w, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
+                if (input.hair.z > 0) p = HairPoint(input.positionOS.xyz, p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
+                    shape, motion, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
                 output.positionOS = p;
                 output.positionWS = TransformObjectToWorld(p);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
@@ -330,10 +359,10 @@ Shader "Evolution/CellMembrane"
             float4 DepthVertex(Attributes input) : SV_POSITION {
                 UNITY_SETUP_INSTANCE_ID(input);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
-                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape);
-                float3 p = PulsePoint(input.positionOS.xyz, pulse, shape);
-                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
-                    shape.w, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
+                float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape), motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
+                float3 p = PulsePoint(input.positionOS.xyz, pulse, shape, motion);
+                if (input.hair.z > 0) p = HairPoint(input.positionOS.xyz, p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
+                    shape, motion, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
                 return TransformObjectToHClip(p);
             }
             half4 DepthFragment() : SV_Target { return 0; }

@@ -12,6 +12,7 @@ namespace Evolution.Presentation
         {
             // Point lies on the resting hair. The shader moves it along Side by its thickness and along Bend as it beats.
             // Reach leads from the root to Point: genes stretch it. Rank thins the coat out: a cell shows ranks below its density.
+            // A tail has the rank Tail and waves as a whole.
             public readonly MorphologyPoint Point, Side, Bend, Reach;
             // T runs from 0 at the root to 1 at the tip.
             public readonly float T, Phase, Thickness, Rank;
@@ -19,6 +20,7 @@ namespace Evolution.Presentation
             { Point = point; Side = side; Bend = bend; Reach = reach; T = t; Phase = phase; Thickness = thickness; Rank = rank; }
         }
 
+        public const float Tail = 2;
         const int Sides = 3;
         public readonly Vertex[] Vertices;
         public readonly int[] Triangles;
@@ -59,7 +61,7 @@ namespace Evolution.Presentation
                     var normal = Unit(Cross(across, axial));
                     var side = Unit(Cross(normal, axial));
                     // Neighbouring rows beat one after another, which reads as a wave along the body.
-                    float phase = polar * 5 + (cilia ? .3f * azimuth : azimuth * 2.3f);
+                    float phase = polar * (cilia ? 7 : 5) + (cilia ? .3f * azimuth : azimuth * 2.3f);
                     float reach = length * (cilia ? 1 : .8f + .3f * (float)Math.Cos(row * 3.7f + j * 2.9f));
                     double scattered = (row * 31 + j) * .6180339887;
                     float rank = (float)(scattered - Math.Floor(scattered));
@@ -83,7 +85,34 @@ namespace Evolution.Presentation
                     }
                 }
             }
+            if (CellMorphology.HasTail(descriptor.Family)) AddTail(descriptor, surface, detailed, vertices, triangles);
             return new HairMesh(vertices.ToArray(), triangles.ToArray());
+        }
+
+        // The flagellum pushes from the rear pole. It rests straight, and the shader sends waves along it.
+        static void AddTail(MorphologyDescriptor descriptor, MorphologyMesh surface, bool detailed, List<Vertex> vertices, List<int> triangles)
+        {
+            bool main = descriptor.Family == MorphologyFamily.Flagellate;
+            int segments = detailed ? 20 : 10, start = vertices.Count;
+            float length = main ? 1.15f : .85f, thickness = main ? .017f : .011f;
+            var pole = surface.SampleSurface((float)Math.PI, 0);
+            var root = new MorphologyPoint(pole.X + .03f, pole.Y, pole.Z);
+            var side = new MorphologyPoint(0, 0, 1);
+            for (int k = 0; k <= segments; k++) {
+                float t = k / (float)segments;
+                var reach = new MorphologyPoint(-length * t, 0, 0);
+                for (int s = 0; s < Sides; s++) {
+                    double angle = s * 2 * Math.PI / Sides;
+                    vertices.Add(new Vertex(Plus(root, reach, 1), new MorphologyPoint(0, (float)Math.Cos(angle), -(float)Math.Sin(angle)),
+                        side, reach, t, 0, thickness * (1 - .65f * t), Tail));
+                }
+                if (k == segments) continue;
+                for (int s = 0; s < Sides; s++) {
+                    int a = start + k * Sides + s, b = start + k * Sides + (s + 1) % Sides;
+                    triangles.Add(a); triangles.Add(b); triangles.Add(a + Sides);
+                    triangles.Add(b); triangles.Add(b + Sides); triangles.Add(a + Sides);
+                }
+            }
         }
 
         static MorphologyPoint Plus(MorphologyPoint a, MorphologyPoint b, float w)

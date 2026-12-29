@@ -9,18 +9,21 @@ namespace Evolution.Tests
     public sealed class CellMorphologyTests
     {
         [Test]
-        public void FlagellateRetainsItsFrontAppendageOnTheOverviewMesh()
+        public void SwimmersPushWithATailFromTheRearPoleAtEveryZoom()
         {
-            int overview = CellMorphology.FlagellumSegments(MorphologyFamily.Flagellate, false);
-            int microscope = CellMorphology.FlagellumSegments(MorphologyFamily.Flagellate, true);
-            Assert.That(overview, Is.GreaterThan(0).And.LessThan(microscope));
-            Assert.AreEqual(0, microscope % overview, "Overview samples should be a subset of the detailed curve.");
-            var body = CellMorphology.Describe(new Genome { Speed = 1.5f, Sensitivity = .6f });
-            var frontOverview = CellMorphology.Build(body, false).SampleSurface(0, 0);
-            var frontMicroscope = CellMorphology.Build(body, true).SampleSurface(0, 0);
-            Assert.Greater(frontOverview.X, 0);
-            Assert.AreEqual(frontMicroscope, frontOverview);
-            Assert.AreEqual(0, CellMorphology.FlagellumSegments(MorphologyFamily.Ciliate, false));
+            foreach (MorphologyFamily family in Enum.GetValues(typeof(MorphologyFamily)))
+                foreach (bool detailed in new[] { false, true }) {
+                    var descriptor = CellMorphology.DescribeVariant((int)family * 3);
+                    var surface = CellMorphology.Build(descriptor, detailed);
+                    int tail = 0;
+                    foreach (var vertex in HairMesh.Build(descriptor, surface, detailed).Vertices) {
+                        if (vertex.Rank != HairMesh.Tail) continue;
+                        tail++;
+                        if (vertex.T == 0) Assert.IsTrue(IsInterior(surface, vertex.Point), "The tail must grow out of the wall.");
+                        else if (vertex.T > .2f) Assert.Less(vertex.Point.X, surface.SampleSurface((float)Math.PI, 0).X, "The tail trails behind.");
+                    }
+                    Assert.AreEqual(CellMorphology.HasTail(family), tail > 0, family.ToString());
+                }
         }
 
         [TestCase(false)]
@@ -59,7 +62,7 @@ namespace Evolution.Tests
         }
 
         [Test]
-        public void OnlyCiliatesAndCloseRodsHaveHairs()
+        public void OnlyCiliatesAndCloseRodsHaveACoatOfHairs()
         {
             foreach (MorphologyFamily family in Enum.GetValues(typeof(MorphologyFamily)))
                 foreach (bool detailed in new[] { false, true }) {
@@ -109,7 +112,8 @@ namespace Evolution.Tests
             var shortest = new float[Directions]; var longest = new float[Directions];
             for (int i = 0; i < Directions; i++) shortest[i] = float.MaxValue;
             for (int moment = 0; moment < Moments; moment++) {
-                var deformation = new MembraneDeformation(moment * 40 * (float)Math.PI / Moments, .3f, 0);
+                var deformation = new MembraneDeformation(moment * 40 * (float)Math.PI / Moments, .3f, 0,
+                    drive: 1, angle: moment * .7f);
                 float least = float.MaxValue, most = 0;
                 for (int i = 0; i < Directions; i++) {
                     float angle = i * 2 * (float)Math.PI / Directions;
