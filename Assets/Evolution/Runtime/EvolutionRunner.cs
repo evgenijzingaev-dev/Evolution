@@ -103,6 +103,7 @@ namespace Evolution.Runtime
             StartMenu();
             StartMorphologyCapture();
             StartSoak();
+            StartInterfaceTour();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
         public void ResetWorld()
