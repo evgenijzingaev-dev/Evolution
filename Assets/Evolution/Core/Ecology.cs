@@ -22,7 +22,7 @@ namespace Evolution.Core
         }
         // The least Predation that hunts at all, and the trait distance at which relatives stop being kin.
         public const float HuntingThreshold = .12f, KinDistance = .25f;
-        public static float AttackCost(in Genome g) => .06f + .1f * g.Predation;
+        public static float AttackCost(in Genome g) => .03f + .1f * g.Predation;
         // Relatives are spared until their way of feeding has clearly diverged.
         static bool Kin(in Cell a, in Cell b) => a.LineageId == b.LineageId
             && Math.Abs(a.Genes.Predation - b.Genes.Predation) + Math.Abs(a.Genes.Photosynthesis - b.Genes.Photosynthesis)
@@ -56,11 +56,11 @@ namespace Evolution.Core
             hunter.Energy -= AttackCost(hunter.Genes) * dt;
             float power = Attack(hunter) / (prey.Genes.Size * (1 + Defense(prey, protection)));
             float escape = 1 / (1 + Math.Max(0, Mobility(prey.Genes) - Mobility(hunter.Genes)));
-            float damage = Math.Max(0, power - .12f) * escape * 1.5f * dt;
+            float damage = Math.Max(0, power - .12f) * escape * 2 * dt;
             prey.Integrity = Math.Max(0, prey.Integrity - damage);
             if (damage == 0) return false;
-            float raw = Math.Min(Math.Max(0, prey.Energy), damage * 8);
-            float assimilation = .6f + .35f * hunter.Genes.Predation;
+            float raw = Math.Min(Math.Max(0, prey.Energy), damage * 14);
+            float assimilation = .65f + .3f * hunter.Genes.Predation;
             float eaten = Math.Min(raw, Math.Max(0, Biology.Capacity(hunter.Genes) - hunter.Energy) / assimilation);
             prey.Energy -= raw; hunter.Energy += eaten * assimilation; remains += raw - eaten;
             if (prey.Integrity > 0 && prey.Energy > 0) return false;
