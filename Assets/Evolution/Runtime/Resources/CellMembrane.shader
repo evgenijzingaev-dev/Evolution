@@ -100,6 +100,7 @@ Shader "Evolution/CellMembrane"
             static const float SpiralFamily = 5;
             static const float DiatomFamily = 6;
             static const float CoccusFamily = 7;
+            static const float BridgeFamily = 8;
 
             // Integrate an ellipsoid on the viewing ray starting at the near membrane.
             // These structures are contained in the cytoplasm and never issue a draw or write depth.
@@ -230,7 +231,7 @@ Shader "Evolution/CellMembrane"
                 half clarity = family == DiatomFamily ? .55h : .95h - .30h * anatomy.z;
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
-                albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
+                if (family < BridgeFamily) albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));

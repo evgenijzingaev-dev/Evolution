@@ -25,6 +25,26 @@ namespace Evolution.Runtime
             // Includes inherited axial growth plus the largest animated division stretch.
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4.2f); return mesh;
         }
+        // A neck of living tissue between two cells: wide where it leaves each body, narrow in the middle.
+        // Unit length along X. The open ends stay hidden inside the bodies.
+        public static Mesh Bridge(int rings = 8, int sides = 10)
+        {
+            var vertices = new List<Vector3>(); var triangles = new List<int>();
+            for (int i = 0; i <= rings; i++) {
+                float x = i / (float)rings - .5f, radius = .5f * (.42f + .58f * 4 * x * x);
+                for (int j = 0; j < sides; j++) {
+                    float angle = 2 * Mathf.PI * j / sides;
+                    vertices.Add(new Vector3(x, radius * Mathf.Cos(angle), radius * Mathf.Sin(angle)));
+                    if (i == rings) continue;
+                    int a = i * sides + j, b = i * sides + (j + 1) % sides;
+                    triangles.Add(a); triangles.Add(b); triangles.Add(a + sides);
+                    triangles.Add(b); triangles.Add(b + sides); triangles.Add(a + sides);
+                }
+            }
+            var mesh = new Mesh { name = "Tissue bridge" };
+            mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            return mesh;
+        }
         public static Mesh Habitat()
         {
             var mesh = new Mesh { name = "Continuous habitat tile" };

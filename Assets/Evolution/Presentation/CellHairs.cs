@@ -42,10 +42,12 @@ namespace Evolution.Presentation
             float margin = cilia ? .16f : .34f;
             for (int row = 0; row < rows; row++) {
                 float polar = margin + ((float)Math.PI - 2 * margin) * row / (rows - 1);
-                for (int j = 0; j < around; j++) {
+                // Rings shrink toward the tips, so they carry fewer hairs there instead of a dense brush.
+                int ring = detailed ? Math.Max(5, (int)Math.Round(around * Math.Pow(Math.Sin(polar), .8))) : around;
+                for (int j = 0; j < ring; j++) {
                     // Alternate rows interleave. The overview keeps only the outline fringe on both flanks.
-                    float shift = detailed ? (float)Math.PI / around * (row % 2) : row % 2 == 0 ? .16f : -.16f;
-                    float azimuth = (float)Math.PI * 2 / around * j + shift + (float)Math.PI * .5f;
+                    float shift = detailed ? (float)Math.PI / ring * (row % 2) : row % 2 == 0 ? .16f : -.16f;
+                    float azimuth = (float)Math.PI * 2 / ring * j + shift + (float)Math.PI * .5f;
                     // Pili are irregular, while cilia stand in even rows.
                     float uneven = cilia ? 0 : .22f * (float)Math.Sin(row * 7.3f + j * 4.1f);
                     var root = surface.SampleSurface(polar + uneven, azimuth);
