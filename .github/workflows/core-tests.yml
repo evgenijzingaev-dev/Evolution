@@ -15,7 +15,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Test actual Unity core sources (no Unity Editor)
-        run: dotnet test Tools/CoreTests/CoreTests.csproj --configuration Release --nologo
+        run: bash Tools/ci/run_core_tests.sh
       - name: Check UI text comes from localization catalog
         run: python3 Tools/check_localization.py
       - name: Check studio subagent definitions

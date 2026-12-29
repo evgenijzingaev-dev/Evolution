@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main, migration/godot-reference, codex/unity-cell-resource-cycle, codex/multicellular-life-stage2]
+  schedule:
+    - cron: "0 3 * * 1" # Weekly full run with captures for the report.
   workflow_dispatch:
     inputs:
       windows_package:
@@ -16,29 +18,75 @@ on:
 permissions:
   contents: read
 
+# After a merge, only the newest waiting main commit is tested; a running one finishes.
+concurrency:
+  group: unity-editor-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
+
 # Serialize license use across runs as well as within a run. Do not interrupt activation.
 
 jobs:
+  plan:
+    name: Reuse a green result for identical content
+    # Pull requests are merged on the fast core tests. Unity runs after the merge, on main.
+    # The unity-editor-ci label opts one pull request in to Unity before its merge.
+    # Fork PRs and Dependabot do not receive account secrets. Never use pull_request_target.
+    if: >-
+      !inputs.windows_package && github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'unity-editor-ci')) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      marker: ${{ steps.plan.outputs.marker }}
+      capture: ${{ steps.plan.outputs.capture }}
+      capture_marker: ${{ steps.plan.outputs.capture_marker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the planner
+        run: python3 -B Tools/ci/test_unity_plan.py
+      - name: Look for a full green run of the same Unity inputs
+        id: plan
+        run: python3 -B Tools/ci/unity_plan.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   unity:
     # Only jobs that use Unity enter the license queue. Skipped draft checks
     # must not replace a pending Visual Preview run in GitHub concurrency.
     concurrency:
       group: evolution-unity-personal
       cancel-in-progress: false
+      queue: max # Other branches wait their turn instead of cancelling each other.
     name: Compile, Edit Mode, Play Mode, Linux build
-    # Drafts normally run the fast core workflow. A maintainer may explicitly opt in
-    # to Unity Editor validation with the unity-editor-ci label without marking a PR ready.
-    # Fork PRs and Dependabot do not receive account secrets. Never use pull_request_target.
-    if: >-
-      !inputs.windows_package && github.actor != 'dependabot[bot]' &&
-      (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'unity-editor-ci')) &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    outputs:
+      build_supported: ${{ steps.images.outputs.build_supported }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Stop if a newer commit replaced this one while it waited
+        if: github.event_name == 'pull_request'
+        env:
+          REF: refs/pull/${{ github.event.pull_request.number }}/head
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          latest=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$REF" | cut -f1)
+          if [[ -n "$latest" && "$latest" != "$SHA" ]]; then
+            echo "::error::Outdated: $REF is now $latest. Unity was not run for $SHA; see the run of the newer commit."
+            exit 1
+          fi
 
       - name: Check Personal activation secrets
         env:
@@ -89,6 +137,9 @@ jobs:
           buildMethod: Evolution.Editor.ContinuousIntegration.ValidateCompilation
           versioning: None
           dockerShmSize: 1025m
+
+      - name: Run Unity tests without unused coverage instrumentation
+        run: bash Tools/ci/disable_test_coverage.sh "$RUNNER_WORKSPACE/../_actions/game-ci/unity-test-runner/fa6ced25861c16ef56187828c43f76d00df43a23/dist/platforms/ubuntu/run_tests.sh"
 
       - name: Edit Mode tests in Unity Editor
         id: editmode
@@ -141,26 +192,8 @@ jobs:
           versioning: None
           allowDirtyBuild: true # PrototypeSetup generates URP assets in this disposable checkout.
           dockerShmSize: 1025m
-          dockerCpuLimit: 2
-          customParameters: -job-worker-count 2
-
-      - name: Render Linux player smoke captures
-        if: ${{ success() && steps.images.outputs.build_supported == 'true' }}
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick mesa-utils libgl1-mesa-dri libgl1 libxcursor1 libxrandr2 libxinerama1 libxi6 libasound2t64 ffmpeg
-          bash Tools/ci/capture_player.sh
-        env:
-          EVOLUTION_PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Upload rendered player captures
-        if: ${{ !cancelled() && steps.images.outputs.build_supported == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: evolution-player-captures
-          path: artifacts/visual/
-          if-no-files-found: warn
-          retention-days: 7
+          dockerCpuLimit: 4
+          customParameters: -job-worker-count 4
 
       - name: Explain unavailable build image
         if: ${{ success() && steps.images.outputs.build_supported == 'false' }}
@@ -194,6 +227,63 @@ jobs:
           free -h
           sudo dmesg | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 20 || true
 
+  capture:
+    # The built player needs no Unity license, so it does not hold the license queue.
+    name: Render the built Linux player
+    # Skipped when nothing that shapes the picture changed since the last captures.
+    needs: [plan, unity]
+    if: needs.plan.outputs.capture == 'true' && needs.unity.outputs.build_supported == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: evolution-linux-il2cpp
+          path: build/StandaloneLinux64/
+      - name: Render Linux player smoke captures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick mesa-utils libgl1-mesa-dri libgl1 libxcursor1 libxrandr2 libxinerama1 libxi6 libasound2t64 ffmpeg
+          bash Tools/ci/capture_player.sh
+        env:
+          EVOLUTION_PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Upload rendered player captures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: evolution-player-captures
+          path: artifacts/visual/
+          if-no-files-found: warn
+          retention-days: 14
+      - run: echo "$GITHUB_RUN_ID" > captured.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.capture_marker }}
+          path: captured.txt
+          overwrite: true
+          retention-days: 90
+
+  verified:
+    # Tests and the IL2CPP build passed; captures passed or were not needed.
+    name: Record the fully verified content
+    needs: [plan, unity, capture]
+    if: >-
+      !cancelled() && needs.unity.result == 'success' && needs.unity.outputs.build_supported == 'true' &&
+      (needs.capture.result == 'success' || needs.plan.outputs.capture != 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_RUN_ID" > verified.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.plan.outputs.marker }}
+          path: verified.txt
+          overwrite: true
+          retention-days: 14
+
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows_package
     name: Package Evolution for Windows x64
@@ -202,6 +292,7 @@ jobs:
     concurrency:
       group: evolution-unity-personal
       cancel-in-progress: false
+      queue: max # Other branches wait their turn instead of cancelling each other.
     steps:
       - uses: actions/checkout@v4
         with:

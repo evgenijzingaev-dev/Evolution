@@ -12,29 +12,34 @@ echo 'Disk space before cleanup:'
 df -h / "$GITHUB_WORKSPACE" "$docker_root"
 available_before=$(df -PB1 "$docker_root" | awk 'NR == 2 {print $4}')
 
-# Fixed SDK paths only. Unity's SDK/toolchain lives inside its Docker image.
-# .NET tests run in a separate, unchanged job on a separate VM.
-# Keep Docker, Git, system Python, Node used by Actions, runner tools and workspace.
-unused_sdks=(
-  /usr/local/lib/android
-  /usr/share/dotnet
-  /usr/share/swift
-  /usr/local/.ghcup
-  /opt/ghc
-  /opt/hostedtoolcache/CodeQL
-  /usr/local/share/powershell
-)
-sudo rm -rf --one-file-system -- "${unused_sdks[@]}"
-sudo apt-get clean
+gib=$((1024 * 1024 * 1024))
+if (( available_before >= 60 * gib )); then
+  # Deleting SDKs takes about two minutes and is pointless with this much free space.
+  echo 'At least 60 GiB already available; SDK cleanup skipped.'
+else
+  # Fixed SDK paths only. Unity's SDK/toolchain lives inside its Docker image.
+  # .NET tests run in a separate, unchanged job on a separate VM.
+  # Keep Docker, Git, system Python, Node used by Actions, runner tools and workspace.
+  unused_sdks=(
+    /usr/local/lib/android
+    /usr/share/dotnet
+    /usr/share/swift
+    /usr/local/.ghcup
+    /opt/ghc
+    /opt/hostedtoolcache/CodeQL
+    /usr/local/share/powershell
+  )
+  sudo rm -rf --one-file-system -- "${unused_sdks[@]}"
+  sudo apt-get clean
 
-# This runs before the first Unity pull. Never prune volumes or active containers.
-docker image prune --all --force
-docker builder prune --all --force
+  # This runs before the first Unity pull. Never prune volumes or active containers.
+  docker image prune --all --force
+  docker builder prune --all --force
+fi
 
 echo 'Disk space after cleanup:'
 df -h / "$GITHUB_WORKSPACE" "$docker_root"
 available_after=$(df -PB1 "$docker_root" | awk 'NR == 2 {print $4}')
-gib=$((1024 * 1024 * 1024))
 minimum_bytes=$((30 * gib))
 {
   echo '### Unity runner disk space'
