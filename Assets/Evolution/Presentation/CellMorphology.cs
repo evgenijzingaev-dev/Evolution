@@ -3,8 +3,6 @@ using Evolution.Core;
 
 namespace Evolution.Presentation
 {
-    public enum MorphologyFamily { Amoeba, Ciliate, Flagellate, Rod, CurvedRod, Spiral, Diatom, Coccus }
-
     public readonly struct MorphologyPoint
     {
         public readonly float X, Y, Z;
@@ -57,16 +55,13 @@ namespace Evolution.Presentation
 
         public static MorphologyDescriptor Describe(Genome genes)
         {
-            var family = FamilyOf(genes);
+            var shape = CellShape.Of(genes);
             float speed = Unit((genes.Speed - .6f) / 1.2f);
             float uptake = Unit((genes.Uptake - .65f) / 1.05f);
-            float membrane = Unit(genes.Membrane);
             float sensitivity = Unit(genes.Sensitivity);
             float organic = Unit(genes.OrganicSpecialization);
             float detail = Unit(.30f * sensitivity + .28f * organic + .22f * uptake + .20f * speed);
-            Dimensions(family, out float length, out float height, out float width);
-            return Descriptor(family, length * (.91f + .18f * speed), height * (.90f + .20f * membrane),
-                width * (.88f + .24f * uptake), detail);
+            return Descriptor(shape.Family, shape.Length, shape.Height, shape.Width, detail);
         }
 
         public static int Variant(MorphologyDescriptor descriptor)
@@ -80,22 +75,8 @@ namespace Evolution.Presentation
             if (variant < 0 || variant >= VariantCount) throw new ArgumentOutOfRangeException(nameof(variant));
             var family = (MorphologyFamily)(variant / VariantsPerFamily);
             float detail = (variant % VariantsPerFamily + .5f) / VariantsPerFamily;
-            Dimensions(family, out float length, out float height, out float width);
+            CellShape.Dimensions(family, out float length, out float height, out float width);
             return Descriptor(family, length, height, width, detail);
-        }
-
-        static MorphologyFamily FamilyOf(Genome g)
-        {
-            if (g.Membrane >= .69f && (g.Photosynthesis >= .37f || g.Membrane >= .88f)) return MorphologyFamily.Diatom;
-            if (g.Speed >= 1.2f && (g.Sensitivity >= .56f || g.Predation >= .43f)) return MorphologyFamily.Flagellate;
-            if (g.Uptake >= 1.04f && g.Sensitivity >= .42f && g.Speed >= .83f) return MorphologyFamily.Ciliate;
-            if (g.Speed <= .96f && g.Membrane < .62f && g.Uptake >= .9f
-                && (g.OrganicSpecialization >= .45f || g.Adhesion >= .60f)) return MorphologyFamily.Amoeba;
-            if (g.Speed <= .94f && g.Uptake < 1.05f
-                && (g.Adhesion >= .48f || g.Sensitivity <= .34f)) return MorphologyFamily.Coccus;
-            if (g.Speed >= 1.18f && (g.Sensitivity >= .34f || g.OrganicSpecialization >= .66f)) return MorphologyFamily.Spiral;
-            if (g.Speed >= .99f && (g.Sensitivity >= .46f || g.OrganicSpecialization >= .54f)) return MorphologyFamily.CurvedRod;
-            return MorphologyFamily.Rod;
         }
 
         static MorphologyDescriptor Descriptor(MorphologyFamily family, float length, float height, float width, float detail)
@@ -103,20 +84,6 @@ namespace Evolution.Presentation
             float protrusion = .12f + .25f * detail;
             float bend = .65f + .46f * detail;
             return new MorphologyDescriptor(family, length, height, width, detail, protrusion, bend);
-        }
-
-        static void Dimensions(MorphologyFamily family, out float length, out float height, out float width)
-        {
-            switch (family) {
-                case MorphologyFamily.Amoeba: length = 1.02f; height = .57f; width = .94f; break;
-                case MorphologyFamily.Ciliate: length = 1.82f; height = .61f; width = .82f; break;
-                case MorphologyFamily.Flagellate: length = 1.66f; height = .58f; width = .68f; break;
-                case MorphologyFamily.Rod: length = 1.7f; height = .47f; width = .49f; break;
-                case MorphologyFamily.CurvedRod: length = 1.62f; height = .46f; width = .61f; break;
-                case MorphologyFamily.Spiral: length = 1.96f; height = .34f; width = .39f; break;
-                case MorphologyFamily.Diatom: length = 1.61f; height = .43f; width = .85f; break;
-                default: length = .98f; height = .91f; width = .98f; break;
-            }
         }
 
         static float Unit(float value) => Math.Max(0, Math.Min(1, value));

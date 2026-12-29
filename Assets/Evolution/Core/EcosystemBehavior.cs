@@ -81,14 +81,14 @@ namespace Evolution.Core
             for (int n = 0; n < Count; n++) {
                 int i = (int)((n + Tick) % Count);
                 if ((IsPlayerOrganism(cells[i]) && !cells[i].Attacking) || cells[i].Consumed || cells[i].Age >= config.MaxAge || cells[i].Genes.Predation <= .2f) continue;
-                float reach = .32f * (cells[i].Genes.Size + 2); int target = -1; float nearest = reach * reach;
+                float reach = colonies.TouchReach(cells[i].Genes); int target = -1; float nearest = reach * reach;
                 var query = ecologyIndex.Nearby(cells[i], reach);
                 while (query.Next(out int j)) {
                     if (!Ecology.CanHunt(cells[i], cells[j]) || cells[j].Age >= config.MaxAge) continue;
                     float dx = Observation.PeriodicDelta(cells[i].X - cells[j].X, config.WorldSize);
                     float dz = Observation.PeriodicDelta(cells[i].Z - cells[j].Z, config.WorldSize);
-                    float d2 = dx * dx + dz * dz, contact = .32f * (cells[i].Genes.Size + cells[j].Genes.Size);
-                    if (d2 < nearest && d2 <= contact * contact) { nearest = d2; target = j; }
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 < nearest && colonies.Biting(cells, i, j, config.WorldSize)) { nearest = d2; target = j; }
                 }
                 if (target < 0 || cells[i].Energy >= Biology.Capacity(cells[i].Genes) * .97f) continue;
                 float before = cells[i].Energy, victimBefore = cells[target].Energy;

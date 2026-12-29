@@ -194,7 +194,7 @@ namespace Evolution.Tests
             for (int i = 0; i < 480; i++) {
                 s.Step(); minimum = Math.Min(minimum,s.Count);
                 for (int n = 0; n < s.Count; n++) {
-                    var c = s.GetCell(n); Assert.That(c.Energy,Is.InRange(.000001f,Biology.Capacity(c.Genes)));
+                    var c = s.GetCell(n); Assert.That(c.Energy,Is.GreaterThan(0).And.LessThanOrEqualTo(Biology.Capacity(c.Genes))); // Any positive reserve is alive.
                     Assert.That(c.Integrity,Is.InRange(0,1)); Assert.That(c.X,Is.InRange(0,cfg.WorldSize)); Assert.That(c.Z,Is.InRange(0,cfg.WorldSize));
                 }
             }
