@@ -69,8 +69,10 @@ namespace Evolution.Core
             nx /= distance; nz /= distance;
             return gap;
         }
-        // Bodies are solid, so feeding on prey and adhesion act through touching membranes.
+        // Bodies are solid, so adhesion reaches a little beyond the membrane.
         public static float TouchGap(Genome a, Genome b) => .05f * (a.Size + b.Size);
+        // A bite needs real contact. A longer reach makes hunting noticeably easier: .05 nearly doubled predation.
+        public static float BiteGap(Genome a, Genome b) => .002f * (a.Size + b.Size);
         static float Clamp(float x) => Math.Max(-1, Math.Min(1, x));
     }
 
@@ -103,6 +105,8 @@ namespace Evolution.Core
             Delta(cells[i].X - cells[j].X, world), Delta(cells[i].Z - cells[j].Z, world), out _, out _);
         public bool Touching(Cell[] cells, int i, int j, float world) =>
             Gap(cells, i, j, world) <= CellBody.TouchGap(cells[i].Genes, cells[j].Genes);
+        public bool Biting(Cell[] cells, int i, int j, float world) =>
+            Gap(cells, i, j, world) <= CellBody.BiteGap(cells[i].Genes, cells[j].Genes);
         // Centres further apart than this cannot touch. No body in the world is longer than the largest one,
         // and .2 covers the touch distance of the two biggest possible cells.
         public float TouchReach(Genome g) => CellBody.AdultExtent(g) + LargestExtent + .2f;

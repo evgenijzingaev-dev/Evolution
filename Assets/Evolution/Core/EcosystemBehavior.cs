@@ -88,7 +88,7 @@ namespace Evolution.Core
                     float dx = Observation.PeriodicDelta(cells[i].X - cells[j].X, config.WorldSize);
                     float dz = Observation.PeriodicDelta(cells[i].Z - cells[j].Z, config.WorldSize);
                     float d2 = dx * dx + dz * dz;
-                    if (d2 < nearest && colonies.Touching(cells, i, j, config.WorldSize)) { nearest = d2; target = j; }
+                    if (d2 < nearest && colonies.Biting(cells, i, j, config.WorldSize)) { nearest = d2; target = j; }
                 }
                 if (target < 0 || cells[i].Energy >= Biology.Capacity(cells[i].Genes) * .97f) continue;
                 float before = cells[i].Energy, victimBefore = cells[target].Energy;
