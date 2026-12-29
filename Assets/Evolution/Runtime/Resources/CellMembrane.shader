@@ -25,6 +25,8 @@ Shader "Evolution/CellMembrane"
         struct Attributes {
             float4 positionOS : POSITION;
             float3 normalOS : NORMAL;
+            float4 bendOS : TANGENT;
+            float4 hair : TEXCOORD0;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -39,6 +41,15 @@ Shader "Evolution/CellMembrane"
             }
             float pinch = pulse.z > 0 ? 1 - pulse.z * exp(-p.x * p.x * 64) : 1;
             return p * float3(radial, pinch, radial * pinch);
+        }
+
+        // Hair data: position from root to tip, phase, thickness. Bodies have zero thickness.
+        float3 HairPoint(float3 p, float3 side, float3 bend, float4 hair, float4 pulse) {
+            float beat = sin(pulse.x + hair.y - hair.x * 1.4) + .35;
+            p += bend * (beat * .055 * hair.x * hair.x);
+            // Far away a hair would be thinner than a pixel and flicker, so it grows with distance.
+            float away = distance(TransformObjectToWorld(p), GetCameraPositionWS());
+            return p + side * hair.z * clamp(away * .16, 1, 2.6);
         }
         ENDHLSL
 
@@ -58,6 +69,7 @@ Shader "Evolution/CellMembrane"
                 float3 normalWS : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
                 float3 positionOS : TEXCOORD2;
+                float hair : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -75,6 +87,8 @@ Shader "Evolution/CellMembrane"
                     normal = normalize(cross(PulsePoint(source + tangent * .002, pulse) - p,
                         PulsePoint(source + bitangent * .002, pulse) - p));
                 }
+                output.hair = input.hair.z > 0 ? 1 + input.hair.x : 0;
+                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.hair, pulse);
                 output.positionOS = p;
                 output.positionWS = TransformObjectToWorld(p);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
@@ -167,6 +181,12 @@ Shader "Evolution/CellMembrane"
                 half3 eye = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half edge = 1 - saturate(dot(n, eye));
                 half grain = SAMPLE_TEXTURE2D(_MicroTex, sampler_MicroTex, p.xz * .8 + p.y * float2(.28,.35)).r;
+                if (input.hair > .5) {
+                    // Hairs are clear threads: lit evenly, and fading into the water at the tip.
+                    half3 thread = lerp(tint * .92 + .10, tint * .62 + half3(.05,.12,.13), saturate(input.hair - 1));
+                    half4 glow = CellLighting(input.positionWS, normalize(eye + half3(0,.8,0)), thread * .80, .10, .10);
+                    return half4(OceanFog(glow.rgb, input.positionWS), 1);
+                }
                 half3 albedo = tint * (.90 + .14 * grain);
                 // Each family has its own surface signature; avoid one generic membrane material.
                 if (family == 0) {
@@ -254,7 +274,10 @@ Shader "Evolution/CellMembrane"
 
             float4 DepthVertex(Attributes input) : SV_POSITION {
                 UNITY_SETUP_INSTANCE_ID(input);
-                return TransformObjectToHClip(PulsePoint(input.positionOS.xyz, UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse)));
+                float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
+                float3 p = PulsePoint(input.positionOS.xyz, pulse);
+                if (input.hair.z > 0) p = HairPoint(p, input.normalOS, input.bendOS.xyz, input.hair, pulse);
+                return TransformObjectToHClip(p);
             }
             half4 DepthFragment() : SV_Target { return 0; }
             ENDHLSL
