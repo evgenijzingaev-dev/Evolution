@@ -50,6 +50,7 @@ namespace Evolution.Runtime
             treeEverybody = true; yield return Photograph(folder, "ui-08-tree-everybody");
             treeOpen = false;
             hint = 0; yield return Photograph(folder, "ui-09-hint");
+            StartCinema(); yield return new WaitForSecondsRealtime(4); yield return Photograph(folder, "ui-10-cinema"); StopCinema();
             Debug.Log("EVOLUTION_INTERFACE_TOUR_FINISHED errors=" + soakErrors);
             Application.Quit(soakErrors == 0 ? 0 : 1);
         }

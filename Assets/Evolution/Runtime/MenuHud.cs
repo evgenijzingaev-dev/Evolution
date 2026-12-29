@@ -17,7 +17,7 @@ namespace Evolution.Runtime
         bool ShowHint => hint < HintKeys.Length && !DirectControl;
         Rect HintPanel => new Rect(UiWidth * .5f - 300, BottomPanel.y - 118, 600, 106);
         Rect BannerPanel => new Rect(UiWidth * .5f - 260, TopPanel.yMax + 14, 520, 132);
-        bool OverMessages(Vector2 point) => treeOpen || ShowHint && HintPanel.Contains(point) || ShowBanner && BannerPanel.Contains(point);
+        bool OverMessages(Vector2 point) => treeOpen || cinemaOn || ShowHint && HintPanel.Contains(point) || ShowBanner && BannerPanel.Contains(point);
         void StartMenu()
         {
             if (!savesOn) return;
