@@ -29,7 +29,12 @@ namespace Evolution.Tests
             CollectionAssert.AreEqual(StarterPopulation.Create(config, 7), StarterPopulation.Create(config, 7));
         }
 
-        [TestCase(42u)] [TestCase(7u)] [TestCase(3u)]
+        [TestCase(42u)]
+#if !UNITY_5_3_OR_NEWER
+        // Pure C#: the core run covers every seed before each merge. One full life is
+        // enough to check the same code on Unity's runtime, where it is much slower.
+        [TestCase(7u)] [TestCase(3u)]
+#endif
         public void LivesTenMinutesWithoutHelp(uint seed)
         {
             // The game's food density on a quarter of its area, so that ten minutes stay a short test.

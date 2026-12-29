@@ -19,7 +19,10 @@ EVOLUTION_BUILD_COMMIT=$(git rev-parse HEAD)
 EVOLUTION_BUILD_TREE=$(git rev-parse 'HEAD^{tree}')
 export EVOLUTION_BUILD_COMMIT EVOLUTION_BUILD_TREE
 # Render the current live world and both camera views from the built player.
-bash Tools/ci/capture_morphology.sh "$EVOLUTION_CAPTURE_PLAYER" "$PWD/artifacts/visual/morphology"
+# CI passes "false" when nothing visual changed; the input check below always runs.
+if [[ "${EVOLUTION_CAPTURE_MORPHOLOGY:-true}" != false ]]; then
+  bash Tools/ci/capture_morphology.sh "$EVOLUTION_CAPTURE_PLAYER" "$PWD/artifacts/visual/morphology"
+fi
 xvfb-run -a -s '-screen 0 2560x1440x24 +extension GLX' bash <<'CAPTURE'
 set -euo pipefail
 export LIBGL_ALWAYS_SOFTWARE=1
