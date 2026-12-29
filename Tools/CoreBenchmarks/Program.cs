@@ -2,6 +2,19 @@ using System;
 using System.Diagnostics;
 using Evolution.Core;
 
+// The world a player actually opens: one species, then growth up to the cell limit.
+// x10 speed needs 200 steps per second.
+if (Array.IndexOf(args, "--sandbox") >= 0) {
+    var cfg = new SimulationConfig { Ecosystem = true, OceanZones = true, NaturalEvents = true, WorldSize = 120, GridSize = 96 };
+    var sim = new Simulation(cfg, 42, StarterPopulation.Create(cfg, 42));
+    for (int minute = 1; minute <= 4; minute++) {
+        var timer = Stopwatch.StartNew();
+        for (int i = 0; i < 1200; i++) sim.Step();
+        Console.WriteLine($"sandbox minute={minute} cells={sim.Count} steps_per_second={1200 / timer.Elapsed.TotalSeconds:F0} seed=42");
+    }
+    return;
+}
+
 // A short stage E workload, separate from the older throughput/stress scenarios below.
 if (Array.IndexOf(args, "--stage-e") >= 0) {
     foreach (int count in new[] { 1440, 4096 }) {

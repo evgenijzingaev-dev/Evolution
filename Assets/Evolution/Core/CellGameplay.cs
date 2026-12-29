@@ -35,16 +35,16 @@ namespace Evolution.Core
             c.VelocityZ += (vz - c.VelocityZ) * blend;
             c.X += c.VelocityX * dt; c.Z += c.VelocityZ * dt;
         }
-        public static float SwimmingCost(Cell c) => .07f * c.SwimSpeed * c.SwimSpeed * c.Genes.Size * (1 - .3f * c.Genes.EnergyEfficiency);
-        public static float TurningCost(Cell c) => .025f * Math.Abs(c.AngularVelocity) * c.Genes.Size * (1 - .3f * c.Genes.EnergyEfficiency);
-        public static float Cost(Cell c) => (SwimmingCost(c) + TurningCost(c)) * (c.Boosting ? 1.8f : 1);
+        public static float SwimmingCost(in Cell c) => .07f * c.SwimSpeed * c.SwimSpeed * c.Genes.Size * (1 - .3f * c.Genes.EnergyEfficiency);
+        public static float TurningCost(in Cell c) => .025f * Math.Abs(c.AngularVelocity) * c.Genes.Size * (1 - .3f * c.Genes.EnergyEfficiency);
+        public static float Cost(in Cell c) => (SwimmingCost(c) + TurningCost(c)) * (c.Boosting ? 1.8f : 1);
     }
     public sealed partial class Simulation
     {
         bool attackHeld, boostHeld, defenseHeld;
         Cell playerAnchor;
         bool hasPlayer;
-        bool IsPlayerOrganism(Cell c) => hasPlayer && Observation.SameOrganism(playerAnchor, c);
+        bool IsPlayerOrganism(in Cell c) => hasPlayer && Observation.SameOrganism(playerAnchor, c);
         public void SetControlActions(bool attack, bool boost, bool defend)
         { attackHeld = attack; boostHeld = boost; defenseHeld = defend; }
         public ActionBlock ActionStatus(CellAction action)
@@ -76,7 +76,7 @@ namespace Evolution.Core
                 cells[i].Attacking = player && attack && cells[i].Genes.Predation > .2f;
             }
         }
-        public void LocalFood(Cell c, out float substrate, out float organic)
+        public void LocalFood(in Cell c, out float substrate, out float organic)
         { int tile = TileAt(Wrap(c.X), Wrap(c.Z)); substrate = nutrients[tile]; organic = organicEnergy[tile]; }
     }
 }

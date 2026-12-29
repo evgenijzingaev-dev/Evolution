@@ -125,7 +125,8 @@ namespace Evolution.Tests
         public void ClosedWorldBirthDeathAndRecyclingNeverCreateEnergy(uint seed)
         {
             // Bodies are solid: the world must have physical room for offspring. Tile stocks do not depend on its size.
-            var cfg = new SimulationConfig { Capacity = 128, InitialPopulation = 6, GridSize = 2, WorldSize = 3,
+            // In a cramped world one seed in six passes without a single birth, only by chance.
+            var cfg = new SimulationConfig { Capacity = 128, InitialPopulation = 6, GridSize = 2, WorldSize = 8,
                 InitialNutrients = 8, InitialOrganicEnergy = 12, NutrientRegeneration = 0,
                 MaxAge = 20, MutationProbability = 1, MutationStrength = .3f };
             var world = new Simulation(cfg, seed); double previous = Stored(world, cfg.GridSize);

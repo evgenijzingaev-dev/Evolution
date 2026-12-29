@@ -7,7 +7,7 @@ namespace Evolution.Core
         public static float PeriodicDelta(float d, float world) => d - (float)Math.Floor(d / world + .5f) * world;
         public static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(max, value));
         public static float Zoom(float distance, float wheel, float world) => Clamp(distance * (float)Math.Exp(-wheel * .18f), Math.Min(2, world * .5f), world * 1.65f);
-        public static bool SameOrganism(Cell anchor, Cell candidate) => anchor.ColonyId != 0
+        public static bool SameOrganism(in Cell anchor, in Cell candidate) => anchor.ColonyId != 0
             ? candidate.ColonyId == anchor.ColonyId : candidate.Id == anchor.Id;
         public static bool TryFind(Simulation simulation, int id, out Cell cell)
         {
@@ -24,7 +24,7 @@ namespace Evolution.Core
             float root = (float)Math.Sqrt(discriminant), near = -b - root;
             return near >= 0 ? near : -b + root >= 0 ? -b + root : float.PositiveInfinity;
         }
-        public static int MutationMask(Genome a, Genome b)
+        public static int MutationMask(in Genome a, in Genome b)
         {
             int mask = 0;
             if (a.Speed != b.Speed) mask |= 1;

@@ -76,13 +76,13 @@ namespace Evolution.Runtime
             DrawWorldGuides();
             GUILayout.BeginArea(TopPanel, headerStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.BeginVertical(GUILayout.Width(Mathf.Max(200,UiWidth-1180)));
+            GUILayout.BeginVertical(GUILayout.Width(Mathf.Max(200,UiWidth-1240)));
             GUILayout.Label(GameText.Get(TextKey.Title), titleStyle);
             GUILayout.Label(GameText.Get(IsControlling ? TextKey.ControlledMode : TextKey.Observe), hintStyle);
             GUILayout.EndVertical();
             GUILayout.FlexibleSpace();
             var timeLabel = !paused && Time.unscaledTime < limitedUntil ? TextKey.TimeShortLimited : TextKey.TimeShort;
-            GUILayout.Label(GameText.Format(timeLabel, simulation.Tick * activeSettings.StepSeconds), GUILayout.Width(140));
+            GUILayout.Label(GameText.Format(timeLabel, simulation.Tick * activeSettings.StepSeconds), GUILayout.Width(200));
             if (GUILayout.Button(GameText.Get(paused ? TextKey.Resume : TextKey.Pause), GUILayout.Width(125))) paused = !paused;
             foreach (float value in Speeds) {
                 GUI.backgroundColor = speed == value ? new Color(.4f, .95f, .75f) : Color.white;

@@ -61,7 +61,7 @@ namespace Evolution.Core
             return divisionRequest.HasValue;
         }
 
-        DivisionBlock BirthBlock(Cell parent, int population)
+        DivisionBlock BirthBlock(in Cell parent, int population)
         {
             if (!Biology.ReproductiveCell(parent)) return DivisionBlock.Somatic;
             if (population >= cells.Length) return DivisionBlock.PopulationFull;

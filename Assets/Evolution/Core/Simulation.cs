@@ -54,6 +54,7 @@ namespace Evolution.Core
         readonly Cell[] cells;
         readonly ColonySystem colonies;
         readonly float[] nutrients, organicEnergy, pendingRemains;
+        readonly float[] tileFertility; // Without natural events; the zones themselves never move.
         RandomSource random;
         int nextId;
         public int Count { get; private set; }
@@ -75,7 +76,14 @@ namespace Evolution.Core
         // Free distance between the solid outlines of two cells; negative when they overlap.
         public float BodyGap(int i, int j) => colonies.Gap(cells, i, j, config.WorldSize);
         public OceanSample EnvironmentAt(float x, float z) => ApplyEcology(OceanEnvironment.Sample(x, z, config.WorldSize,
-            Tick * config.StepSeconds, Temperature, config.OceanZones), x, z);
+            PhaseNow(), Temperature, config.OceanZones));
+        OceanPhase phase;
+        long phaseTick = -1;
+        OceanPhase PhaseNow()
+        {
+            if (phaseTick != Tick) { phase = new OceanPhase(Tick * config.StepSeconds); phaseTick = Tick; }
+            return phase;
+        }
         public float GetNutrient(int i) => nutrients[i];
         public float GetOrganicEnergy(int i) => organicEnergy[i];
         public Simulation(SimulationConfig settings, uint seed) : this(settings, seed, null) { }
@@ -87,10 +95,11 @@ namespace Evolution.Core
             ecologyIndex = new SpatialIndex(config.Capacity, config.WorldSize);
             cells = new Cell[config.Capacity]; colonies = new ColonySystem(config.Capacity, config.WorldSize);
             nutrients = new float[config.GridSize * config.GridSize];
-            organicEnergy = new float[nutrients.Length]; pendingRemains = new float[nutrients.Length];
+            organicEnergy = new float[nutrients.Length]; tileFertility = new float[nutrients.Length]; pendingRemains = new float[nutrients.Length];
             Temperature = config.Temperature; NutrientRegeneration = config.NutrientRegeneration;
             for (int i = 0; i < nutrients.Length; i++) {
-                nutrients[i] = Math.Min(config.InitialNutrients * SampleTile(i).Fertility, config.NutrientCapacity);
+                tileFertility[i] = SampleTile(i).Fertility;
+                nutrients[i] = Math.Min(config.InitialNutrients * tileFertility[i], config.NutrientCapacity);
                 organicEnergy[i] = config.InitialOrganicEnergy;
             }
             for (int i = 0; i < (founders == null ? config.InitialPopulation : founders.Length); i++) {
@@ -128,8 +137,9 @@ namespace Evolution.Core
             divisionRequest = null;
             PrepareActions();
             if (config.Ecosystem) UpdateNaturalEvents();
+            float eventFertility = EventFertility;
             for (int i = 0; i < nutrients.Length; i++) {
-                nutrients[i] = Math.Min(config.NutrientCapacity, nutrients[i] + NutrientRegeneration * SampleTile(i).Fertility * dt);
+                nutrients[i] = Math.Min(config.NutrientCapacity, nutrients[i] + NutrientRegeneration * (tileFertility[i] * eventFertility) * dt);
                 // Decomposition dissipates energy; ecology recovers only part of the loss.
                 float decayed = organicEnergy[i] * Math.Min(1, config.OrganicDecayRate * dt);
                 organicEnergy[i] -= decayed;
@@ -141,11 +151,11 @@ namespace Evolution.Core
             colonies.Contact(cells, Count, config, ref random);
             colonies.Prepare(cells, Count, config);
             if (config.Ecosystem) SteerEcology();
-            colonies.Move(cells, Count, config, ref random, Tick * dt, ControlledId, controlX, controlZ, config.Ecosystem, CurrentScale);
+            colonies.Move(cells, Count, config, ref random, PhaseNow(), ControlledId, controlX, controlZ, config.Ecosystem, CurrentScale);
             // Feed and pay upkeep first, then transport can rescue a hungry living neighbour.
             for (int n = 0; n < Count; n++) {
                 int i = config.Ecosystem ? (int)((n + Tick) % Count) : n;
-                Cell c = cells[i]; c.Age += dt; c.AttackLastStep = c.DamageLastStep = c.TransportLastStep = 0;
+                ref Cell c = ref cells[i]; c.Age += dt; c.AttackLastStep = c.DamageLastStep = c.TransportLastStep = 0;
                 c.AttackTargetId = c.DamageSourceId = 0;
                 colonies.Develop(ref c, i, dt);
                 int tile = Tile(c);
@@ -178,7 +188,6 @@ namespace Evolution.Core
                     c.Growth += growth; c.Budget.Growth = growth * c.Genes.Size * .8f; c.Energy -= c.Budget.Growth;
                 }
                 c.Digestion = Math.Min(1, Math.Max(0, c.Digestion - dt * .6f) + c.FoodLastStep * .7f);
-                cells[i] = c;
             }
             if (config.Ecosystem) Hunt();
             EnergyTransferred = colonies.Exchange(cells, Count, dt, config.MaxAge);
@@ -208,10 +217,13 @@ namespace Evolution.Core
                 organicEnergy[i] += pendingRemains[i]; pendingRemains[i] = 0;
             }
             Count = survivors + births;
+            bool bondedBirths = false;
+            for (int i = survivors; i < Count && !bondedBirths; i++) bondedBirths = cells[i].BondParentId != 0;
             colonies.Prepare(cells, Count, config);
             colonies.Layout(cells, Count, config.WorldSize);
             // A bonded bud takes its place in the colony at once, so neighbours make room for it.
-            if (births > 0) colonies.MakeRoom(cells, Count, config);
+            // Detached newborns already appear in open water.
+            if (bondedBirths) colonies.MakeRoom(cells, Count, config);
             Tick++;
             if (config.Ecosystem && Tick >= nextCensusTick) Census();
             if (ControlledId != 0 && !colonies.TryGetIndex(ControlledId, out _)) ClearControl();
@@ -266,7 +278,7 @@ namespace Evolution.Core
         }
         OceanSample SampleTile(int i) => EnvironmentAt((i % config.GridSize + .5f) * config.WorldSize / config.GridSize,
             (i / config.GridSize + .5f) * config.WorldSize / config.GridSize);
-        int Tile(Cell c) => TileAt(c.X, c.Z);
+        int Tile(in Cell c) => TileAt(c.X, c.Z);
         int TileAt(float x, float z) => Math.Min(config.GridSize - 1, (int)(z / config.WorldSize * config.GridSize)) * config.GridSize
             + Math.Min(config.GridSize - 1, (int)(x / config.WorldSize * config.GridSize));
         float Wrap(float x)

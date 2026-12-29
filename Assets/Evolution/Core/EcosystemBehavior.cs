@@ -14,20 +14,22 @@ namespace Evolution.Core
                     cells[i].Activity = CellActivity.Wandering; cells[i].TargetId = 0; continue;
                 }
                 if ((Tick + cells[i].Id) % 4 != 0) continue;
-                Cell c = cells[i]; c.TargetId = 0; c.Activity = CellActivity.Foraging;
+                ref Cell c = ref cells[i]; c.TargetId = 0; c.Activity = CellActivity.Foraging;
                 float range = Ecology.SenseRadius(c.Genes), nearestThreat = range * range, preyScore = float.NegativeInfinity;
                 int threat = -1, prey = -1;
                 var query = ecologyIndex.Nearby(c, range);
-                while (query.Next(out int j)) {
-                    Cell other = cells[j];
-                    float dx = Observation.PeriodicDelta(other.X - c.X, config.WorldSize);
-                    float dz = Observation.PeriodicDelta(other.Z - c.Z, config.WorldSize), d2 = dx * dx + dz * dz;
-                    if (d2 > range * range || other.Age >= config.MaxAge) continue;
+                while (query.Next(out int j, out float x, out float z)) {
+                    float dx = Observation.PeriodicDelta(x - c.X, config.WorldSize);
+                    float dz = Observation.PeriodicDelta(z - c.Z, config.WorldSize), d2 = dx * dx + dz * dz;
+                    if (d2 > range * range) continue;
+                    ref readonly Cell other = ref cells[j];
+                    if (other.Age >= config.MaxAge) continue;
                     if (Ecology.CanHunt(other, c) && Ecology.Attack(other) > .35f * c.Genes.Size * Ecology.Defense(c, colonies.Protection(i))
                         && d2 < nearestThreat) { threat = j; nearestThreat = d2; }
+                    if (!Ecology.CanHunt(c, other)) continue;
                     float score = Ecology.Attack(c) / (other.Genes.Size * (1 + Ecology.Defense(other, colonies.Protection(j))))
                         - .18f * (float)Math.Sqrt(d2);
-                    if (Ecology.CanHunt(c, other) && score > preyScore) { prey = j; preyScore = score; }
+                    if (score > preyScore) { prey = j; preyScore = score; }
                 }
                 if (threat >= 0) {
                     c.Activity = CellActivity.Fleeing; c.TargetId = cells[threat].Id;
@@ -42,15 +44,16 @@ namespace Evolution.Core
                     // Sample a small gradient including actual depleted resources, sunlight and physiological stress.
                     float best = HabitatValue(c, c.X, c.Z); float heading = c.TargetHeading;
                     float distance = Math.Min(range, config.WorldSize * .25f);
+                    float cos = (float)Math.Cos(c.Heading) * distance, sin = (float)Math.Sin(c.Heading) * distance;
                     for (int n = 0; n < 8; n++) {
                         float h = c.Heading + n * .7853982f;
-                        float x = Wrap(c.X + (float)Math.Cos(h) * distance), z = Wrap(c.Z + (float)Math.Sin(h) * distance);
+                        float x = Wrap(c.X + cos), z = Wrap(c.Z + sin);
+                        float turned = (cos - sin) * .70710678f; sin = (cos + sin) * .70710678f; cos = turned; // Next eighth of a turn.
                         float score = HabitatValue(c, x, z) - .015f * Math.Abs(n < 4 ? n : n - 8);
                         if (score > best) { best = score; heading = h; }
                     }
                     c.TargetHeading = heading + random.Range(-.12f, .12f);
                 }
-                cells[i] = c;
             }
         }
         void DiffuseResources()
@@ -67,12 +70,13 @@ namespace Evolution.Core
         {
             float flux = (field[a] - field[b]) * rate; field[a] -= flux; field[b] += flux;
         }
-        float HabitatValue(Cell c, float x, float z)
+        float HabitatValue(in Cell c, float x, float z)
         {
             var s = EnvironmentAt(x, z); int tile = TileAt(x, z);
-            float food = Math.Min(3, nutrients[tile]) * Biology.SubstrateYield(c.Genes, s.Temperature)
-                + Math.Min(6, organicEnergy[tile]) * Biology.OrganicAssimilation(c.Genes, s.Temperature);
-            return food * .2f + Ecology.PhotoRate(c, s) - Ecology.Stress(c, s) * 2
+            float efficiency = Biology.Efficiency(c.Genes, s.Temperature);
+            float food = Math.Min(3, nutrients[tile]) * Biology.SubstrateYieldAt(c.Genes, efficiency)
+                + Math.Min(6, organicEnergy[tile]) * Biology.OrganicAssimilationAt(c.Genes, efficiency);
+            return food * .2f + Ecology.PhotoRateAt(c, s, efficiency) - Ecology.Stress(c, s) * 2
                 - .03f * Math.Abs(s.Temperature - c.Genes.PreferredTemperature) * (1 - .65f * c.Genes.ThermalTolerance);
         }
         void Hunt()
@@ -80,17 +84,18 @@ namespace Evolution.Core
             ecologyIndex.Build(cells, Count, Tick);
             for (int n = 0; n < Count; n++) {
                 int i = (int)((n + Tick) % Count);
-                if ((IsPlayerOrganism(cells[i]) && !cells[i].Attacking) || cells[i].Consumed || cells[i].Age >= config.MaxAge || cells[i].Genes.Predation <= .2f) continue;
+                if ((IsPlayerOrganism(cells[i]) && !cells[i].Attacking) || cells[i].Consumed || cells[i].Age >= config.MaxAge || cells[i].Genes.Predation <= .2f
+                    || cells[i].Energy >= Biology.Capacity(cells[i].Genes) * .97f) continue;
                 float reach = colonies.TouchReach(cells[i].Genes); int target = -1; float nearest = reach * reach;
                 var query = ecologyIndex.Nearby(cells[i], reach);
-                while (query.Next(out int j)) {
-                    if (!Ecology.CanHunt(cells[i], cells[j]) || cells[j].Age >= config.MaxAge) continue;
-                    float dx = Observation.PeriodicDelta(cells[i].X - cells[j].X, config.WorldSize);
-                    float dz = Observation.PeriodicDelta(cells[i].Z - cells[j].Z, config.WorldSize);
+                while (query.Next(out int j, out float x, out float z)) {
+                    float dx = Observation.PeriodicDelta(cells[i].X - x, config.WorldSize);
+                    float dz = Observation.PeriodicDelta(cells[i].Z - z, config.WorldSize);
                     float d2 = dx * dx + dz * dz;
-                    if (d2 < nearest && colonies.Biting(cells, i, j, config.WorldSize)) { nearest = d2; target = j; }
+                    if (d2 >= nearest || !Ecology.CanHunt(cells[i], cells[j]) || cells[j].Age >= config.MaxAge) continue;
+                    if (colonies.MayBite(cells, i, j, d2) && colonies.Biting(cells, i, j, config.WorldSize)) { nearest = d2; target = j; }
                 }
-                if (target < 0 || cells[i].Energy >= Biology.Capacity(cells[i].Genes) * .97f) continue;
+                if (target < 0) continue;
                 float before = cells[i].Energy, victimBefore = cells[target].Energy;
                 bool killed = Ecology.Bite(ref cells[i], ref cells[target], colonies.Protection(target), config.StepSeconds, out float remains);
                 cells[target].Budget.PredationLoss += Math.Max(0, victimBefore - cells[target].Energy);
