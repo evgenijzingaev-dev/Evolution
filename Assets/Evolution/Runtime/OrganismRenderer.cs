@@ -313,7 +313,6 @@ namespace Evolution.Runtime
             byId.TryGetValue(selectedId, out var selected);
             current = body; currentMesh = detailMesh;
             detailedIds.Clear();
-            if (closeView && selected.Id > 0) detailedIds.Add(selected.Id);
             for (int i = 0; i < simulation.Count; i++) {
                 var cell = simulation.GetCell(i);
                 if (!Visible(cell)) continue;
@@ -324,7 +323,9 @@ namespace Evolution.Runtime
                 var shape = CellMorphology.Describe(genes);
                 float size = BodySize(cell, shape, animation.Growth);
                 bool attached = cell.BondParentId > 0 && byId.TryGetValue(cell.BondParentId, out _);
-                bool detail = closeView && (cell.Id == selectedId ||
+                // From afar a full coat of hairs covers the cell, while the overview mesh keeps only its fringe.
+                bool fine = cameraDistance < 10 || HairMesh.Layout(shape.Family, true).Rows == 0;
+                bool detail = closeView && fine && (cell.Id == selectedId ||
                     (detailedIds.Count < 64 && Periodic(position - cameraFocus).sqrMagnitude < 120));
                 if (detail) detailedIds.Add(cell.Id);
                 int lod = detail ? 1 : 0;
