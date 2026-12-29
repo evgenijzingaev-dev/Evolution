@@ -245,32 +245,26 @@ Shader "Evolution/CellMembrane"
                     albedo = lerp(albedo, tint * .30 + half3(.12,.15,.13), pores * .22h);
                     albedo = lerp(albedo, half3(.66,.73,.68), raphe * .30h);
                 }
-                // What the cell contains stays solid. Everything else lets the water through.
-                half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * 1.6);
-                // A saturated membrane line, softened by water at the very edge.
-                half rim = smoothstep(.34h,.66h,edge);
-                if (family == DiatomFamily) rim *= .3h;
-                albedo = lerp(albedo, min(tint * 1.10 + .10, 1), rim * (.55 + .35 * anatomy.z));
-                albedo *= .80 - .30 * contents;
-                half3 soft = normalize(n + eye * .30);
-                half4 lit = CellLighting(input.positionWS, soft, albedo, .34 + anatomy.z * .12, .16);
-                // The body is a lens: water behind it is seen through a bent ray and takes on the pigment.
-                float3 ray = normalize(-eye - n * .30);
+                // The body is glass like a jellyfish: water behind it is seen through a bent ray and only lightly stained.
+                float3 ray = normalize(-eye - n * .42);
                 float2 bed = input.positionWS.xz + ray.xz * ((input.positionWS.y + 12) / max(.25, -ray.y));
                 half3 behind = LagoonWater(bed, input.positionWS.xz);
-                half3 stained = behind * (.42 + .90 * tint) + tint * (.13 + .12 * tint);
-                half clear = (family == DiatomFamily ? .50h : .88h - .22h * anatomy.z) * (1 - .8h * contents) * (1 - .75h * rim);
-                // Blue water would turn coral and amber grey, so warm pigments let less of it through.
-                clear *= 1 - .7h * saturate((tint.r - tint.b) * 1.4);
-                if (family == BridgeFamily) clear *= .6h;
-                half3 color = lerp(lit.rgb, stained, clear);
-                // The same net of sunlight that lies on the bed plays over the upper side.
-                color += Caustics(input.positionWS.xz * .9, _OceanTime) * saturate(n.y) * (.10 + .20 * tint);
-                // A wet highlight where the wall faces the sun.
-                half gloss = saturate(dot(n, normalize(eye + half3(.35,.80,-.45))));
-                color += pow(gloss, 90) * .22 + pow(gloss, 9) * .05 * (tint + .3);
-                // Light scattered by the water wraps the silhouette instead of a black contour.
-                color = lerp(color, behind * .75 + tint * .35, smoothstep(.80h,1.0h,edge) * .65h);
+                half3 color = behind * (.72 + .62 * tint) + tint * (.055 + .05 * clouds + .05 * granularity);
+                // Blue water would swallow lilac, coral and amber, so these pigments glow a little by themselves.
+                color += tint * tint * .55 * saturate(tint.r - .55);
+                // Light gathers along the membrane, so the silhouette glows from its edge inwards.
+                half halo = smoothstep(.12h,.95h,edge), wall = smoothstep(.52h,.74h,edge) * (1 - .55h * smoothstep(.86h,1,edge));
+                color += tint * (halo * halo * .40 + wall * (.40 + .22 * anatomy.z));
+                // Nucleus, plastids and granules float inside as the most solid part of the cell.
+                half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * (family == DiatomFamily ? 1.1h : 1.5h));
+                half3 pigment = lerp(tint, saturate(albedo * 1.5), .45h);
+                color = lerp(color, pigment * .68 + .12, contents * .72h);
+                // Sunlight from above: a gentle gradient, a small wet highlight and the bands of the surface.
+                half3 sun = normalize(half3(.35,.80,-.45));
+                half gloss = saturate(dot(n, normalize(eye + sun)));
+                color += tint * saturate(dot(n, sun)) * .07 + pow(gloss, 70) * .34 + pow(gloss, 10) * .05;
+                color += Caustics(input.positionWS.xz * .45, _OceanTime) * saturate(n.y) * .10 * (tint + .3);
+                if (family == BridgeFamily) color += tint * .10;
                 return half4(OceanFog(color, input.positionWS), 1);
             }
             ENDHLSL
