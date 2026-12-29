@@ -170,6 +170,26 @@ Shader "Evolution/CellMembrane"
                 return projected > 0 ? smoothstep(.02, .78, chord) : 0;
             }
 
+            // Every species after the first wears its own markings: belts, stripes, spots, a saddle or marble.
+            // Noise bends them like living skin, and they melt into their average before they get finer than a pixel.
+            float Markings(float3 p, float species, float seed, float2 footprint) {
+                float kind = 5 * frac((species - 2) * .2 + .01), wide = 8 + 6 * seed;
+                float detail = 1 - smoothstep(.8, 2.2, (footprint.x + footprint.y) * wide);
+                float2 q = p.xz + .16 * (float2(OceanNoise(p.xz * 5 + seed * 40), OceanNoise(p.zx * 5 + seed * 70)) - .5);
+                float mark;
+                if (kind < 1) mark = cos(q.x * wide);
+                else if (kind < 2) mark = cos(q.y * wide * 1.4);
+                else if (kind < 3) {
+                    float2 grid = q * wide * .30;
+                    float row = floor(grid.y);
+                    float2 spot = float2(frac(grid.x + row * .5), frac(grid.y)) - .5;
+                    mark = 1.1 - 9 * dot(spot, spot);
+                }
+                else if (kind < 4) { mark = 1 - 5 * abs(q.x + .3 - .6 * seed); detail = 1; }
+                else mark = 4 * (OceanNoise(q * wide * .45 + seed * 40) - .5);
+                return lerp(.4, smoothstep(-.35, .85, mark), detail);
+            }
+
             // The main structures are drawn at every zoom. Fine contents are only for the close view.
             half3 Cytoplasm(float3 position, float3 direction, float4 cavity, float3 radii, float4 anatomy,
                 float family, float division, float phase, half3 albedo) {
@@ -239,6 +259,7 @@ Shader "Evolution/CellMembrane"
             half4 Frag(Varyings input) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).rgb;
+                float species = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).a;
                 float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
@@ -258,6 +279,11 @@ Shader "Evolution/CellMembrane"
                     half3 thread = lerp(tint * .92 + .10, tint * .62 + half3(.05,.12,.13), saturate(input.hair - 1));
                     half4 glow = CellLighting(input.positionWS, normalize(eye + half3(0,.8,0)), thread * .80, .10, .10);
                     return half4(OceanFog(glow.rgb, input.positionWS), 1);
+                }
+                if (species > 1.5 && family < BridgeFamily) {
+                    float seed = frac(species * .618034);
+                    half3 accent = .66 + .34 * cos(6.2831853 * (seed + float3(0,.33,.67)));
+                    tint = lerp(tint, accent, .5 * Markings(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), species, seed, shellFootprint));
                 }
                 half3 albedo = tint * (.90 + .14 * grain);
                 // Each family has its own surface signature; avoid one generic membrane material.
