@@ -207,7 +207,7 @@ Shader "Evolution/CellMembrane"
                 half granularity = lerp(.5, OceanNoise(inside.xz * 13 + inside.y * 7), grainFade);
                 half clouds = OceanNoise(inside.xz * 4.3 + 17);
                 half3 cytoplasm = albedo * (.30 + .24 * granularity + .26 * clouds) + half3(.014,.062,.074);
-                half clarity = family == DiatomFamily ? .45h : .95h - .30h * anatomy.z;
+                half clarity = family == DiatomFamily ? .55h : .95h - .30h * anatomy.z;
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                 albedo = Cytoplasm(p, direction, cavity, radii, anatomy, family, division, albedo);
@@ -227,7 +227,9 @@ Shader "Evolution/CellMembrane"
                 }
                 // A bright membrane line inside a thin dark contour reads as a wall instead of plastic.
                 half rim = smoothstep(.34h,.62h,edge) * (1 - smoothstep(.74h,.96h,edge));
-                albedo = lerp(albedo, tint * 1.18 + .08, rim * (.45 + .35 * anatomy.z));
+                // A silica shell already has its own ribs there, and a full line would bleach them.
+                if (family == DiatomFamily) rim *= .12h;
+                albedo = lerp(albedo, min(tint * 1.18 + .08, .92), rim * (.45 + .35 * anatomy.z));
                 albedo *= 1 - .55 * smoothstep(.78h,1.0h,edge);
                 // Leave headroom for sunlight and exposure, or the muted pigments clip to white.
                 albedo *= .84;
