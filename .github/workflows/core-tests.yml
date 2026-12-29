@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches: [main, migration/godot-reference, codex/unity-cell-resource-cycle]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

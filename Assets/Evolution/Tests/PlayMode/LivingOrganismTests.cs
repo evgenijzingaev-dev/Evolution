@@ -9,7 +9,7 @@ namespace Evolution.Tests
     public sealed class LivingOrganismTests
     {
         Evolution.Runtime.OrganismRenderer renderer;
-        Mesh low, high;
+        Mesh low;
         Material body, membrane;
         [SetUp]
         public void SetUp()
@@ -19,10 +19,12 @@ namespace Evolution.Tests
 #if UNITY_EDITOR
             Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader));
 #endif
-            low = Evolution.Runtime.MicroMeshes.Cell(); high = Evolution.Runtime.MicroMeshes.Cell(16,24);
+            low = Evolution.Runtime.MicroMeshes.Cell();
             body = new Material(Resources.Load<Shader>("InstancedCells")) { enableInstancing=true };
             membrane = new Material(shader) { enableInstancing=true };
-            renderer = new Evolution.Runtime.OrganismRenderer(low,body,membrane,512,high);
+            Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Geometry, membrane.renderQueue);
+            Assert.AreEqual("Opaque", membrane.GetTag("RenderType", false));
+            renderer = new Evolution.Runtime.OrganismRenderer(low,body,membrane,512);
         }
         static Simulation World(float maxAge = 180) => new Simulation(new SimulationConfig {
             InitialPopulation=0,Capacity=512,WorldSize=12,InitialNutrients=8,NutrientRegeneration=.5f,
@@ -46,6 +48,8 @@ namespace Evolution.Tests
             var world=World(6.1f); Tick(world); Tick(world); Tick(world);
             Assert.Greater(world.Deaths,0); Assert.AreEqual(world.Count,renderer.AnimatedCount);
             Assert.IsFalse(renderer.TryAnimation(1,out _));
+            renderer.Draw(world,4,12,0,.15,.5f,3,new Vector3(4,.54f,4),true);
+            Assert.AreEqual(world.Count,renderer.LastBodyCount);
         }
         [Test]
         public void RepeatedCloseAndOverviewDrawsCannotChangePausedWorld()
@@ -87,10 +91,28 @@ namespace Evolution.Tests
             Assert.IsTrue(float.IsPositiveInfinity(renderer.HitSurface(c,new Ray(center+new Vector3(0,4,1.5f),Vector3.down),center)));
             Assert.AreEqual(c,world.GetCell(0)); Assert.AreEqual(0,world.Tick);
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InspectionAnchorHitsTheCrescentInsteadOfItsOpening(bool detailed)
+        {
+            var config = new SimulationConfig { InitialPopulation = 0, Capacity = 16, WorldSize = 12 };
+            var genes = new Genome { Size = 1, Speed = 1.1f, Sensitivity = .7f, Uptake = .9f, PreferredTemperature = 22 };
+            var world = new Simulation(config, 42, new[] {
+                new Cell { Genes = genes, X = 4, Z = 4, Energy = 14 }
+            });
+            var cell = world.GetCell(0);
+            renderer.Draw(world, 4, 12, cell.Id, 0, 0, detailed ? 3 : 40, new Vector3(4, .54f, 4), detailed);
+            Vector3 origin = renderer.Position(cell);
+            Vector3 target = renderer.InspectionPoint(cell);
+            Assert.IsTrue(float.IsPositiveInfinity(renderer.HitSurface(cell, new Ray(origin + Vector3.up * 4, Vector3.down), origin)));
+            Assert.That(renderer.HitSurface(cell, new Ray(target + Vector3.up * 4, Vector3.down), origin), Is.InRange(3f, 4f));
+        }
+
         [TearDown]
         public void TearDown()
         {
-            Object.DestroyImmediate(low); Object.DestroyImmediate(high); Object.DestroyImmediate(body); Object.DestroyImmediate(membrane);
+            renderer.Dispose(); Object.DestroyImmediate(low); Object.DestroyImmediate(body); Object.DestroyImmediate(membrane);
         }
     }
 }

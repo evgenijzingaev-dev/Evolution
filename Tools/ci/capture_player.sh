@@ -2,7 +2,6 @@
 # Run the actual IL2CPP player with a software OpenGL display. Capture only the
 # player window; never upload activation/Editor logs or runner home directories.
 set -euo pipefail
-python3 -B Tools/ci/test_biological_capture.py
 # GameCI Docker may leave artifacts/ owned by root.
 # Give only the capture output directory to the runner, not the entire checkout.
 sudo install -d -o "$(id -u)" -g "$(id -g)" artifacts/visual
@@ -15,14 +14,12 @@ fi
 # Change only the built executable mode, leaving checkout ownership untouched.
 sudo chmod +x "$player"
 export EVOLUTION_CAPTURE_PLAYER="$PWD/$player"
-# First require actual 3D URP frames from this IL2CPP player, using the same
-# strict in-player evidence validator as Visual Preview. Keep the legacy
-# external-input smoke test below as an additional, independent check.
-export EVOLUTION_CAPTURE_DESTINATION="$PWD/artifacts/visual"
-bash Tools/ci/visual_preview.sh
-for mode in ecology living; do
-  EVOLUTION_CAPTURE_MODE="$mode" EVOLUTION_CAPTURE_DESTINATION="$PWD/artifacts/visual/$mode" bash Tools/ci/visual_preview.sh
-done
+# Pull request runs can build a GitHub merge checkout, distinct from the PR head.
+EVOLUTION_BUILD_COMMIT=$(git rev-parse HEAD)
+EVOLUTION_BUILD_TREE=$(git rev-parse 'HEAD^{tree}')
+export EVOLUTION_BUILD_COMMIT EVOLUTION_BUILD_TREE
+# Render the current live world and both camera views from the built player.
+bash Tools/ci/capture_morphology.sh "$EVOLUTION_CAPTURE_PLAYER" "$PWD/artifacts/visual/morphology"
 xvfb-run -a -s '-screen 0 2560x1440x24 +extension GLX' bash <<'CAPTURE'
 set -euo pipefail
 export LIBGL_ALWAYS_SOFTWARE=1

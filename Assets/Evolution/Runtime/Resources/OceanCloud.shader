@@ -30,10 +30,10 @@ Shader "Evolution/OceanCloud"
                 float n = OceanNoise(p * .08 + drift);
                 float filaments = OceanNoise(p * float2(.11,.38) + n * 2 - drift * .4);
                 float wisps = smoothstep(.25,.75,n*filaments) * (.12 + food.r * .3 + food.g * .26);
-                half3 tint = lerp(half3(.12,.42,.42), half3(.52,.31,.17),food.g);
+                half3 tint = lerp(half3(.16,.34,.33), half3(.48,.31,.21),food.g);
                 tint = lerp(tint, tint * half3(1.3,1,.8), food.b * .4);
                 tint *= .6 + .4 * habitatData.r;
-                tint = lerp(tint, half3(.29,.12,.37), habitatData.g * .6);
+                tint = lerp(tint, half3(.31,.20,.29), habitatData.g * .42);
                 return half4(OceanFog(tint,i.world),wisps);
             }
             ENDHLSL

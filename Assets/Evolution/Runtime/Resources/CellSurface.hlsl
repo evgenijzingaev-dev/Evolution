@@ -17,8 +17,8 @@ half4 CellLighting(float3 positionWS, half3 normalWS, half3 albedo, half smoothn
     lighting.bakedGI = SampleSH(normalWS);
     lighting.shadowMask = half4(1,1,1,1);
     SurfaceData surface = (SurfaceData)0;
-    surface.albedo = albedo; surface.metallic = 0; surface.specular = half3(.04,.04,.04);
-    surface.smoothness = smoothness; surface.occlusion = 1; surface.alpha = 1;
+    surface.albedo = albedo; surface.metallic = 0; surface.specular = half3(.025,.025,.025);
+    surface.smoothness = min(smoothness, .48); surface.occlusion = 1; surface.alpha = 1;
     surface.normalTS = half3(0,0,1); surface.emission = albedo * emission;
     return UniversalFragmentPBR(lighting,surface);
 }

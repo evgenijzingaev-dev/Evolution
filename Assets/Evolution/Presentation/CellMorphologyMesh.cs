@@ -1,0 +1,239 @@
+using System;
+
+namespace Evolution.Presentation
+{
+    public sealed class MorphologyMesh
+    {
+        const float Pi = (float)Math.PI;
+        const float Tau = 2 * Pi;
+        readonly int rows, columns;
+        public readonly MorphologyPoint[] Vertices;
+        public readonly int[] Triangles;
+
+        internal MorphologyMesh(MorphologyPoint[] vertices, int[] triangles, int rows, int columns)
+        {
+            Vertices = vertices;
+            Triangles = triangles;
+            this.rows = rows;
+            this.columns = columns;
+        }
+
+        // Deform the cached triangle vertices before interpolating, in the same order as the GPU.
+        public MorphologyPoint SampleSurface(float polar, float azimuth, MembraneDeformation deformation = default)
+        {
+            if (polar <= 0) return deformation.Apply(Vertices[0]);
+            if (polar >= Pi) return deformation.Apply(Vertices[Vertices.Length - 1]);
+
+            float row = polar / Pi * rows;
+            float wrapped = azimuth / Tau;
+            float column = (wrapped - (float)Math.Floor(wrapped)) * columns;
+            int rowIndex = Math.Min((int)row, rows - 1), columnIndex = Math.Min((int)column, columns - 1);
+            int nextColumn = (columnIndex + 1) % columns;
+            float u = row - rowIndex, v = column - columnIndex;
+
+            if (rowIndex == 0)
+                return Blend(deformation.Apply(Vertices[0]), 1 - u,
+                    deformation.Apply(Vertices[1 + columnIndex]), u * (1 - v),
+                    deformation.Apply(Vertices[1 + nextColumn]), u * v);
+
+            int ring = 1 + (rowIndex - 1) * columns;
+            var a = deformation.Apply(Vertices[ring + columnIndex]);
+            if (rowIndex == rows - 1)
+                return Blend(a, (1 - u) * (1 - v),
+                    deformation.Apply(Vertices[ring + nextColumn]), (1 - u) * v,
+                    deformation.Apply(Vertices[Vertices.Length - 1]), u);
+
+            var c = deformation.Apply(Vertices[ring + columns + nextColumn]);
+            return u >= v
+                ? Blend(a, 1 - u, deformation.Apply(Vertices[ring + columns + columnIndex]), u - v, c, v)
+                : Blend(a, 1 - v, c, u, deformation.Apply(Vertices[ring + nextColumn]), v - u);
+        }
+
+        static MorphologyPoint Blend(MorphologyPoint a, float wa, MorphologyPoint b, float wb, MorphologyPoint c, float wc)
+            => new MorphologyPoint(a.X * wa + b.X * wb + c.X * wc, a.Y * wa + b.Y * wb + c.Y * wc, a.Z * wa + b.Z * wb + c.Z * wc);
+    }
+
+    public readonly struct MembraneDeformation
+    {
+        readonly float phase, amplitude, pinch;
+
+        public MembraneDeformation(float phase, float amplitude, float pinch)
+        {
+            this.phase = phase;
+            this.amplitude = amplitude;
+            this.pinch = pinch;
+        }
+
+        // Matches PulsePoint in CellMembrane.shader.
+        public MorphologyPoint Apply(MorphologyPoint point)
+        {
+            float radial = 1;
+            if (amplitude > 0) {
+                float horizontal = point.X * point.X + point.Z * point.Z;
+                float angle = horizontal > .000001f ? (float)Math.Atan2(point.Z, point.X) : 0;
+                float equator = horizontal / Math.Max(.000001f, horizontal + point.Y * point.Y);
+                radial += amplitude * equator *
+                    ((float)Math.Sin(3 * angle - phase) + .4f * (float)Math.Cos(2 * angle + phase));
+            }
+            float waist = pinch > 0 ? 1 - pinch * (float)Math.Exp(-point.X * point.X * 64) : 1;
+            return new MorphologyPoint(point.X * radial, point.Y * waist, point.Z * radial * waist);
+        }
+    }
+
+    public static partial class CellMorphology
+    {
+        const float Pi = (float)Math.PI;
+        const float Tau = 2 * Pi;
+
+        static int PolarSegments(MorphologyFamily family, bool detailed)
+            => (family == MorphologyFamily.Spiral ? 24 : 14) * (detailed ? 2 : 1);
+
+        static int AzimuthSegments(MorphologyFamily family, bool detailed)
+            => (family == MorphologyFamily.Spiral ? 12 : 20) * (detailed ? 2 : 1);
+
+        // Polar runs from +X to -X. Increasing azimuth rotates +Y toward +Z.
+        public static MorphologyPoint SampleSurface(MorphologyDescriptor descriptor, float polar, float azimuth)
+        {
+            float t = polar <= 0 ? 1 : polar >= Pi ? -1 : (float)Math.Cos(polar);
+            // A spiral needs equally spaced sections along its length so the middle turns
+            // receive the same geometric resolution as the tips.
+            if (descriptor.Family == MorphologyFamily.Spiral)
+                t = 1 - 2 * Math.Max(0, Math.Min(Pi, polar)) / Pi;
+            float radius = (float)Math.Sqrt(Math.Max(0, 1 - t * t));
+            float vertical = (float)Math.Cos(azimuth);
+            float horizontal = (float)Math.Sin(azimuth);
+            float x = t, offsetY = 0, offsetZ = 0, height = 1, width = 1;
+
+            switch (descriptor.Family) {
+                case MorphologyFamily.Amoeba:
+                    // An uneven cell body with several broad, tapered pseudopods.
+                    // The protrusions are part of the closed skin, not detached decorative meshes.
+                    // Whole angular harmonics keep the membrane continuous where the last sector meets the first.
+                    float asymmetry = 1 + .075f * (float)Math.Sin(2 * azimuth + .5f + 1.1f * t)
+                        + .052f * (float)Math.Cos(3 * azimuth - 1.2f * t);
+                    float pseudopods = PseudopodExtension(descriptor, polar, azimuth);
+                    float stretch = asymmetry + pseudopods;
+                    // The polar caps are single shared vertices. Fade axial deformation to
+                    // zero there, while retaining the full radial extension of each pseudopod.
+                    x *= 1 + (stretch - 1) * radius;
+                    radius *= stretch;
+                    break;
+                case MorphologyFamily.Ciliate:
+                    width = 1.07f - .29f * t;
+                    height = 1 - .16f * t;
+                    offsetZ = .31f * (1 - t * t) * (t + .13f);
+                    break;
+                case MorphologyFamily.Flagellate:
+                    width = 1 + .38f * t;
+                    height = 1 + .29f * t;
+                    radius *= .94f + .06f * t * t;
+                    break;
+                case MorphologyFamily.Rod:
+                    // Match the axial depth of each rounded pole to the radius of the wall.
+                    float capDepth = (descriptor.Height + descriptor.Width) * .25f;
+                    float distanceFromPole = (1 - Math.Abs(t)) * descriptor.Length * .5f;
+                    float cap = Math.Max(0, 1 - distanceFromPole / capDepth);
+                    radius = (float)Math.Sqrt(1 - cap * cap);
+                    break;
+                case MorphologyFamily.CurvedRod:
+                    // Keep the inside edge of the crescent open and taper its forward arm.
+                    radius = .76f * CapsuleRadius(t, 5) * (1 - .22f * t);
+                    offsetZ = CurvedRodArc * descriptor.Bend * (1 - t * t) * (1 + .18f * t);
+                    offsetY = .08f * descriptor.Detail * t * (1 - t * t);
+                    height = 1 - .10f * t;
+                    width = 1 - .12f * t;
+                    break;
+                case MorphologyFamily.Spiral:
+                    // Keep the membrane thinner than the excursion of the centerline so
+                    // the three corkscrew turns remain visible in the full silhouette.
+                    radius = .55f * CapsuleRadius(t, 5);
+                    double twist = 9.8 * t;
+                    offsetY = (float)(.90 * descriptor.Bend * (Math.Cos(twist) - 1));
+                    offsetZ = (float)(1.02 * descriptor.Bend * Math.Sin(twist));
+                    break;
+                case MorphologyFamily.Diatom:
+                    // Broad valves and a low girdle define the lanceolate shell at either resolution.
+                    // Fine striae and pores are resolved in the material.
+                    radius = CapsuleRadius(t, 4);
+                    float middle = 1 - t * t;
+                    float side = horizontal * horizontal;
+                    float shoulders = 4 * side * vertical * vertical;
+                    float valveBevel = (.13f + .24f * descriptor.Protrusion) * shoulders;
+                    float girdle = .22f * descriptor.Protrusion * side * side * side;
+                    radius *= 1 + middle * (valveBevel + girdle);
+                    width = .78f + .22f * middle;
+                    height = .72f + .28f * middle;
+                    break;
+            }
+
+            return new MorphologyPoint(x * descriptor.Length * .5f,
+                (offsetY + radius * vertical * height) * descriptor.Height * .5f,
+                (offsetZ + radius * horizontal * width) * descriptor.Width * .5f);
+        }
+
+        static float CapsuleRadius(float axial, int exponent) => (float)Math.Sqrt(1 - Math.Pow(Math.Abs(axial), exponent));
+
+        static float PseudopodExtension(MorphologyDescriptor descriptor, float polar, float azimuth)
+        {
+            float phase = (descriptor.Detail - .5f) * .28f;
+            float strength = .32f + descriptor.Protrusion * 1.05f;
+            return
+                Lobe(polar, azimuth, 1.02f + phase, .35f, .40f, .22f, strength * 1.12f) +
+                Lobe(polar, azimuth, 1.72f - phase * .4f, 2.10f, .35f, .24f, strength * .86f) +
+                // A broader base keeps the strongest side lobe legible on the coarse mesh.
+                Lobe(polar, azimuth, 1.31f + phase * .6f, 4.20f, .46f, .38f, strength * 1.18f) +
+                Lobe(polar, azimuth, 2.23f, 5.35f - phase, .30f, .24f, strength * .74f);
+        }
+
+        static float Lobe(float polar, float azimuth, float centerPolar, float centerAzimuth,
+            float sigmaPolar, float sigmaAzimuth, float amplitude)
+        {
+            float around = azimuth - centerAzimuth;
+            while (around > Pi) around -= Tau;
+            while (around < -Pi) around += Tau;
+            around *= (float)Math.Sin(centerPolar);
+            float along = polar - centerPolar;
+            float distance = along * along / (sigmaPolar * sigmaPolar)
+                + around * around / (sigmaAzimuth * sigmaAzimuth);
+            return amplitude * (float)Math.Exp(-2.2f * distance);
+        }
+
+        public static MorphologyMesh Build(MorphologyDescriptor descriptor, bool detailed)
+        {
+            int rows = PolarSegments(descriptor.Family, detailed), columns = AzimuthSegments(descriptor.Family, detailed);
+            var vertices = new MorphologyPoint[2 + (rows - 1) * columns];
+            var triangles = new int[6 * (rows - 1) * columns];
+            int end = vertices.Length - 1;
+            vertices[0] = SampleSurface(descriptor, 0, 0);
+            vertices[end] = SampleSurface(descriptor, Pi, 0);
+            for (int row = 1; row < rows; row++) {
+                for (int column = 0; column < columns; column++) {
+                    int index = 1 + (row - 1) * columns + column;
+                    vertices[index] = SampleSurface(descriptor, row * Pi / rows, column * Tau / columns);
+                }
+            }
+
+            int written = 0;
+            for (int column = 0; column < columns; column++) {
+                int next = (column + 1) % columns;
+                WriteTriangle(triangles, ref written, 0, 1 + column, 1 + next);
+                for (int row = 1; row < rows - 1; row++) {
+                    int ring = 1 + (row - 1) * columns;
+                    int a = ring + column, b = a + columns, d = ring + next, c = d + columns;
+                    WriteTriangle(triangles, ref written, a, b, c);
+                    WriteTriangle(triangles, ref written, a, c, d);
+                }
+                int lastRing = end - columns;
+                WriteTriangle(triangles, ref written, lastRing + column, end, lastRing + next);
+            }
+            return new MorphologyMesh(vertices, triangles, rows, columns);
+        }
+
+        static void WriteTriangle(int[] triangles, ref int index, int a, int b, int c)
+        {
+            triangles[index++] = a;
+            triangles[index++] = b;
+            triangles[index++] = c;
+        }
+    }
+}
