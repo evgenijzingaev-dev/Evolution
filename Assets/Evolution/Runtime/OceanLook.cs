@@ -57,7 +57,11 @@ namespace Evolution.Runtime
         static Texture2D Texture(string name, int resolution) => new Texture2D(resolution, resolution, TextureFormat.RGBA32, true, true) {
             name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 2
         };
-        public void Apply(Material material) { material.SetTexture("_MicroTex", surface); material.SetTexture("_MicroNormal", normal); }
+        public void Apply(Material material)
+        {
+            material.SetTexture("_MicroTex", surface);
+            if (material.HasProperty("_MicroNormal")) material.SetTexture("_MicroNormal", normal);
+        }
         public void SetVisible(bool visible) => root.SetActive(visible);
         public void Dispose()
         {

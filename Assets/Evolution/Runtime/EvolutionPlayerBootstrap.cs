@@ -27,8 +27,10 @@ namespace Evolution.Runtime
                 SceneManager.MoveGameObjectToScene(host, scene);
             }
 
-            if (host.GetComponent<EvolutionRunner>() == null)
-                host.AddComponent<EvolutionRunner>();
+            var runner = host.GetComponent<EvolutionRunner>();
+            if (runner == null) runner = host.AddComponent<EvolutionRunner>();
+            runner.StartFromOneCell = System.Array.IndexOf(System.Environment.GetCommandLineArgs(),
+                "-evolution-morphology-preview") < 0;
 
             Debug.Log("EVOLUTION_PLAYER_BOOTSTRAP_READY");
         }

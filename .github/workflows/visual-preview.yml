@@ -58,6 +58,7 @@ jobs:
     concurrency:
       group: evolution-unity-personal
       cancel-in-progress: false
+      queue: max
     needs: select
     if: needs.select.outputs.run == 'true'
     runs-on: ${{ fromJSON(vars.VISUAL_PREVIEW_RUNNER || '["ubuntu-24.04"]') }}

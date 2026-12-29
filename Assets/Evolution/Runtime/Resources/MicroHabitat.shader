@@ -28,13 +28,13 @@ Shader "Evolution/MicroHabitat"
                 float n = OceanNoise(p * .055 + flow), detail = OceanNoise(p * .37 - flow);
                 float depth = OceanNoise(p * .023 - flow * .2);
                 float light = pow(saturate(sin(p.x * .21 + sin(p.y * .19) + _OceanTime * .09)), 18);
-                half3 water = lerp(half3(.035,.12,.21),half3(.10,.34,.42), n);
-                water = lerp(water,half3(.035,.14,.23),depth*.3);
-                water += half3(.045,.12,.075) * food.r * detail + half3(.13,.085,.025) * food.g;
+                half3 water = lerp(half3(.063,.169,.220),half3(.278,.478,.471), n);
+                water = lerp(water,half3(.063,.169,.220),depth*.3);
+                water += half3(.10,.19,.14) * food.r * detail + half3(.22,.13,.07) * food.g;
                 water = lerp(water, water * half3(1.25,1,.8), food.b * .4);
-                water += light * half3(.035,.075,.065) + saturate(_Temperature / 50) * half3(.015,.012,0);
+                water += light * half3(.07,.12,.10) + saturate(_Temperature / 50) * half3(.018,.014,.008);
                 water *= .7 + .3 * habitatData.r;
-                water = lerp(water, half3(.12,.075,.145), habitatData.g * .45);
+                water = lerp(water, half3(.19,.12,.18), habitatData.g * .32);
                 return half4(OceanFog(water, i.world),1);
             }
             ENDHLSL

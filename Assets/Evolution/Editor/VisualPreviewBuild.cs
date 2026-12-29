@@ -36,8 +36,8 @@ namespace Evolution.Editor
                 throw new BuildFailedException("Linux player build failed.");
         }
 
-        // Keep runtime-instanced shader variants through build stripping.
-        internal static void ConfigurePlayerGraphics()
+        // Keep runtime-instanced shader variants through build stripping on every desktop target.
+        internal static void ConfigurePlayerInstancing()
         {
             var graphics = new SerializedObject(UnityEngine.Rendering.GraphicsSettings.GetGraphicsSettings());
             var instancing = graphics.FindProperty("m_InstancingStripping") ?? graphics.FindProperty("m_InstancingVariants");
@@ -49,6 +49,12 @@ namespace Evolution.Editor
                 throw new BuildFailedException("Cannot locate Keep All instancing option: " + string.Join(", ", instancing.enumDisplayNames));
             instancing.enumValueIndex = keepAll;
             graphics.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // Linux CI uses a software OpenGL context; Windows keeps its project-default graphics APIs.
+        internal static void ConfigurePlayerGraphics()
+        {
+            ConfigurePlayerInstancing();
             PlayerSettings.runInBackground = true;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,
