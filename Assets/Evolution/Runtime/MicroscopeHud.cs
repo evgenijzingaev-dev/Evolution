@@ -130,6 +130,11 @@ namespace Evolution.Runtime
                 GUI.matrix = oldMatrix; GUI.skin = oldSkin;
                 return;
             }
+            if (treeOpen) {
+                DrawSpeciesTree();
+                GUI.matrix = oldMatrix; GUI.skin = oldSkin;
+                return;
+            }
             DrawWorldGuides();
             DrawRegionBanner();
             DrawHint();
@@ -180,6 +185,7 @@ namespace Evolution.Runtime
                 if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
                 if (showGoals) DrawJourney();
             }
+            if (ShowLifeChart && GUILayout.Button(GameText.Get(TextKey.TreeOpen))) { treeOpen = true; PutBrushAway(); }
             if (GUILayout.Button(GameText.Get(showJournal ? TextKey.HideJournal : TextKey.ShowJournal))) showJournal = !showJournal;
             if (showJournal) DrawJournal();
             if (simulation.Count == 0) GUILayout.Label(GameText.Get(TextKey.Extinction));
@@ -291,6 +297,7 @@ namespace Evolution.Runtime
         static readonly TextKey[] ActivityKeys = { TextKey.ActivityWander, TextKey.ActivityFeed, TextKey.ActivityHunt, TextKey.ActivityFlee };
         void DrawJournal()
         {
+            GUILayout.Label(GameText.Format(TextKey.SpeciesLiving, simulation.Species.Living, simulation.Species.Total), hintStyle);
             GUILayout.Label(GameText.Get(simulation.Journal.Count == 0 ? TextKey.JournalEmpty : TextKey.JournalPlaceHint), hintStyle);
             uint seed = unchecked((uint)Seed);
             for (int i = 0; i < Mathf.Min(12, simulation.Journal.Count); i++) {
@@ -309,11 +316,15 @@ namespace Evolution.Runtime
                     case EvolutionRecordKind.PopulationDecline: DrawRecord(e, GameText.Format(TextKey.JournalDecline, GameText.Count(e.Value, TextKey.CellForms))); break;
                     case EvolutionRecordKind.RegionOpened:
                         DrawRecord(e, GameText.Format(TextKey.JournalRegion, GameText.Get(RegionKeys[e.Value]), GameText.LineageName(e.Subject, seed))); break;
+                    case EvolutionRecordKind.SpeciesAppeared: DrawRecord(e, GameText.Format(TextKey.JournalSpecies, SpeciesName(e.Subject), SpeciesName(e.Value))); break;
+                    case EvolutionRecordKind.SpeciesExtinct:
+                        DrawRecord(e, GameText.Format(TextKey.JournalSpeciesExtinct, SpeciesName(e.Subject), GameText.Count(e.Value, TextKey.CellForms))); break;
                     case EvolutionRecordKind.Predation:
                         DrawRecord(e, GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed))); break;
                 }
             }
         }
+        string SpeciesName(int id) => simulation.Species.TryFind(id, out var s) ? GameText.SpeciesName((int)s.Kind, s.Mark, s.Ordinal) : GameText.Get(TextKey.SpeciesUnknown);
         void DrawRecord(EvolutionRecord e, string text)
         {
             int seconds = (int)(e.Tick * activeSettings.StepSeconds);
@@ -337,7 +348,8 @@ namespace Evolution.Runtime
         }
         void DrawCardTop(Cell c)
         {
-            GUILayout.Label(GameText.LineageName(c.LineageId, unchecked((uint)Seed)), titleStyle);
+            if (simulation.Species.TryFind(c.SpeciesId, out var species)) GUILayout.Label(GameText.SpeciesName((int)species.Kind, species.Mark, species.Ordinal), titleStyle);
+            else GUILayout.Label(GameText.LineageName(c.LineageId, unchecked((uint)Seed)), titleStyle);
             GUILayout.Label(GameText.Format(TextKey.CardIdentity, c.Id, c.Generation), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.LifeLine, GameText.Get(LifeKeys[(int)LifeReadout.Source(c)]),
                 GameText.Get(ProblemKeys[(int)LifeReadout.Problem(c, simulation.EnvironmentAt(c.X, c.Z))])));

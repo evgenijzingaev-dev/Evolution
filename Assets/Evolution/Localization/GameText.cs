@@ -5,6 +5,8 @@ namespace Evolution.Localization
 {
     public enum TextKey
     {
+        SpeciesKinds, SpeciesMarks, SpeciesFirst, SpeciesNamed, SpeciesNumbered, SpeciesUnknown, JournalSpecies, JournalSpeciesExtinct, SpeciesLiving,
+        TreeOpen, TreeTitle, TreeHint, TreeClose, TreeEverybody, TreeOnlyLiving, TreePopulation,
         MenuOpen, MenuIntro, MenuSettings, MenuQuit, MenuBack, NewWorldConfirm, WindowMode, FullScreenMode,
         HintsAgain, HintLook, HintSelect, HintSpeed, HintBrush, HintRegions, HintSkip, HintNext, HintDone,
         RegionShallows, RegionDepths, RegionFloor, RegionsTitle, RegionClosed, RegionsOpen, RegionOpened, RegionOpenedHint, RegionShow, JournalRegion,
@@ -53,6 +55,23 @@ namespace Evolution.Localization
         public static TextCatalog Russian { get; } = new TextCatalog(CultureInfo.GetCultureInfo("ru-RU"),
             new Dictionary<TextKey, string> {
                 [TextKey.LineageWords] = "Роса Искра Волна Ива Янтарь Мята Комета Ракушка Туман Жемчуг Клевер Льдинка Заря Перо Омут Капля Осока Луч Прилив Мох Вьюнок Галька Зыбь Лотос Пена Иней Ручей Тина Коралл Бриз Лилия Звезда",
+                [TextKey.SpeciesKinds] = "Плавунец Солнечник Сборщик Ловец",
+                // Pairs: more and less of a trait, in the order of SpeciesTree.Trait.
+                [TextKey.SpeciesMarks] = "быстрый тихий крупный мелкий прожорливый скромный тепловодный холодноводный всеядный разборчивый липкий одинокий зелёный бледный зубастый мирный панцирный мягкий чуткий рассеянный закалённый изнеженный стойкий ранимый бережливый расточительный",
+                [TextKey.SpeciesFirst] = "первородный",
+                [TextKey.SpeciesNamed] = "{0} {1}",
+                [TextKey.SpeciesNumbered] = "{0} {1} {2}",
+                [TextKey.SpeciesUnknown] = "Забытый вид",
+                [TextKey.JournalSpecies] = "Новый вид: {0}. Предок: {1}",
+                [TextKey.JournalSpeciesExtinct] = "Вымер вид {0}. В расцвете: {1}",
+                [TextKey.SpeciesLiving] = "Живых видов: {0}, всего было: {1}",
+                [TextKey.TreeOpen] = "Древо жизни",
+                [TextKey.TreeTitle] = "Древо жизни",
+                [TextKey.TreeHint] = "Время идёт слева направо. Толщина линии показывает, сколько клеток было у вида. Нажмите на живой вид, чтобы увидеть его в воде.",
+                [TextKey.TreeClose] = "Закрыть",
+                [TextKey.TreeEverybody] = "Показать и вымерших",
+                [TextKey.TreeOnlyLiving] = "Только живые и предки",
+                [TextKey.TreePopulation] = "сейчас {0}",
                 [TextKey.MenuOpen] = "Меню",
                 [TextKey.MenuIntro] = "Две дюжины одинаковых клеток, свет и вода. Что из них вырастет, решит сама жизнь.",
                 [TextKey.MenuSettings] = "Настройки",
@@ -451,6 +470,13 @@ namespace Evolution.Localization
             var words = Get(forms).Split('|'); int tens = number % 100, ones = number % 10;
             int form = tens >= 11 && tens <= 14 ? 2 : ones == 1 ? 0 : ones >= 2 && ones <= 4 ? 1 : 2;
             return Format(TextKey.Counted, number, words[System.Math.Min(form, words.Length - 1)]);
+        }
+        // A species is named after its way of life and the trait that set it apart. Mark -1 is the very first one.
+        public static string SpeciesName(int kind, int mark, int ordinal)
+        {
+            string noun = Get(TextKey.SpeciesKinds).Split(' ')[kind];
+            string trait = mark < 0 ? Get(TextKey.SpeciesFirst) : Get(TextKey.SpeciesMarks).Split(' ')[mark];
+            return ordinal < 2 ? Format(TextKey.SpeciesNamed, noun, trait) : Format(TextKey.SpeciesNumbered, noun, trait, ordinal);
         }
         // Different worlds shuffle the names; inside one world a name repeats only with a number.
         public static string LineageName(int lineageId, uint seed)
