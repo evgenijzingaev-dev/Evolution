@@ -29,8 +29,10 @@ namespace Evolution.Runtime
 
             var runner = host.GetComponent<EvolutionRunner>();
             if (runner == null) runner = host.AddComponent<EvolutionRunner>();
-            runner.StartFromOneCell = System.Array.IndexOf(System.Environment.GetCommandLineArgs(),
-                "-evolution-morphology-preview") < 0;
+            var arguments = System.Environment.GetCommandLineArgs();
+            runner.DirectControl = System.Array.IndexOf(arguments, "-evolution-direct-control") >= 0;
+            // The capture needs the mixed population that contains every body form.
+            runner.StartFromSpecies = System.Array.IndexOf(arguments, "-evolution-morphology-preview") < 0;
 
             Debug.Log("EVOLUTION_PLAYER_BOOTSTRAP_READY");
         }
