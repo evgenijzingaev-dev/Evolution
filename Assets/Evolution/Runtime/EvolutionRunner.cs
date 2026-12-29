@@ -100,6 +100,7 @@ namespace Evolution.Runtime
             rig = gameObject.AddComponent<MicroscopeCamera>();
             ResetWorld();
             StartSaves();
+            StartMenu();
             StartMorphologyCapture();
         }
         static Material MakeMaterial(string resource) => new Material(Resources.Load<Shader>(resource)) { enableInstancing = true };
@@ -206,7 +207,11 @@ namespace Evolution.Runtime
         {
             if (simulation == null) return;
             Autosave();
-            if (ChoosingWorld) { RenderFrame(); return; }
+            if (menuOpen) {
+                if (worldStarted && Input.GetKeyDown(KeyCode.Escape)) CloseMenu();
+                RenderFrame(); return;
+            }
+            WatchHints();
             if (inspectionToggleRequested) {
                 inspectionToggleRequested = false;
                 if (IsInspecting ? CloseInspection() : InspectSelected()) {
@@ -230,7 +235,7 @@ namespace Evolution.Runtime
             if (Input.GetKeyDown(KeyCode.Space)) paused = !paused;
             if (Input.GetKeyDown(KeyCode.F)) FocusSelected(IsControlling);
             if (Input.GetKeyDown(KeyCode.G)) FocusSelected(true);
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (BrushActive) PutBrushAway(); else if (IsControlling) ObserveWorld(); else ClearSelection(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (BrushActive) PutBrushAway(); else if (IsControlling) ObserveWorld(); else if (selectedId != 0) ClearSelection(); else if (savesOn) OpenMenu(); }
             if (IsControlling && Input.GetKeyDown(KeyCode.Home)) { ObserveWorld(); rig.Overview(); }
             if (BrushActive) UseBrush(overUI);
             else if (!overUI && Input.GetMouseButtonDown(0)) { int id = Pick(Input.mousePosition); if (id == 0) ClearSelection(); else SelectCell(id); }

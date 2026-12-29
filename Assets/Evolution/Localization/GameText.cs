@@ -5,6 +5,8 @@ namespace Evolution.Localization
 {
     public enum TextKey
     {
+        MenuOpen, MenuIntro, MenuSettings, MenuQuit, MenuBack, NewWorldConfirm, WindowMode, FullScreenMode,
+        HintsAgain, HintLook, HintSelect, HintSpeed, HintBrush, HintRegions, HintSkip, HintNext, HintDone,
         RegionShallows, RegionDepths, RegionFloor, RegionsTitle, RegionClosed, RegionsOpen, RegionOpened, RegionOpenedHint, RegionShow, JournalRegion,
         CellForms, CellGenitiveForms, ColonyForms, Counted, ObserverSolitary, ObserverGroup, DietRecent, EnergyNow, ObserverReady,
         SavedWorld, ContinueWorld, NewWorld, NewWorldWarning, SaveFailed,
@@ -51,6 +53,23 @@ namespace Evolution.Localization
         public static TextCatalog Russian { get; } = new TextCatalog(CultureInfo.GetCultureInfo("ru-RU"),
             new Dictionary<TextKey, string> {
                 [TextKey.LineageWords] = "Роса Искра Волна Ива Янтарь Мята Комета Ракушка Туман Жемчуг Клевер Льдинка Заря Перо Омут Капля Осока Луч Прилив Мох Вьюнок Галька Зыбь Лотос Пена Иней Ручей Тина Коралл Бриз Лилия Звезда",
+                [TextKey.MenuOpen] = "Меню",
+                [TextKey.MenuIntro] = "Две дюжины одинаковых клеток, свет и вода. Что из них вырастет, решит сама жизнь.",
+                [TextKey.MenuSettings] = "Настройки",
+                [TextKey.MenuQuit] = "Выйти из игры",
+                [TextKey.MenuBack] = "Назад",
+                [TextKey.NewWorldConfirm] = "Да, начать новый мир",
+                [TextKey.WindowMode] = "Играть в окне",
+                [TextKey.FullScreenMode] = "Играть на весь экран",
+                [TextKey.HintsAgain] = "Показать подсказки заново",
+                [TextKey.HintLook] = "Это ваши первые клетки. Колесо мыши приближает и отдаляет, средняя кнопка двигает воду.",
+                [TextKey.HintSelect] = "Щёлкните по любой клетке, чтобы узнать, чем она живёт и что ей мешает.",
+                [TextKey.HintSpeed] = "Жизнь меняется медленно. Ускорьте время кнопками вверху справа.",
+                [TextKey.HintBrush] = "Измените воду: выберите внизу «Пища» или «Свет» и нажмите на любое место. Клетки ответят сами.",
+                [TextKey.HintRegions] = "Слева карта мира. Глубины и Органическое дно откроются, когда там приживутся ваши потомки.",
+                [TextKey.HintSkip] = "Скрыть подсказки",
+                [TextKey.HintNext] = "Дальше",
+                [TextKey.HintDone] = "Понятно",
                 [TextKey.RegionShallows] = "Мелководье",
                 [TextKey.RegionDepths] = "Глубины",
                 [TextKey.RegionFloor] = "Органическое дно",
