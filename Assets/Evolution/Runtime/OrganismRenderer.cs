@@ -507,7 +507,7 @@ namespace Evolution.Runtime
         {
             Vector3 local = Quaternion.Inverse(rotation) * toward;
             float angle = Mathf.Atan2(local.z / shape.Width, local.x / shape.Length);
-            return rotation * Socket(surface, pulse, angle, scale) * .6f;
+            return rotation * Socket(surface, pulse, angle, scale) * .82f;
         }
 
         void DrawBond(Cell cell, Cell parent, Vector3 position, Vector3 seat, float size, float height, bool closeView, Color color)
@@ -531,7 +531,7 @@ namespace Evolution.Runtime
                 Vector3 side = Vector3.Cross(neck, Vector3.up);
                 bridges.Add(new CellDraw {
                     Position = position + (seat + end) * .5f, Rotation = Quaternion.LookRotation(side, Vector3.Cross(side, neck)),
-                    Scale = new Vector3(neck.magnitude, thickness * .75f, thickness), Color = color,
+                    Scale = new Vector3(neck.magnitude, thickness * .55f, thickness * .85f), Color = color,
                     Pulse = new Vector4(0, 0, 0, BridgeFamily),
                     Anatomy = new Vector4(0, 0, Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane), 0),
                     Interior = Vector4.one

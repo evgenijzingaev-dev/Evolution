@@ -38,7 +38,11 @@ Shader "Evolution/MicroHabitat"
                 // Settled remains make the organic floor brown and grainy.
                 float2 bed = LivingPlane(i.world);
                 half silt = SAMPLE_TEXTURE2D(_Ecology, sampler_Ecology, bed / _WorldSize).b;
-                half grains = OceanNoise(bed * .9) * .6 + OceanNoise(bed * 2.7) * .4;
+                // Each layer is turned and bent, so the square cells of the noise do not show up close.
+                float2 bent = bed + float2(OceanNoise(bed * .7 + 9), OceanNoise(bed * .7 + 31)) * 1.6;
+                half grains = OceanNoise(float2(dot(bent, float2(.8,.6)), dot(bent, float2(-.6,.8))) * .8) * .5
+                    + OceanNoise(float2(dot(bent, float2(.5,.87)), dot(bent, float2(-.87,.5))) * 1.9) * .3
+                    + OceanNoise(float2(dot(bent, float2(.26,-.97)), dot(bent, float2(.97,.26))) * 4.3) * .2;
                 water = lerp(water, half3(.200,.150,.095) * (.62 + .75 * grains) + water * .28, silt * .82);
                 water *= .80; // Keep the backdrop darker than the organisms.
                 return half4(OceanFog(water, i.world),1);
