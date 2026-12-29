@@ -147,6 +147,10 @@ jobs:
       - name: Run Unity tests without unused coverage instrumentation
         run: bash Tools/ci/disable_test_coverage.sh "$RUNNER_WORKSPACE/../_actions/game-ci/unity-test-runner/fa6ced25861c16ef56187828c43f76d00df43a23/dist/platforms/ubuntu/run_tests.sh"
 
+      - name: Clear pid files left by the previous Unity container
+        if: success()
+        run: bash Tools/ci/clear_stale_unity_pids.sh
+
       - name: Edit Mode tests in Unity Editor
         id: editmode
         uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2, Unity 6.6 shared-memory fix
@@ -160,6 +164,10 @@ jobs:
           customImage: ${{ steps.images.outputs.editor_image }}
           testMode: editmode
           artifactsPath: artifacts/tests
+
+      - name: Clear pid files left by the previous Unity container
+        if: ${{ !cancelled() && steps.editmode.outcome != 'skipped' }}
+        run: bash Tools/ci/clear_stale_unity_pids.sh
 
       - name: Play Mode tests in Unity Editor
         id: playmode
@@ -180,8 +188,48 @@ jobs:
         if: ${{ !cancelled() && steps.editmode.outcome != 'skipped' }}
         run: python3 Tools/ci/check_unity_results.py artifacts/tests
 
-      - name: Linux IL2CPP verification build
+      - name: Clear pid files left by the previous Unity container
         if: ${{ success() && steps.images.outputs.build_supported == 'true' }}
+        run: bash Tools/ci/clear_stale_unity_pids.sh
+
+      - name: Linux IL2CPP verification build
+        id: build
+        continue-on-error: true # The next step fails the job, except for exit code 137.
+        if: ${{ success() && steps.images.outputs.build_supported == 'true' }}
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: ${{ steps.images.outputs.version }}
+          customImage: ${{ steps.images.outputs.build_image }}
+          targetPlatform: StandaloneLinux64
+          buildName: EVOLUTION
+          buildsPath: build
+          buildMethod: Evolution.Editor.ContinuousIntegration.BuildLinux
+          versioning: None
+          allowDirtyBuild: true # PrototypeSetup generates URP assets in this disposable checkout.
+          dockerShmSize: 1025m
+          dockerCpuLimit: 4
+          customParameters: -job-worker-count 4
+
+      - name: Allow one retry only if Unity was killed (exit code 137)
+        if: ${{ success() && steps.build.outcome == 'failure' }}
+        env:
+          CODE: ${{ steps.build.outputs.engineExitCode }}
+        run: |
+          if [[ "$CODE" != 137 ]]; then
+            echo "::error::Linux IL2CPP build failed with exit code ${CODE:-unknown}. Not retried."
+            exit 1
+          fi
+          echo '::warning::Unity was killed (exit code 137) in the Linux IL2CPP build. Retrying once.'
+          echo 'Linux IL2CPP build: Unity was killed (137), retried once.' >> "$GITHUB_STEP_SUMMARY"
+          bash Tools/ci/clear_stale_unity_pids.sh
+
+      - name: Linux IL2CPP verification build, second and last attempt
+        if: ${{ success() && steps.build.outcome == 'failure' }}
         uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
