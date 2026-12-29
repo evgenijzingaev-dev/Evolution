@@ -135,7 +135,7 @@ namespace Evolution.Runtime
             } else simulation = new Simulation(activeSettings, seed);
             Journey = new EvolutionJourney();
             tutorialVisible = DirectControl; tutorialSwam = false;
-            clock = default;
+            clock = default; PutBrushAway();
             visualTime = limitedUntil = 0;
             organismRenderer?.Dispose();
             organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity);
@@ -221,9 +221,10 @@ namespace Evolution.Runtime
             if (Input.GetKeyDown(KeyCode.Space)) paused = !paused;
             if (Input.GetKeyDown(KeyCode.F)) FocusSelected(IsControlling);
             if (Input.GetKeyDown(KeyCode.G)) FocusSelected(true);
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (IsControlling) ObserveWorld(); else ClearSelection(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (BrushActive) PutBrushAway(); else if (IsControlling) ObserveWorld(); else ClearSelection(); }
             if (IsControlling && Input.GetKeyDown(KeyCode.Home)) { ObserveWorld(); rig.Overview(); }
-            if (!overUI && Input.GetMouseButtonDown(0)) { int id = Pick(Input.mousePosition); if (id == 0) ClearSelection(); else SelectCell(id); }
+            if (BrushActive) UseBrush(overUI);
+            else if (!overUI && Input.GetMouseButtonDown(0)) { int id = Pick(Input.mousePosition); if (id == 0) ClearSelection(); else SelectCell(id); }
             ApplyLineageAction();
             if (IsControlling) {
                 float x = 0, z = 0;
@@ -275,6 +276,7 @@ namespace Evolution.Runtime
             visualTime = System.Math.Max(0, (simulation.Tick - 1 + interpolation) * activeSettings.StepSeconds);
             organismRenderer.Draw(simulation, colorMode, activeSettings.WorldSize, selectedId, visualTime,
                 interpolation, rig.Distance, rig.RenderedFocus, DetailedOrganisms);
+            DrawRings();
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
             sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, paused);
@@ -283,7 +285,7 @@ namespace Evolution.Runtime
         {
             organismRenderer?.Dispose(); Destroy(mesh); Destroy(habitat); Destroy(cellsMaterial); Destroy(membraneMaterial); ocean?.Dispose(); oceanLook?.Dispose(); sound?.Dispose();
             if (ownedListener) Destroy(ownedListener);
-            Destroy(panelTexture); Destroy(chart); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
+            Destroy(panelTexture); Destroy(chart); Destroy(ringMaterial); Destroy(hudSkin); if (ownedCamera) Destroy(ownedCamera);
         }
     }
 }

@@ -143,7 +143,7 @@ namespace Evolution.Runtime
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical();
             if (DirectControl) DrawCurrentGoal();
-            else GUILayout.Label(GameText.Get(TextKey.ObserverIntro), hintStyle);
+            else DrawBrushes();
             GUILayout.EndVertical();
             if (GUILayout.Button(GameText.Get(showHelp ? TextKey.HelpClose : TextKey.HelpOpen),GUILayout.Width(170))) showHelp = !showHelp;
             GUILayout.EndHorizontal();

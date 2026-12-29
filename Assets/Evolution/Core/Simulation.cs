@@ -84,8 +84,14 @@ namespace Evolution.Core
         public Cell GetCell(int i) { if (i < 0 || i >= Count) throw new ArgumentOutOfRangeException(nameof(i)); return cells[i]; }
         // Free distance between the solid outlines of two cells; negative when they overlap.
         public float BodyGap(int i, int j) => colonies.Gap(cells, i, j, config.WorldSize);
-        public OceanSample EnvironmentAt(float x, float z) => ApplyEcology(OceanEnvironment.Sample(x, z, config.WorldSize,
-            PhaseNow(), Temperature, config.OceanZones), shade == null ? 1 : shade.At(x, z));
+        public OceanSample EnvironmentAt(float x, float z)
+        {
+            var sample = OceanEnvironment.Sample(x, z, config.WorldSize, PhaseNow(), Temperature, config.OceanZones);
+            if (Interventions.Count > 0) Interventions.AddLight(ref sample, x, z, config.WorldSize);
+            sample = ApplyEcology(sample, shade == null ? 1 : shade.At(x, z));
+            if (Interventions.Count > 0) Interventions.AddCurrent(ref sample, x, z, config.WorldSize);
+            return sample;
+        }
         readonly LightShade shade; // Only in ecosystem worlds.
         OceanPhase phase;
         long phaseTick = -1;
@@ -158,12 +164,13 @@ namespace Evolution.Core
                 // Mineralization retains a quarter of the decayed chemical energy, dissipating the rest.
                 if (config.Ecosystem) nutrients[i] = Math.Min(config.NutrientCapacity, nutrients[i] + decayed * .125f);
             }
+            if (Interventions.Count > 0) Interventions.Feed(nutrients, config.GridSize, config.WorldSize, config.NutrientCapacity, dt);
             if (config.Ecosystem && Tick % 4 == 0) DiffuseResources();
             colonies.Prepare(cells, Count, config);
             colonies.Contact(cells, Count, config, ref random);
             colonies.Prepare(cells, Count, config);
             if (config.Ecosystem) SteerEcology();
-            colonies.Move(cells, Count, config, ref random, PhaseNow(), ControlledId, controlX, controlZ, config.Ecosystem, CurrentScale);
+            colonies.Move(cells, Count, config, ref random, PhaseNow(), ControlledId, controlX, controlZ, config.Ecosystem, CurrentScale, Interventions);
             // Feed and pay upkeep first, then transport can rescue a hungry living neighbour.
             for (int n = 0; n < Count; n++) {
                 int i = config.Ecosystem ? (int)((n + Tick) % Count) : n;
