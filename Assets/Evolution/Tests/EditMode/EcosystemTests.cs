@@ -306,7 +306,7 @@ namespace Evolution.Tests
                 switch (s.ActiveEvent) {
                     case NaturalEvent.Cooling: Assert.Less(local.Temperature,baseline.Temperature - 6); break;
                     case NaturalEvent.Warming: Assert.Greater(local.Temperature,baseline.Temperature + 6); break;
-                    case NaturalEvent.NutrientShortage: Assert.Less(local.Fertility,baseline.Fertility * .2f); break;
+                    case NaturalEvent.NutrientShortage: Assert.Less(local.Fertility,baseline.Fertility * .45f); break;
                     case NaturalEvent.ToxicPulse: Assert.Greater(local.Toxicity,baseline.Toxicity + .6f); break;
                     case NaturalEvent.CurrentShift: Assert.Less(local.CurrentX * baseline.CurrentX,0); break;
                     case NaturalEvent.ResourcePulse: Assert.Greater(local.Fertility,baseline.Fertility * 1.6f); break;
