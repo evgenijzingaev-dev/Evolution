@@ -12,6 +12,10 @@ namespace Evolution.Runtime
         readonly Material body, membrane;
         readonly CellMesh[,] surfaces = new CellMesh[CellMorphology.VariantCount, 2];
         readonly List<CellDraw>[,] draws = new List<CellDraw>[CellMorphology.VariantCount, 2];
+        // One past the last MorphologyFamily. CellMembrane.shader draws it without organelles.
+        const float BridgeFamily = 8;
+        readonly Mesh bridgeMesh = MicroMeshes.Bridge();
+        readonly List<CellDraw> bridges = new List<CellDraw>();
         Mesh currentMesh;
         Material current;
         const int BatchSize = 128;
@@ -103,6 +107,8 @@ namespace Evolution.Runtime
 
         public void Dispose()
         {
+            if (Application.isPlaying) Object.Destroy(bridgeMesh);
+            else Object.DestroyImmediate(bridgeMesh);
             foreach (var surface in surfaces)
                 if (surface != null) {
                     if (Application.isPlaying) Object.Destroy(surface.Mesh);
@@ -345,7 +351,7 @@ namespace Evolution.Runtime
                 int flagellumSegments = CellMorphology.FlagellumSegments(shape.Family, detail);
                 if (flagellumSegments > 0)
                     DrawFlagella(genes, mesh.Geometry, pulse, animation, position, rotation, scale, size, color, flagellumSegments);
-                if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, closeView, color, animation);
+                if (attached) DrawBond(cell, byId[cell.BondParentId], position, size, size * shape.Height, closeView, color);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
                     DrawSelection(mesh.Geometry, pulse, position, rotation, scale, size);
             }
@@ -361,6 +367,11 @@ namespace Evolution.Runtime
                     Flush();
                     batch.Clear();
                 }
+            currentMesh = bridgeMesh;
+            foreach (var bridge in bridges)
+                Add(bridge.Position, bridge.Rotation, bridge.Scale, bridge.Color, bridge.Pulse, bridge.Anatomy, bridge.Interior);
+            Flush();
+            bridges.Clear();
         }
 
         void RecordSpacing(int id, float distance)
@@ -422,28 +433,31 @@ namespace Evolution.Runtime
             }
         }
 
-        void DrawBond(Cell cell, Cell parent, Vector3 position, float size, bool closeView, Color color, CellAnimation animation)
+        void DrawBond(Cell cell, Cell parent, Vector3 position, float size, float height, bool closeView, Color color)
         {
             Vector3 delta = Periodic(Position(parent) - position);
-            Vector3 last = position;
             float smaller = Mathf.Min(size, parent.Genes.Size);
             float cohesion = Mathf.Min(cell.Genes.Adhesion, parent.Genes.Adhesion);
             float sheath = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.58f, .92f, cohesion))
                 * Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane);
-            // Cohesive tissues have a continuous wall at real junctions, while cell membranes remain distinct.
-            float thickness = Mathf.Lerp(.11f, .29f, sheath) * smaller;
-            int segments = closeView ? 3 : 1;
-            for (int j = 1; j <= segments; j++) {
-                float t = j / (float)segments;
-                Vector3 bend = new Vector3(-delta.z, 0, delta.x).normalized * Mathf.Sin(t * Mathf.PI) * size * .025f * animation.Turn;
-                Vector3 next = position + delta * t + bend;
-                Segment(last, next, thickness, color);
-                last = next;
-            }
+            // The neck follows the drawn bodies, because cells inside a colony are drawn smaller.
+            // It stays thinner than both of them, so its wide ends never break through a wall.
+            var parentShape = CellMorphology.Describe(parent.Genes);
+            float parentHeight = parentShape.Height * BodySize(parent, parentShape,
+                animations.TryGetValue(parent.Id, out var parentAnimation) ? parentAnimation.Growth : parent.Growth);
+            float thickness = Mathf.Lerp(.72f, .94f, sheath) * Mathf.Min(height, parentHeight);
+            if (delta.sqrMagnitude > .00000001f)
+                bridges.Add(new CellDraw {
+                    Position = position + delta * .5f, Rotation = Quaternion.FromToRotation(Vector3.right, delta),
+                    Scale = new Vector3(delta.magnitude, thickness, thickness), Color = color,
+                    Pulse = new Vector4(0, 0, 0, BridgeFamily),
+                    Anatomy = new Vector4(0, 0, Mathf.Min(cell.Genes.Membrane, parent.Genes.Membrane), 0),
+                    Interior = Vector4.one
+                });
             if (!closeView || Mathf.Abs(cell.TransportLastStep) <= .00001f) return;
             float flow = Mathf.Repeat(visualTime * .8f + cell.Id * .31f, 1);
             if (cell.TransportLastStep > 0) flow = 1 - flow;
-            Add(position + delta * flow + Vector3.up * (.35f * thickness), Quaternion.identity,
+            Add(position + delta * flow + Vector3.up * (.24f * thickness), Quaternion.identity,
                 Vector3.one * (.065f * smaller), new Color(.75f, 1, .7f));
         }
 
@@ -470,7 +484,7 @@ namespace Evolution.Runtime
             if (used == 0) return;
             properties.SetVectorArray("_InstanceColor", colors);
             if (current == membrane) {
-                LastBodyCount += used;
+                if (currentMesh != bridgeMesh) LastBodyCount += used;
                 properties.SetVectorArray("_Pulse", pulses);
                 properties.SetVectorArray("_Anatomy", anatomies);
                 properties.SetVectorArray("_Interior", interiors);
