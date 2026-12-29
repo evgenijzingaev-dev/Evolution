@@ -6,7 +6,7 @@ namespace Evolution.Localization
     public enum TextKey
     {
         SpeciesKinds, SpeciesMarks, SpeciesFirst, SpeciesNamed, SpeciesNumbered, SpeciesUnknown, JournalSpecies, JournalSpeciesExtinct, SpeciesLiving,
-        TreeOpen, TreeTitle, TreeHint, TreeClose, TreeEverybody, TreeOnlyLiving, TreePopulation,
+        DayLine, DayPhases, TreeOpen, TreeTitle, TreeHint, TreeClose, TreeEverybody, TreeOnlyLiving, TreePopulation,
         MenuOpen, MenuIntro, MenuSettings, MenuQuit, MenuBack, NewWorldConfirm, WindowMode, FullScreenMode,
         HintsAgain, HintLook, HintSelect, HintSpeed, HintBrush, HintRegions, HintSkip, HintNext, HintDone,
         RegionShallows, RegionDepths, RegionFloor, RegionsTitle, RegionClosed, RegionsOpen, RegionOpened, RegionOpenedHint, RegionShow, JournalRegion,
@@ -65,6 +65,8 @@ namespace Evolution.Localization
                 [TextKey.JournalSpecies] = "Новый вид: {0}. Предок: {1}",
                 [TextKey.JournalSpeciesExtinct] = "Вымер вид {0}. В расцвете: {1}",
                 [TextKey.SpeciesLiving] = "Живых видов: {0}, всего было: {1}",
+                [TextKey.DayLine] = "Сутки {0} · {1}",
+                [TextKey.DayPhases] = "утро день вечер ночь",
                 [TextKey.TreeOpen] = "Древо жизни",
                 [TextKey.TreeTitle] = "Древо жизни",
                 [TextKey.TreeHint] = "Время идёт слева направо. Толщина линии показывает, сколько клеток было у вида. Нажмите на живой вид, чтобы увидеть его в воде.",
@@ -472,6 +474,12 @@ namespace Evolution.Localization
             var words = Get(forms).Split('|'); int tens = number % 100, ones = number % 10;
             int form = tens >= 11 && tens <= 14 ? 2 : ones == 1 ? 0 : ones >= 2 && ones <= 4 ? 1 : 2;
             return Format(TextKey.Counted, number, words[System.Math.Min(form, words.Length - 1)]);
+        }
+        // Share of the day since sunrise. Around sunrise it is morning, around sunset evening.
+        public static string DayPhase(float time)
+        {
+            int phase = time < .1f || time >= .9f ? 0 : time < .4f ? 1 : time < .6f ? 2 : 3;
+            return Get(TextKey.DayPhases).Split(' ')[phase];
         }
         // A species is named after its way of life and the trait that set it apart. Mark -1 is the very first one.
         public static string SpeciesName(int kind, int mark, int ordinal)
