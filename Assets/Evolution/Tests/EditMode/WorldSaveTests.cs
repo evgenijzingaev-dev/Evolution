@@ -53,7 +53,7 @@ namespace Evolution.Tests
             Same(cell, read);
             var config = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, Capacity = 9, InitialPopulation = 3, GridSize = 5,
                 MaxColonyCells = 7, WorldSize = 11, StepSeconds = .1f, InitialNutrients = 1.5f, NutrientRegeneration = .3f, NutrientCapacity = 6, Temperature = 21,
-                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f };
+                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f, DayLength = 50 };
             var usual = new SimulationConfig();
             foreach (var field in typeof(SimulationConfig).GetFields()) Assert.AreNotEqual(field.GetValue(usual), field.GetValue(config), field.Name + " must differ here to be tested.");
             Same(config, WorldSave.Read(WorldSave.Write(new Simulation(config, 1), 1), out _).Config);
