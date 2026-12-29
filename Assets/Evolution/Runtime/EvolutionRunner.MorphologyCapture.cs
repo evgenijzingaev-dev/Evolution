@@ -120,7 +120,8 @@ namespace Evolution.Runtime
             }
 
             if (!morphologyOnly) {
-                for (int i = 0; i < 140 && simulation.LargestColony < 4; i++) {
+                // Balance changes move this moment (tick 197 for seed 42 now). Stop as soon as it comes.
+                for (int i = 0; i < 1200 && simulation.LargestColony < 4; i++) {
                     organismRenderer.Capture(simulation);
                     simulation.Step();
                     organismRenderer.ObserveTick(simulation);
@@ -140,7 +141,7 @@ namespace Evolution.Runtime
                 float largestGap = 0;
                 var liveCells = new Dictionary<int, Cell>();
                 var children = new Dictionary<int, (Cell First, Cell Second)>();
-                for (int batch = 0; batch < 24 && hub.Id == 0; batch++) {
+                for (int batch = 0; batch < 60 && hub.Id == 0; batch++) {
                     for (int i = 0; i < 20; i++) {
                         organismRenderer.Capture(simulation);
                         simulation.Step();
