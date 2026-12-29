@@ -7,7 +7,7 @@ namespace Evolution.Runtime
     // Main menu, settings and the hints of the first minutes. The world stands still while the menu is open.
     public sealed partial class EvolutionRunner
     {
-        const string MusicPreference = "Evolution.Music", SoundPreference = "Evolution.Sound", HintPreference = "Evolution.Hint";
+        const string MusicPreference = "Evolution.Music", SoundPreference = "Evolution.Sound", VoicePreference = "Evolution.Voices", HintPreference = "Evolution.Hint";
         static readonly TextKey[] HintKeys = { TextKey.HintLook, TextKey.HintSelect, TextKey.HintSpeed, TextKey.HintBrush, TextKey.HintRegions };
         bool menuOpen, menuSettings, menuConfirm;
         // False only before the first choice in the menu: the world behind it is a picture, not the player's world.
@@ -23,6 +23,7 @@ namespace Evolution.Runtime
             if (!savesOn) return;
             MusicVolume = PlayerPrefs.GetFloat(MusicPreference, MusicVolume);
             SoundVolume = PlayerPrefs.GetFloat(SoundPreference, SoundVolume);
+            NeighbourVoices = PlayerPrefs.GetInt(VoicePreference, 1) != 0;
             hint = PlayerPrefs.GetInt(HintPreference, 0); hintDistance = rig.Distance;
             worldStarted = false; OpenMenu();
         }
@@ -32,12 +33,16 @@ namespace Evolution.Runtime
             menuOpen = false; worldStarted = true; hintDistance = rig.Distance;
             clock.ChangePace();
         }
+        float menuHeight = 330;
         void DrawMenu()
         {
-            GUILayout.BeginArea(new Rect(UiWidth * .5f - 230, UiHeight * .5f - 210, 460, 420), panelStyle);
+            GUILayout.BeginArea(new Rect(UiWidth * .5f - 230, (UiHeight - menuHeight) * .5f, 460, menuHeight), panelStyle);
+            GUILayout.BeginVertical();
             GUILayout.Label(GameText.Get(TextKey.Title), titleStyle);
             GUILayout.Space(8);
             if (menuSettings) DrawSettings(); else DrawMenuButtons();
+            GUILayout.EndVertical();
+            if (Event.current.type == EventType.Repaint) menuHeight = Mathf.Ceil(GUILayoutUtility.GetLastRect().height) + panelStyle.padding.vertical + 4;
             GUILayout.EndArea();
         }
         void DrawMenuButtons()
@@ -64,6 +69,9 @@ namespace Evolution.Runtime
             MusicVolume = GUILayout.HorizontalSlider(MusicVolume, 0, 1);
             GUILayout.Label(GameText.Get(TextKey.SoundSetting));
             SoundVolume = GUILayout.HorizontalSlider(SoundVolume, 0, 1);
+            if (GUILayout.Button(GameText.Get(NeighbourVoices ? TextKey.NeighboursHeard : TextKey.NeighboursSilent))) {
+                NeighbourVoices = !NeighbourVoices; PlayerPrefs.SetInt(VoicePreference, NeighbourVoices ? 1 : 0);
+            }
             GUILayout.Space(8);
             if (OceanGraphicsQuality.Available && GUILayout.Button(GameText.Get(OceanGraphicsQuality.PerformanceMode
                 ? TextKey.GraphicsPerformance : TextKey.GraphicsQuality))) OceanGraphicsQuality.Toggle();
@@ -72,7 +80,7 @@ namespace Evolution.Runtime
                 else Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
             }
             if (GUILayout.Button(GameText.Get(TextKey.HintsAgain))) SetHint(0);
-            GUILayout.FlexibleSpace();
+            GUILayout.Space(8);
             if (!GUILayout.Button(GameText.Get(TextKey.MenuBack), GUILayout.Height(40))) return;
             menuSettings = false;
             PlayerPrefs.SetFloat(MusicPreference, MusicVolume); PlayerPrefs.SetFloat(SoundPreference, SoundVolume); PlayerPrefs.Save();

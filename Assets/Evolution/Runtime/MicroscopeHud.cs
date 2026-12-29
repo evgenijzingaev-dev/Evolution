@@ -1,4 +1,3 @@
-using System.Text;
 using Evolution.Core;
 using Evolution.Localization;
 using UnityEngine;
@@ -24,6 +23,7 @@ namespace Evolution.Runtime
         Rect TopPanel => new Rect(16, 12, UiWidth - 32, 52);
         // The side panels are as tall as their contents, and scroll only when the screen is too short.
         float leftHeight = 390, rightHeight = 180;
+        bool leftScrolls, rightScrolls;
         float SideSpace => BottomPanel.y - TopPanel.yMax - 20;
         Rect LeftPanel => new Rect(16, TopPanel.yMax + 10, 300, Mathf.Min(leftHeight, SideSpace));
         Rect RightPanel => new Rect(UiWidth - 356, TopPanel.yMax + 10, 340, Mathf.Min(rightHeight, SideSpace));
@@ -99,20 +99,24 @@ namespace Evolution.Runtime
             bool pressed = GUILayout.Button(GameText.Format(key, values), chosen ? chosenStyle : hudSkin.button, GUILayout.Width(width));
             GUI.backgroundColor = previous; return pressed;
         }
-        void BeginPanelScroll(ref Vector2 scroll, Rect panel)
+        void BeginPanelScroll(ref Vector2 scroll, Rect panel, bool scrolls)
         {
             // IMGUI otherwise sizes scroll content from the longest control and clips wrapped labels.
             scroll.x = 0;
             scroll = GUILayout.BeginScrollView(scroll, false, false, GUIStyle.none, hudSkin.verticalScrollbar);
-            float scrollbarWidth = hudSkin.verticalScrollbar.fixedWidth + hudSkin.verticalScrollbar.margin.horizontal;
+            // The strip of the scrollbar is kept free only while there is one.
+            float scrollbarWidth = scrolls ? hudSkin.verticalScrollbar.fixedWidth + hudSkin.verticalScrollbar.margin.horizontal : 0;
             float contentWidth = Mathf.Max(1, panel.width - panelStyle.padding.horizontal - scrollbarWidth - 4);
             GUILayout.BeginVertical(GUILayout.Width(contentWidth));
         }
-        void EndPanelScroll(ref float panelHeight)
+        void EndPanelScroll(ref float panelHeight, ref bool scrolls)
         {
             GUILayout.EndVertical();
-            if (Event.current.type == EventType.Repaint)
+            if (Event.current.type == EventType.Repaint) {
                 panelHeight = Mathf.Ceil(GUILayoutUtility.GetLastRect().height) + panelStyle.padding.vertical + 6;
+                // A wider column is shorter: the reserve keeps the scrollbar from blinking on and off.
+                scrolls = panelHeight > SideSpace - (scrolls ? 60 : 0);
+            }
             GUILayout.EndScrollView();
         }
         void OnGUI()
@@ -153,7 +157,7 @@ namespace Evolution.Runtime
             if (savesOn && GUILayout.Button(GameText.Get(TextKey.MenuOpen), GUILayout.Width(90))) OpenMenu();
             GUILayout.EndHorizontal(); GUILayout.EndArea();
             GUILayout.BeginArea(LeftPanel, panelStyle);
-            BeginPanelScroll(ref environmentScroll, LeftPanel);
+            BeginPanelScroll(ref environmentScroll, LeftPanel, leftScrolls);
             GUILayout.BeginHorizontal();
             GUILayout.Label(GameText.Count(simulation.Count, TextKey.CellForms), barTitleStyle);
             GUILayout.FlexibleSpace();
@@ -191,10 +195,10 @@ namespace Evolution.Runtime
             if (showJournal) DrawJournal();
             if (simulation.Count == 0) GUILayout.Label(GameText.Get(TextKey.Extinction));
             if (saveError != null) GUILayout.Label(GameText.Format(TextKey.SaveFailed, saveError), hintStyle);
-            EndPanelScroll(ref leftHeight); GUILayout.EndArea();
+            EndPanelScroll(ref leftHeight, ref leftScrolls); GUILayout.EndArea();
             GUILayout.BeginArea(RightPanel, panelStyle);
             bool found = Observation.TryFind(simulation, selectedId, out var selected);
-            BeginPanelScroll(ref selectionScroll, RightPanel);
+            BeginPanelScroll(ref selectionScroll, RightPanel, rightScrolls);
             if (found && ShowCard) DrawCard(selected);
             else if (found) DrawSelection(selected);
             else if (DirectControl && Journey.Active) DrawSuccession();
@@ -202,7 +206,7 @@ namespace Evolution.Runtime
                 GUILayout.Label(GameText.Get(TextKey.NothingSelected), titleStyle);
                 GUILayout.Label(GameText.Get(TextKey.PickHelp));
             }
-            EndPanelScroll(ref rightHeight);
+            EndPanelScroll(ref rightHeight, ref rightScrolls);
             GUILayout.EndArea();
             GUILayout.BeginArea(BottomPanel, headerStyle);
             GUILayout.BeginHorizontal();
@@ -476,12 +480,8 @@ namespace Evolution.Runtime
                 GUILayout.Label(GameText.Format(TextKey.GeneAdhesion, g.Adhesion, g.Transport));
                 GUILayout.Label(GameText.Format(TextKey.GeneStructure, Multicellularity.SizeLimit(g, activeSettings.MaxColonyCells), g.Branching));
                 GUILayout.Label(GameText.Format(TextKey.GeneRoles, g.Differentiation, g.RolePattern));
-                var mutations = new StringBuilder();
-                for (int i = 0; i < MutationKeys.Length; i++) if ((c.BirthMutationMask & (1 << i)) != 0) {
-                    if (mutations.Length > 0) mutations.Append(", "); mutations.Append(GameText.Get(MutationKeys[i]));
-                }
                 if (c.Generation == 0) GUILayout.Label(GameText.Get(TextKey.FounderGenome), hintStyle);
-                else GUILayout.Label(GameText.Format(TextKey.MutationSummary, mutations.Length == 0 ? GameText.Get(TextKey.NoMutations) : mutations.ToString()), hintStyle);
+                else if (c.BirthMutationMask == 0) GUILayout.Label(GameText.Format(TextKey.MutationSummary, GameText.Get(TextKey.NoMutations)), hintStyle);
             }
         }
 

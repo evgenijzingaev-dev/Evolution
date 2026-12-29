@@ -39,19 +39,19 @@ namespace Evolution.Tests
             Assert.That(Math.Abs(first),Is.LessThanOrEqualTo(.0141));
         }
         [Test]
-        public void AmbienceLoopsWithoutDiscontinuityOrClippingAndHasStereoWidth()
+        public void AmbienceLoopsWithoutDiscontinuityOrClippingAndHasStereoWidth([Values(WorldRegion.Shallows, WorldRegion.Depths, WorldRegion.OrganicFloor)] WorldRegion region)
         {
             bool stereo=false;
             for(int channel=0;channel<2;channel++) {
-                Assert.That(OceanSound.Ambience(0,channel),Is.EqualTo(OceanSound.Ambience(OceanSound.LoopSeconds,channel)).Within(.000001));
+                Assert.That(OceanSound.Ambience(0,channel,region),Is.EqualTo(OceanSound.Ambience(OceanSound.LoopSeconds,channel,region)).Within(.000001));
                 double step=1.0/24000;
-                double derivativeStart=(OceanSound.Ambience(step,channel)-OceanSound.Ambience(0,channel))/step;
-                double derivativeEnd=(OceanSound.Ambience(OceanSound.LoopSeconds+step,channel)-OceanSound.Ambience(OceanSound.LoopSeconds,channel))/step;
+                double derivativeStart=(OceanSound.Ambience(step,channel,region)-OceanSound.Ambience(0,channel,region))/step;
+                double derivativeEnd=(OceanSound.Ambience(OceanSound.LoopSeconds+step,channel,region)-OceanSound.Ambience(OceanSound.LoopSeconds,channel,region))/step;
                 Assert.That(derivativeStart,Is.EqualTo(derivativeEnd).Within(.01));
                 for(int sample=0;sample<24000;sample++) {
-                    double t=sample*.0005; float wave=OceanSound.Ambience(t,channel);
+                    double t=sample*.0005; float wave=OceanSound.Ambience(t,channel,region);
                     Assert.IsFalse(float.IsNaN(wave)); Assert.That(Math.Abs(wave),Is.LessThan(.08));
-                    stereo |= Math.Abs(OceanSound.Ambience(t,0)-OceanSound.Ambience(t,1))>.005;
+                    stereo |= Math.Abs(OceanSound.Ambience(t,0,region)-OceanSound.Ambience(t,1,region))>.005;
                 }
             }
             Assert.IsTrue(stereo);
