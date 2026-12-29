@@ -5,6 +5,8 @@ namespace Evolution.Localization
 {
     public enum TextKey
     {
+        RegionShallows, RegionDepths, RegionFloor, RegionsTitle, RegionClosed, RegionsOpen, RegionOpened, RegionOpenedHint, RegionShow, JournalRegion,
+        CellForms, CellGenitiveForms, ColonyForms, Counted, ObserverSolitary, ObserverGroup, DietRecent, EnergyNow, ObserverReady,
         SavedWorld, ContinueWorld, NewWorld, NewWorldWarning, SaveFailed,
         BrushFood, BrushLight, BrushCurrent, BrushRemove, BrushClear, BrushPlaceHelp, BrushCurrentHelp, BrushRemoveHelp, BrushFull,
         ChartTitle, ChartLight, ChartMinerals, ChartRemains, ChartPrey, JournalLine, JournalPlaceHint, LineageWords, LineageNamed, LineageNumbered, CardIdentity, CardMore,
@@ -49,7 +51,26 @@ namespace Evolution.Localization
         public static TextCatalog Russian { get; } = new TextCatalog(CultureInfo.GetCultureInfo("ru-RU"),
             new Dictionary<TextKey, string> {
                 [TextKey.LineageWords] = "Роса Искра Волна Ива Янтарь Мята Комета Ракушка Туман Жемчуг Клевер Льдинка Заря Перо Омут Капля Осока Луч Прилив Мох Вьюнок Галька Зыбь Лотос Пена Иней Ручей Тина Коралл Бриз Лилия Звезда",
-                [TextKey.SavedWorld] = "Сохранённый мир: прожито {0} мин, клеток {1}.",
+                [TextKey.RegionShallows] = "Мелководье",
+                [TextKey.RegionDepths] = "Глубины",
+                [TextKey.RegionFloor] = "Органическое дно",
+                [TextKey.RegionsTitle] = "Карта мира",
+                [TextKey.RegionClosed] = "{0}: прижилось {1} из {2}",
+                [TextKey.RegionsOpen] = "Все области открыты.",
+                [TextKey.RegionOpened] = "Открыта область «{0}»",
+                [TextKey.RegionOpenedHint] = "Здесь прижились потомки ваших первых клеток: несколько поколений подряд рождаются и живут в этой воде.",
+                [TextKey.RegionShow] = "Показать",
+                [TextKey.JournalRegion] = "Открыта область «{0}». Первой прижилась {1}",
+                [TextKey.CellForms] = "клетка|клетки|клеток",
+                [TextKey.CellGenitiveForms] = "клетки|клеток|клеток",
+                [TextKey.ColonyForms] = "колония|колонии|колоний",
+                [TextKey.Counted] = "{0} {1}",
+                [TextKey.ObserverSolitary] = "Живёт одна",
+                [TextKey.ObserverGroup] = "Живёт в колонии: {0}",
+                [TextKey.DietRecent] = "За последние 20 секунд: свет {0:P0}, минералы {1:P0}, остатки {2:P0}, добыча {3:P0}",
+                [TextKey.EnergyNow] = "Прямо сейчас: получает {0:F2}/с, тратит {1:F2}/с",
+                [TextKey.ObserverReady] = "Готова делиться",
+                [TextKey.SavedWorld] = "Сохранённый мир: прожито {0} мин, живёт {1}.",
                 [TextKey.ContinueWorld] = "Продолжить",
                 [TextKey.NewWorld] = "Новый мир",
                 [TextKey.NewWorldWarning] = "Новый мир заменит сохранённый.",
@@ -247,7 +268,7 @@ namespace Evolution.Localization
                 [TextKey.ZoneVent] = "Гидротермальный источник",
                 [TextKey.ZoneDanger] = "Опасные воды",
                 [TextKey.LocalEcology] = "{0}\nСвет: {1:P0} · токсичность: {2:F2}",
-                [TextKey.Phenotype] = "Стратегия: {0} · линия № {1}",
+                [TextKey.Phenotype] = "Стратегия: {0} · {1}",
                 [TextKey.Integrity] = "Целостность оболочки: {0:P0}",
                 [TextKey.Activity] = "Поведение: {0}",
                 [TextKey.ActivityWander] = "Дрейф",
@@ -275,10 +296,10 @@ namespace Evolution.Localization
                 [TextKey.JournalClimateEnded] = "Завершилось событие: {0}",
                 [TextKey.JournalStrategy] = "Появилась стратегия: {0}",
                 [TextKey.JournalAdaptation] = "{0}: новая адаптация — {1}",
-                [TextKey.JournalGrowth] = "{0} выросла до {1} клеток",
+                [TextKey.JournalGrowth] = "{0} выросла до {1}",
                 [TextKey.JournalExtinct] = "{0} вымерла",
-                [TextKey.JournalBoom] = "Вспышка численности: {0} клеток",
-                [TextKey.JournalDecline] = "Сокращение популяции: {0} клеток",
+                [TextKey.JournalBoom] = "Вспышка численности: {0}",
+                [TextKey.JournalDecline] = "Сокращение популяции: {0}",
                 [TextKey.JournalPredation] = "{0} охотится. Добыча: {1}",
 
                 [TextKey.ShowGoals] = "Цели эволюции",
@@ -317,7 +338,7 @@ namespace Evolution.Localization
                 [TextKey.PlayChild] = "Продолжить за потомка",
                 [TextKey.LocalEnvironment] = "Местная температура: {0:F1} °C   ·   течение: {1:F2}",
                 [TextKey.Observe] = "Наблюдение за микромиром",
-                [TextKey.PopulationShort] = "{0} клеток   ·   {1} колоний",
+                [TextKey.PopulationShort] = "{0} · {1}",
                 [TextKey.TimeShort] = "Время опыта: {0:F1} с",
                 [TextKey.TimeShortLimited] = "Время: {0:F1} с · замедлено",
                 [TextKey.Environment] = "Условия среды",
@@ -406,6 +427,13 @@ namespace Evolution.Localization
         public static TextCatalog Current { get; set; } = Russian;
         public static string Get(TextKey key) => Current.Get(key);
         public static string Format(TextKey key, params object[] args) => Current.Format(key, args);
+        // Russian needs three forms: 1 клетка, 2 клетки, 5 клеток.
+        public static string Count(int number, TextKey forms)
+        {
+            var words = Get(forms).Split('|'); int tens = number % 100, ones = number % 10;
+            int form = tens >= 11 && tens <= 14 ? 2 : ones == 1 ? 0 : ones >= 2 && ones <= 4 ? 1 : 2;
+            return Format(TextKey.Counted, number, words[System.Math.Min(form, words.Length - 1)]);
+        }
         // Different worlds shuffle the names; inside one world a name repeats only with a number.
         public static string LineageName(int lineageId, uint seed)
         {

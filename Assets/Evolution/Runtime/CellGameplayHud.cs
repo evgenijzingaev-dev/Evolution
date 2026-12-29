@@ -19,7 +19,7 @@ namespace Evolution.Runtime
             GUILayout.Label(GameText.Format(TextKey.Hunger, 1 - c.Energy / Biology.Capacity(c.Genes), c.Growth));
             DrawMeter(c.Growth);
             var local = simulation.EnvironmentAt(c.X,c.Z);
-            GUILayout.Label(GameText.Format(TextKey.Phenotype, GameText.Get(StrategyKeys[(int)Ecology.Strategy(c)]), c.LineageId));
+            GUILayout.Label(GameText.Format(TextKey.Phenotype, GameText.Get(StrategyKeys[(int)Ecology.Strategy(c)]), GameText.LineageName(c.LineageId, unchecked((uint)Seed))));
             GUILayout.Label(GameText.Format(TextKey.LocalEcology, GameText.Get(ZoneKeys[(int)local.Zone]), local.Light, local.Toxicity), hintStyle);
             simulation.LocalFood(c,out float substrate,out float organic);
             GUILayout.Label(GameText.Format(TextKey.FoodNearby, substrate, organic), hintStyle);
@@ -33,6 +33,11 @@ namespace Evolution.Runtime
                 GUILayout.Label(GameText.Format(TextKey.ActionBoost, GameText.Get(BlockKeys[(int)simulation.ActionStatus(CellAction.Boost)])), hintStyle);
                 GUILayout.Label(GameText.Format(TextKey.ActionDefend, GameText.Get(BlockKeys[(int)simulation.ActionStatus(CellAction.Defend)])), hintStyle);
             }
+            DrawCellHistory(c);
+        }
+        void DrawCellHistory(Cell c)
+        {
+            var b = c.Budget; float dt = activeSettings.StepSeconds;
             if (GUILayout.Button(GameText.Get(showEnergyDetails ? TextKey.EnergyDetailsHide : TextKey.EnergyDetails))) showEnergyDetails = !showEnergyDetails;
             if (showEnergyDetails) {
                 GUILayout.Label(GameText.Format(TextKey.EnergySources, b.Substrate/dt, b.Organic/dt, b.Light/dt, b.Prey/dt));

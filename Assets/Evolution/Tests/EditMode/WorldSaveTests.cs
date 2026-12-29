@@ -38,12 +38,12 @@ namespace Evolution.Tests
         {
             int next = 1; object cell = new Cell(); Fill(ref cell, ref next);
             var bytes = new MemoryStream(); var body = (Cell)cell;
-            WorldSave.Body(new SaveArchive(new BinaryWriter(bytes), 1), ref body); bytes.Position = 0;
-            var read = new Cell(); WorldSave.Body(new SaveArchive(new BinaryReader(bytes), 1), ref read);
+            WorldSave.Body(new SaveArchive(new BinaryWriter(bytes), WorldSave.FormatVersion), ref body); bytes.Position = 0;
+            var read = new Cell(); WorldSave.Body(new SaveArchive(new BinaryReader(bytes), WorldSave.FormatVersion), ref read);
             Same(cell, read);
             var config = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, Capacity = 9, InitialPopulation = 3, GridSize = 5,
                 MaxColonyCells = 7, WorldSize = 11, StepSeconds = .1f, InitialNutrients = 1.5f, NutrientRegeneration = .3f, NutrientCapacity = 6, Temperature = 21,
-                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f };
+                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f };
             var usual = new SimulationConfig();
             foreach (var field in typeof(SimulationConfig).GetFields()) Assert.AreNotEqual(field.GetValue(usual), field.GetValue(config), field.Name + " must differ here to be tested.");
             Same(config, WorldSave.Read(WorldSave.Write(new Simulation(config, 1), 1), out _).Config);
@@ -67,6 +67,13 @@ namespace Evolution.Tests
                 if (field.FieldType.IsPrimitive || field.FieldType.IsEnum) Assert.AreEqual(a, b, "Not saved: " + field.Name);
                 else Same(a, b);
             }
+        }
+        [Test] public void AWorldInTheFirstFormatStillOpensAndGetsTheOrganicFloor()
+        {
+            var world = Lived(7, 500); var old = WorldSave.Read(WorldSave.Write(world, 7, 1), out _);
+            Assert.AreEqual(world.Count, old.Count); Assert.Greater(old.Config.OrganicRain, 0);
+            for (int i = 0; i < 200; i++) old.Step();
+            Assert.Greater(old.OrganicRained, 0); Assert.IsFalse(old.Regions[WorldRegion.Depths].Open);
         }
         [Test] public void DamagedDataIsRefusedWithoutAWorld()
         {

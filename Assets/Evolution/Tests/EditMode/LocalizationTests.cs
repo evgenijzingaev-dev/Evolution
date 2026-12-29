@@ -22,6 +22,11 @@ namespace Evolution.Tests
             }
         }
 
+        [TestCase(1, "1 клетка")] [TestCase(2, "2 клетки")] [TestCase(5, "5 клеток")] [TestCase(11, "11 клеток")] [TestCase(14, "14 клеток")]
+        [TestCase(21, "21 клетка")] [TestCase(112, "112 клеток")] [TestCase(2251, "2251 клетка")] [TestCase(0, "0 клеток")]
+        public void CountsUseTheRightRussianForm(int number, string expected) =>
+            Assert.AreEqual(expected, GameText.Count(number, TextKey.CellForms));
+
         [Test] public void RussianNumberFormattingDoesNotDependOnSystemLanguage()
         {
             var previous = CultureInfo.CurrentCulture;

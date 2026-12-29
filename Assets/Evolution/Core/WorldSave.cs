@@ -8,19 +8,21 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 1;
+        public const int FormatVersion = 2;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
-        public static byte[] Write(Simulation world, uint seed)
+        public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
+        // Older formats are written only to test that they stay readable.
+        internal static byte[] Write(Simulation world, uint seed, int version)
         {
             if (world == null) throw new ArgumentNullException(nameof(world));
             using (var stream = new MemoryStream()) using (var writer = new BinaryWriter(stream)) {
                 stream.Position = HeaderSize;
-                var archive = new SaveArchive(writer, FormatVersion);
+                var archive = new SaveArchive(writer, version);
                 archive.Value(ref seed); Config(archive, world.Config); world.Archive(archive);
                 writer.Flush();
                 byte[] bytes = stream.ToArray();
                 stream.Position = 0;
-                writer.Write(Magic); writer.Write(FormatVersion); writer.Write(bytes.Length - HeaderSize); writer.Write(Checksum(bytes)); writer.Flush();
+                writer.Write(Magic); writer.Write(version); writer.Write(bytes.Length - HeaderSize); writer.Write(Checksum(bytes)); writer.Flush();
                 return stream.ToArray();
             }
         }
@@ -60,6 +62,8 @@ namespace Evolution.Core
             a.Value(ref c.WorldSize); a.Value(ref c.StepSeconds); a.Value(ref c.InitialNutrients); a.Value(ref c.NutrientRegeneration);
             a.Value(ref c.NutrientCapacity); a.Value(ref c.Temperature); a.Value(ref c.MutationProbability); a.Value(ref c.MutationStrength);
             a.Value(ref c.MaxAge); a.Value(ref c.InitialOrganicEnergy); a.Value(ref c.OrganicDecayRate);
+            if (a.Version >= 2) a.Value(ref c.OrganicRain);
+            else if (a.Loading && c.Ecosystem && c.OceanZones) c.OrganicRain = new SimulationConfig().WithScarceFood().OrganicRain; // The floor appears in old worlds too.
             if (a.Loading && c.Capacity > 100000) throw new InvalidDataException("Invalid capacity in a saved world");
             return c;
         }
@@ -91,6 +95,7 @@ namespace Evolution.Core
             a.Value(ref c.BondParentId); a.Value(ref c.ColonyId); a.Value(ref c.TissueSlot); a.Value(ref c.BondAngle); a.Value(ref c.Specialization);
             c.Stage = (BodyStage)a.Value((int)c.Stage); a.Value(ref c.TissueCommitted); a.Value(ref c.Somatic);
             a.Value(ref c.HungerSignal); c.Role = (CellRole)a.Value((int)c.Role);
+            if (a.Version >= 2) { c.BirthRegion = (WorldRegion)a.Value((int)c.BirthRegion); a.Value(ref c.RegionGenerations); }
         }
     }
     public sealed partial class Simulation
@@ -121,6 +126,7 @@ namespace Evolution.Core
             Map(a, lineageCounts, (int v) => a.Value(v)); Map(a, adaptationMasks, (int v) => a.Value(v));
             Map(a, lineagePlaces, ((float X, float Z) v) => (a.Value(v.X), a.Value(v.Z)));
             Journal.Archive(a); LifeHistory.Archive(a);
+            if (a.Version >= 2) { Regions.Archive(a); OrganicRained = a.Value(OrganicRained); }
         }
         void Map<T>(SaveArchive a, Dictionary<int, T> map, Func<T, T> item)
         {
