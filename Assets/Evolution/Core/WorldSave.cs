@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 4;
+        public const int FormatVersion = 5;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
         public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
         // Older formats are written only to test that they stay readable.
@@ -65,6 +65,7 @@ namespace Evolution.Core
             if (a.Version >= 2) a.Value(ref c.OrganicRain);
             else if (a.Loading && c.Ecosystem && c.OceanZones) c.OrganicRain = new SimulationConfig().WithScarceFood().OrganicRain; // The floor appears in old worlds too.
             if (a.Version >= 4) a.Value(ref c.DayLength);
+            if (a.Version >= 5) a.Value(ref c.Viruses);
             if (a.Loading && c.Capacity > 100000) throw new InvalidDataException("Invalid capacity in a saved world");
             return c;
         }
@@ -98,6 +99,7 @@ namespace Evolution.Core
             a.Value(ref c.HungerSignal); c.Role = (CellRole)a.Value((int)c.Role);
             if (a.Version >= 2) { c.BirthRegion = (WorldRegion)a.Value((int)c.BirthRegion); a.Value(ref c.RegionGenerations); }
             if (a.Version >= 3) a.Value(ref c.SpeciesId);
+            if (a.Version >= 5) { a.Value(ref c.VirusId); a.Value(ref c.ImmuneTo); a.Value(ref c.Infection); a.Value(ref b.Illness); }
         }
     }
     public sealed partial class Simulation
@@ -130,6 +132,7 @@ namespace Evolution.Core
             Journal.Archive(a); LifeHistory.Archive(a);
             if (a.Version >= 2) { Regions.Archive(a); OrganicRained = a.Value(OrganicRained); }
             if (a.Version >= 3) Species.Archive(a); else if (a.Loading) Species.Begin(cells, Count, Tick);
+            if (a.Version >= 5) { Viruses.Archive(a); a.Value(ref virusRandom.State); }
         }
         static int[] Ordered<T>(Dictionary<int, T> map)
         {

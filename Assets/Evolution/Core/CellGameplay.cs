@@ -4,11 +4,11 @@ namespace Evolution.Core
     // Quantities committed during one biological tick, in the existing energy unit.
     public struct EnergyBudget
     {
-        public float Start, Substrate, Organic, Light, Prey, Upkeep, Movement, Defense, Stress, Repair, Growth, Attack, Division, Contact, Transport, PredationLoss;
+        public float Start, Substrate, Organic, Light, Prey, Upkeep, Movement, Defense, Stress, Repair, Growth, Attack, Division, Contact, Transport, PredationLoss, Illness;
         // Components of Movement, not additional charges. Boost includes its extra turning cost.
         public float Swimming, Turning, Boost;
         public float Intake => Substrate + Organic + Light + Prey;
-        public float Spent => Upkeep + Movement + Defense + Stress + Repair + Growth + Attack + Division + Contact + PredationLoss;
+        public float Spent => Upkeep + Movement + Defense + Stress + Repair + Growth + Attack + Division + Contact + PredationLoss + Illness;
         public float Net => Intake - Spent + Transport;
     }
     public enum CellAction { Attack, Boost, Defend, Divide }

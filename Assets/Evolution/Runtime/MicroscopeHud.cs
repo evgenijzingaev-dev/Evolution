@@ -299,6 +299,7 @@ namespace Evolution.Runtime
         void DrawJournal()
         {
             GUILayout.Label(GameText.Format(TextKey.SpeciesLiving, simulation.Species.Living, simulation.Species.Total), hintStyle);
+            if (simulation.Viruses.Sick > 0) GUILayout.Label(GameText.Format(TextKey.VirusesNow, GameText.Count(simulation.Viruses.Sick, TextKey.CellForms)), hintStyle);
             GUILayout.Label(GameText.Get(simulation.Journal.Count == 0 ? TextKey.JournalEmpty : TextKey.JournalPlaceHint), hintStyle);
             uint seed = unchecked((uint)Seed);
             for (int i = 0; i < Mathf.Min(12, simulation.Journal.Count); i++) {
@@ -320,6 +321,9 @@ namespace Evolution.Runtime
                     case EvolutionRecordKind.SpeciesAppeared: DrawRecord(e, GameText.Format(TextKey.JournalSpecies, SpeciesName(e.Subject), SpeciesName(e.Value))); break;
                     case EvolutionRecordKind.SpeciesExtinct:
                         DrawRecord(e, GameText.Format(TextKey.JournalSpeciesExtinct, SpeciesName(e.Subject), GameText.Count(e.Value, TextKey.CellForms))); break;
+                    case EvolutionRecordKind.VirusSpread: DrawRecord(e, GameText.Format(TextKey.JournalVirusSpread, GameText.VirusName(e.Subject))); break;
+                    case EvolutionRecordKind.VirusGone:
+                        DrawRecord(e, GameText.Format(TextKey.JournalVirusGone, GameText.VirusName(e.Subject), GameText.Count(e.Value, TextKey.CellForms))); break;
                     case EvolutionRecordKind.Predation:
                         DrawRecord(e, GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed))); break;
                 }
@@ -338,7 +342,7 @@ namespace Evolution.Runtime
         }
         static readonly TextKey[] LifeKeys = { TextKey.LifeUnfed, TextKey.LifeLight, TextKey.LifeMinerals, TextKey.LifeRemains, TextKey.LifePrey };
         static readonly TextKey[] ProblemKeys = { TextKey.ProblemNone, TextKey.ProblemPredator, TextKey.ProblemToxins, TextKey.ProblemTemperature,
-            TextKey.ProblemDarkness, TextKey.ProblemHunger, TextKey.ProblemGrowing };
+            TextKey.ProblemDarkness, TextKey.ProblemHunger, TextKey.ProblemGrowing, TextKey.ProblemIllness };
         bool ShowCard => !DirectControl && !showSelectionDetails;
         void DrawCard(Cell c)
         {
@@ -356,6 +360,7 @@ namespace Evolution.Runtime
                 GameText.Get(ProblemKeys[(int)LifeReadout.Problem(c, simulation.EnvironmentAt(c.X, c.Z))])));
             GUILayout.Label(GameText.Format(TextKey.EnergyReserve, c.Energy, Biology.Capacity(c.Genes)), hintStyle);
             DrawMeter(c.Energy / Biology.Capacity(c.Genes));
+            if (c.VirusId != 0) GUILayout.Label(GameText.Format(TextKey.CardIll, GameText.VirusName(c.VirusId), (1 - c.Infection) * Viruses.CourseSeconds), hintStyle);
         }
         void DrawCardButtons()
         {
@@ -379,6 +384,7 @@ namespace Evolution.Runtime
                 diet.Organic / diet.Total, diet.Prey / diet.Total), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.EnergyNow, c.Budget.Intake / dt, c.Budget.Spent / dt), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.Integrity, c.Integrity)); DrawMeter(c.Integrity);
+            if (c.ImmuneTo != 0) GUILayout.Label(GameText.Format(TextKey.CardImmune, GameText.VirusName(c.ImmuneTo)), hintStyle);
             if (Biology.CanDivide(c)) GUILayout.Label(GameText.Get(TextKey.ObserverReady));
             else if (c.Generation > 0 && c.Growth < 1) GUILayout.Label(GameText.Format(TextKey.ReproductionGrowth, c.Growth));
             else if (c.Age < Multicellularity.MaturityAge(c)) GUILayout.Label(GameText.Format(TextKey.ReproductionYoung, Multicellularity.MaturityAge(c) - c.Age));
