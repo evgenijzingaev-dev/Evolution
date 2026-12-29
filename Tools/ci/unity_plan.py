@@ -71,7 +71,7 @@ def main():
             print(f"::warning::Cannot look up earlier results ({type(error).__name__}); running Unity.")
     message = f"Unity NOT RUN again: identical content already passed in {url}" if url else "Unity runs: this content has no full green run yet."
     if captured and not url:
-        message += f" Captures skipped: nothing visual changed since {captured}"
+        message += f" Morphology captures skipped: nothing visual changed since {captured}"
     print(message)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         summary.write(message + "\n")

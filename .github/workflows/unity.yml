@@ -67,6 +67,9 @@ jobs:
     name: Compile, Edit Mode, Play Mode, Linux build
     needs: plan
     if: needs.plan.outputs.run == 'true'
+    permissions:
+      contents: read
+      actions: write # Only to cancel this same run when it is outdated.
     outputs:
       build_supported: ${{ steps.images.outputs.build_supported }}
     runs-on: ubuntu-24.04
@@ -76,15 +79,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Stop if a newer commit replaced this one while it waited
-        if: github.event_name == 'pull_request'
+      - name: Cancel this run if a newer commit replaced it while it waited
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
-          REF: refs/pull/${{ github.event.pull_request.number }}/head
-          SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           latest=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$REF" | cut -f1)
           if [[ -n "$latest" && "$latest" != "$SHA" ]]; then
-            echo "::error::Outdated: $REF is now $latest. Unity was not run for $SHA; see the run of the newer commit."
+            echo "::notice::Outdated: $REF is now $latest. Unity was not run for $SHA; see the run of the newer commit."
+            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+            sleep 120 # The cancellation ends this step.
             exit 1
           fi
 
@@ -230,9 +236,10 @@ jobs:
   capture:
     # The built player needs no Unity license, so it does not hold the license queue.
     name: Render the built Linux player
-    # Skipped when nothing that shapes the picture changed since the last captures.
+    # Always drives the player with mouse and keyboard. The 20 morphology frames are
+    # skipped when nothing that shapes the picture changed since the last captures.
     needs: [plan, unity]
-    if: needs.plan.outputs.capture == 'true' && needs.unity.outputs.build_supported == 'true'
+    if: needs.unity.outputs.build_supported == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -243,12 +250,13 @@ jobs:
         with:
           name: evolution-linux-il2cpp
           path: build/StandaloneLinux64/
-      - name: Render Linux player smoke captures
+      - name: Drive the Linux player and render captures
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick mesa-utils libgl1-mesa-dri libgl1 libxcursor1 libxrandr2 libxinerama1 libxi6 libasound2t64 ffmpeg
           bash Tools/ci/capture_player.sh
         env:
+          EVOLUTION_CAPTURE_MORPHOLOGY: ${{ needs.plan.outputs.capture }}
           EVOLUTION_PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Upload rendered player captures
         if: ${{ !cancelled() }}
@@ -258,8 +266,10 @@ jobs:
           path: artifacts/visual/
           if-no-files-found: warn
           retention-days: 14
-      - run: echo "$GITHUB_RUN_ID" > captured.txt
-      - uses: actions/upload-artifact@v4
+      - if: needs.plan.outputs.capture == 'true'
+        run: echo "$GITHUB_RUN_ID" > captured.txt
+      - if: needs.plan.outputs.capture == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ needs.plan.outputs.capture_marker }}
           path: captured.txt
@@ -267,12 +277,9 @@ jobs:
           retention-days: 90
 
   verified:
-    # Tests and the IL2CPP build passed; captures passed or were not needed.
+    # Reached only when the tests, the IL2CPP build and the player check all passed.
     name: Record the fully verified content
     needs: [plan, unity, capture]
-    if: >-
-      !cancelled() && needs.unity.result == 'success' && needs.unity.outputs.build_supported == 'true' &&
-      (needs.capture.result == 'success' || needs.plan.outputs.capture != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
