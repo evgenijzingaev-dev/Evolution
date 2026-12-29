@@ -35,10 +35,11 @@ namespace Evolution.Runtime
                 }
             }
         }
+        bool ShowBanner => !DirectControl && Time.unscaledTime < bannerUntil;
         void DrawRegionBanner()
         {
-            if (DirectControl || Time.unscaledTime >= bannerUntil) return;
-            GUILayout.BeginArea(new Rect(UiWidth * .5f - 260, 104, 520, 132), panelStyle);
+            if (!ShowBanner) return;
+            GUILayout.BeginArea(BannerPanel, panelStyle);
             GUILayout.BeginHorizontal();
             GUILayout.Label(GameText.Format(TextKey.RegionOpened, GameText.Get(RegionKeys[(int)bannerRegion])), titleStyle);
             if (GUILayout.Button(GameText.Get(TextKey.RegionShow), GUILayout.Width(120))) { rig.FocusOn(bannerPlace, false, 20); bannerUntil = 0; }
