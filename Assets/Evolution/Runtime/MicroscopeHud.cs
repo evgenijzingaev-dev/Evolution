@@ -17,7 +17,7 @@ namespace Evolution.Runtime
         float UiHeight => Screen.height / UiScale;
         Rect TopPanel => new Rect(20, 16, UiWidth - 40, 72);
         Rect LeftPanel => new Rect(20, 98, 290, Mathf.Min(showEnvironment || DirectControl && showGoals || showJournal ? 740 : 194, UiHeight - 210));
-        Rect RightPanel => new Rect(UiWidth - 360, 98, 340, Mathf.Min(selectedId == 0 && !Journey.Active ? 180 : showSelectionDetails ? 740 : 570, UiHeight - (showHelp ? 254 : 210)));
+        Rect RightPanel => new Rect(UiWidth - 360, 98, 340, Mathf.Min(selectedId == 0 && !Journey.Active ? 180 : ShowCard ? 280 : showSelectionDetails ? 740 : 570, UiHeight - (showHelp ? 254 : 210)));
         Rect BottomPanel => new Rect(20, UiHeight - (showHelp ? 140 : 92), UiWidth - 40, showHelp ? 124 : 76);
         bool PointerOverUI(Vector3 pointer)
         {
@@ -124,14 +124,19 @@ namespace Evolution.Runtime
             if (simulation.Count == 0) GUILayout.Label(GameText.Get(TextKey.Extinction));
             EndPanelScroll(); GUILayout.EndArea();
             GUILayout.BeginArea(RightPanel, panelStyle);
-            BeginPanelScroll(ref selectionScroll, RightPanel);
-            if (Observation.TryFind(simulation, selectedId, out var selected)) DrawSelection(selected);
+            bool found = Observation.TryFind(simulation, selectedId, out var selected);
+            // The card is short on purpose: it fits its panel and never scrolls.
+            bool card = found && ShowCard;
+            if (!card) BeginPanelScroll(ref selectionScroll, RightPanel);
+            if (card) DrawCard(selected);
+            else if (found) DrawSelection(selected);
             else if (DirectControl && Journey.Active) DrawSuccession();
             else {
                 GUILayout.Label(GameText.Get(TextKey.NothingSelected), titleStyle);
                 GUILayout.Label(GameText.Get(TextKey.PickHelp));
             }
-            EndPanelScroll(); GUILayout.EndArea();
+            if (!card) EndPanelScroll();
+            GUILayout.EndArea();
             GUILayout.BeginArea(BottomPanel, panelStyle);
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical();
@@ -247,6 +252,25 @@ namespace Evolution.Runtime
                     case EvolutionRecordKind.Predation: GUILayout.Label(GameText.Format(TextKey.JournalPredation, seconds, e.Subject, e.Value), hintStyle); break;
                 }
             }
+        }
+        static readonly TextKey[] LifeKeys = { TextKey.LifeUnfed, TextKey.LifeLight, TextKey.LifeMinerals, TextKey.LifeRemains, TextKey.LifePrey };
+        static readonly TextKey[] ProblemKeys = { TextKey.ProblemNone, TextKey.ProblemPredator, TextKey.ProblemToxins, TextKey.ProblemTemperature,
+            TextKey.ProblemDarkness, TextKey.ProblemHunger, TextKey.ProblemGrowing };
+        bool ShowCard => !DirectControl && !showSelectionDetails;
+        void DrawCard(Cell c)
+        {
+            GUILayout.Label(GameText.LineageName(c.LineageId, unchecked((uint)Seed)), titleStyle);
+            GUILayout.Label(GameText.Format(TextKey.CardIdentity, c.Id, c.Generation), hintStyle);
+            GUILayout.Label(GameText.Format(TextKey.LifeLine, GameText.Get(LifeKeys[(int)LifeReadout.Source(c)]),
+                GameText.Get(ProblemKeys[(int)LifeReadout.Problem(c, simulation.EnvironmentAt(c.X, c.Z))])));
+            GUILayout.Label(GameText.Format(TextKey.EnergyReserve, c.Energy, Biology.Capacity(c.Genes)), hintStyle);
+            DrawMeter(c.Energy / Biology.Capacity(c.Genes));
+            GUILayout.FlexibleSpace();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(GameText.Get(rig.Following ? TextKey.StopFollow : TextKey.Follow))) { if (rig.Following) rig.StopFollowing(); else FocusSelected(true); }
+            if (GUILayout.Button(GameText.Get(TextKey.InspectIn3D))) inspectionToggleRequested = true;
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button(GameText.Get(TextKey.CardMore))) showSelectionDetails = true;
         }
         void DrawSelection(Cell c)
         {
