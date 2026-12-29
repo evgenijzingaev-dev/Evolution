@@ -120,6 +120,27 @@ namespace Evolution.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SpiralEndsInRoundedTipsRatherThanCutCones(bool detailed)
+        {
+            for (int variant = 0; variant < 3; variant++) {
+                var mesh = CellMorphology.Build(CellMorphology.DescribeVariant((int)MorphologyFamily.Spiral * 3 + variant), detailed);
+                foreach (bool back in new[] { false, true }) {
+                    // The cap covers a ninth of the polar range at each end.
+                    float At(float share) => (float)Math.PI * (back ? 1 - share / 9 : share / 9);
+                    float Radius(float share) => Length(Difference(
+                        mesh.SampleSurface(At(share), 0), mesh.SampleSurface(At(share), (float)Math.PI))) / 2;
+                    float full = Radius(1);
+                    Assert.Greater(Radius(.5f), full * .6f, "Halfway round a dome the section is already wide.");
+                    Assert.Less(Radius(.25f), full * .5f, "The tip closes gradually instead of ending in a flat cut.");
+                    var pole = mesh.SampleSurface(At(0), 0);
+                    float reach = Length(Difference(mesh.SampleSurface(At(1), 0), pole));
+                    Assert.Less(reach, full * 1.8f, "A cap longer than a dome turns the tip into a spike.");
+                }
+            }
+        }
+
         static MorphologyPoint SectionCenter(MorphologyDescriptor descriptor, float polar)
         {
             var a = CellMorphology.SampleSurface(descriptor, polar, 0);
