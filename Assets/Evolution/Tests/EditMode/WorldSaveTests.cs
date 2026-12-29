@@ -34,6 +34,16 @@ namespace Evolution.Tests
             for (int i = 0; i < original.Count; i++) Assert.AreEqual(original.GetCell(i), loaded.GetCell(i));
             CollectionAssert.AreEqual(WorldSave.Write(original, seed), WorldSave.Write(loaded, seed));
         }
+        [TestCase(42u, false)] [TestCase(7u, true)]
+        public void TheWorldDoesNotDependOnTheNumberOfCores(uint seed, bool everyBodyForm)
+        {
+            int usual = Workers.ShareFrom;
+            try {
+                Workers.ShareFrom = int.MaxValue; var alone = WorldSave.Write(Lived(seed, 2500, everyBodyForm), seed);
+                Workers.ShareFrom = 1; var shared = WorldSave.Write(Lived(seed, 2500, everyBodyForm), seed);
+                CollectionAssert.AreEqual(alone, shared);
+            } finally { Workers.ShareFrom = usual; }
+        }
         [Test] public void EveryFieldOfACellAndOfTheConfigIsSaved()
         {
             int next = 1; object cell = new Cell(); Fill(ref cell, ref next);

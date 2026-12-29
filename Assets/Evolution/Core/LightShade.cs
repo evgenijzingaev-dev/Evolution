@@ -4,7 +4,7 @@ namespace Evolution.Core
     // Light feeders shade their neighbours, so a crowded bright spot feeds each of them less.
     internal sealed class LightShade
     {
-        const float BlockSize = 5, Strength = 3;
+        const float BlockSize = 5, Strength = 5;
         internal const int RefreshTicks = 4;
         readonly float[] light;
         readonly int blocks;

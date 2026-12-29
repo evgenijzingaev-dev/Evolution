@@ -23,10 +23,10 @@ namespace Evolution.Tests
         [Test] public void OnlyALastingPopulationOfNativesOpensARegion()
         {
             const int enough = RegionProgress.SettlersNeeded, old = RegionProgress.SettledGenerations;
-            Assert.IsTrue(Held(Settlers(enough, old, WorldRegion.Depths), 100));
-            Assert.IsFalse(Held(Settlers(enough - 1, old, WorldRegion.Depths), 100), "Too few settlers.");
-            Assert.IsFalse(Held(Settlers(1000, old - 1, WorldRegion.Depths), 100), "Too few generations.");
-            Assert.IsFalse(Held(Settlers(1000, 50, WorldRegion.Shallows), 100), "Visitors from the shallows do not count.");
+            Assert.IsTrue(Held(Settlers(enough, old, WorldRegion.Depths), RegionProgress.HoldSeconds));
+            Assert.IsFalse(Held(Settlers(enough - 1, old, WorldRegion.Depths), 1000), "Too few settlers.");
+            Assert.IsFalse(Held(Settlers(1000, old - 1, WorldRegion.Depths), 1000), "Too few generations.");
+            Assert.IsFalse(Held(Settlers(1000, 50, WorldRegion.Shallows), 1000), "Visitors from the shallows do not count.");
             Assert.IsFalse(Held(Settlers(enough, old, WorldRegion.Depths), RegionProgress.HoldSeconds - 10), "Too short.");
         }
         static bool Held(Cell[] cells, float seconds)
@@ -36,13 +36,14 @@ namespace Evolution.Tests
             Assert.IsFalse(progress[WorldRegion.OrganicFloor].Open);
             return progress[WorldRegion.Depths].Open;
         }
-        [Test] public void AnInterruptedSettlementStartsOverAndAnOpenRegionStaysOpen()
+        [Test] public void AnInterruptedSettlementLosesGroundAndAnOpenRegionStaysOpen()
         {
             var progress = new RegionProgress(); var settled = Settlers(20, 8, WorldRegion.Depths); var nobody = new Cell[0];
-            for (int i = 0; i < 17; i++) progress.Survey(settled, 20, 120, 5, i);
-            progress.Survey(nobody, 0, 120, 5, 17); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
-            for (int i = 0; i < 18; i++) progress.Survey(settled, 20, 120, 5, 100 + i);
-            Assert.IsTrue(progress[WorldRegion.Depths].Open); Assert.AreEqual(117, progress[WorldRegion.Depths].OpenedTick);
+            for (int i = 0; i < 3; i++) progress.Survey(settled, 20, 120, 5, i);
+            progress.Survey(nobody, 0, 120, 5, 17); Assert.AreEqual(10, progress[WorldRegion.Depths].HeldSeconds);
+            for (int i = 0; i < 4; i++) progress.Survey(nobody, 0, 120, 5, 18); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
+            for (int i = 0; i < 48; i++) progress.Survey(settled, 20, 120, 5, 100 + i);
+            Assert.IsTrue(progress[WorldRegion.Depths].Open); Assert.AreEqual(147, progress[WorldRegion.Depths].OpenedTick);
             progress.Survey(nobody, 0, 120, 5, 200); Assert.IsTrue(progress[WorldRegion.Depths].Open);
         }
         [Test] public void RainFeedsOnlyTheFloorAndIsCounted()

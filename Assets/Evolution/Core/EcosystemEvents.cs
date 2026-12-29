@@ -126,14 +126,15 @@ namespace Evolution.Core
                     seenStrategies |= 1 << strategy; Journal.AddAt(c.X, c.Z, Tick, EvolutionRecordKind.StrategyAppeared, strategy);
                 }
             }
-            foreach (var previous in lineageCounts) {
-                if (!censusCounts.TryGetValue(previous.Key, out int n)) {
-                    var last = lineagePlaces[previous.Key];
-                    Journal.AddAt(last.X, last.Z, Tick, EvolutionRecordKind.LineageExtinct, previous.Key);
-                    adaptationMasks.Remove(previous.Key); lineagePlaces.Remove(previous.Key);
-                } else if (n >= Math.Max(4, previous.Value * 2)) {
-                    var member = lineagePlaces[previous.Key];
-                    Journal.AddAt(member.X, member.Z, Tick, EvolutionRecordKind.LineageGrowth, previous.Key, n);
+            // In order of lineage, so that a loaded world writes the same chronicle.
+            foreach (int lineage in Ordered(lineageCounts)) {
+                if (!censusCounts.TryGetValue(lineage, out int n)) {
+                    var last = lineagePlaces[lineage];
+                    Journal.AddAt(last.X, last.Z, Tick, EvolutionRecordKind.LineageExtinct, lineage);
+                    adaptationMasks.Remove(lineage); lineagePlaces.Remove(lineage);
+                } else if (n >= Math.Max(4, lineageCounts[lineage] * 2)) {
+                    var member = lineagePlaces[lineage];
+                    Journal.AddAt(member.X, member.Z, Tick, EvolutionRecordKind.LineageGrowth, lineage, n);
                 }
             }
             if (lastPopulation > 0) {
