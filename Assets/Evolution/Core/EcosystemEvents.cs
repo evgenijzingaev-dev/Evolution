@@ -69,15 +69,16 @@ namespace Evolution.Core
                 float strength = EventEnvelope;
                 switch (ActiveEvent) {
                     case NaturalEvent.NutrientShortage: return 1 - .85f * strength;
-                    case NaturalEvent.ResourcePulse: return 1 + 2.5f * strength;
-                    case NaturalEvent.PlanktonBloom: return 1 + 1.5f * strength;
+                    case NaturalEvent.ResourcePulse: return 1 + .8f * strength;
+                    case NaturalEvent.PlanktonBloom: return 1 + .4f * strength;
                     default: return 1;
                 }
             }
         }
-        OceanSample ApplyEcology(OceanSample sample)
+        OceanSample ApplyEcology(OceanSample sample, float unshaded)
         {
             if (!config.Ecosystem) return sample;
+            sample.Light *= unshaded;
             sample.Temperature += 7 * sample.Vent;
             sample.Fertility += .7f * sample.Vent;
             if (ActiveEvent == NaturalEvent.None) return sample;
@@ -86,7 +87,7 @@ namespace Evolution.Core
                 case NaturalEvent.Cooling: sample.Temperature -= 7 * strength; break;
                 case NaturalEvent.Warming: sample.Temperature += 7 * strength; break;
                 case NaturalEvent.ToxicPulse: sample.Toxicity += .7f * strength; break;
-                case NaturalEvent.PlanktonBloom: sample.Light *= 1 + .6f * strength; break;
+                case NaturalEvent.PlanktonBloom: sample.Light *= 1 + .3f * strength; break;
             }
             sample.Fertility *= EventFertility;
             sample.CurrentX *= CurrentScale; sample.CurrentZ *= CurrentScale;

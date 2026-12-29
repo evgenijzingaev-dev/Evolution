@@ -84,7 +84,7 @@ namespace Evolution.Core
             ecologyIndex.Build(cells, Count, Tick);
             for (int n = 0; n < Count; n++) {
                 int i = (int)((n + Tick) % Count);
-                if ((IsPlayerOrganism(cells[i]) && !cells[i].Attacking) || cells[i].Consumed || cells[i].Age >= config.MaxAge || cells[i].Genes.Predation <= .2f
+                if ((IsPlayerOrganism(cells[i]) && !cells[i].Attacking) || cells[i].Consumed || cells[i].Age >= config.MaxAge || cells[i].Genes.Predation <= Ecology.HuntingThreshold
                     || cells[i].Energy >= Biology.Capacity(cells[i].Genes) * .97f) continue;
                 float reach = colonies.TouchReach(cells[i].Genes); int target = -1; float nearest = reach * reach;
                 var query = ecologyIndex.Nearby(cells[i], reach);
@@ -99,10 +99,10 @@ namespace Evolution.Core
                 float before = cells[i].Energy, victimBefore = cells[target].Energy;
                 bool killed = Ecology.Bite(ref cells[i], ref cells[target], colonies.Protection(target), config.StepSeconds, out float remains);
                 cells[target].Budget.PredationLoss += Math.Max(0, victimBefore - cells[target].Energy);
-                cells[i].Budget.Attack += (.18f + .3f * cells[i].Genes.Predation) * config.StepSeconds;
+                cells[i].Budget.Attack += Ecology.AttackCost(cells[i].Genes) * config.StepSeconds;
                 cells[i].AttackLastStep = 1; cells[target].DamageLastStep = 1;
                 cells[i].AttackTargetId = cells[target].Id; cells[target].DamageSourceId = cells[i].Id;
-                float gain = Math.Max(0, cells[i].Energy - before + (.18f + .3f * cells[i].Genes.Predation) * config.StepSeconds);
+                float gain = Math.Max(0, cells[i].Energy - before + Ecology.AttackCost(cells[i].Genes) * config.StepSeconds);
                 cells[i].Digestion = Math.Min(1, cells[i].Digestion + gain * .7f);
                 cells[i].Budget.Prey += gain; cells[i].FoodLastStep += gain; cells[i].AssimilatedEnergy += gain;
                 pendingRemains[Tile(cells[target])] += remains;

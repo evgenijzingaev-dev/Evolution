@@ -12,18 +12,19 @@ namespace Evolution.Core
             (.18f * g.Size + .12f * g.Speed * g.Speed + .08f * g.Uptake * g.Uptake) * (1 - .3f * g.EnergyEfficiency)
             + .04f * g.OrganicSpecialization * g.OrganicSpecialization
             + .025f * Math.Abs(temperature - g.PreferredTemperature) * (1 - .65f * g.ThermalTolerance)
-            + .09f * g.Membrane * g.Membrane + .12f * g.Photosynthesis * g.Photosynthesis
-            + .14f * g.Predation * g.Predation + .04f * g.Sensitivity * g.Sensitivity
+            + .09f * g.Membrane * g.Membrane + .2f * g.Photosynthesis * g.Photosynthesis
+            + .1f * g.Predation * g.Predation + .04f * g.Sensitivity * g.Sensitivity
             + .06f * g.ThermalTolerance + .06f * g.ToxinResistance + .08f * g.EnergyEfficiency;
         public static float Efficiency(in Genome g, float temperature) => 1 / (1 + .04f * Math.Abs(temperature - g.PreferredTemperature) * (1 - .65f * g.ThermalTolerance));
         public static float SubstrateYield(in Genome g, float temperature) => SubstrateYieldAt(g, Efficiency(g, temperature));
         public static float OrganicAssimilation(in Genome g, float temperature) => OrganicAssimilationAt(g, Efficiency(g, temperature));
         // The same rates when the thermal efficiency is already known.
+        // One body cannot do everything well: light harvesting and hunting both displace mineral feeding.
         internal static float SubstrateYieldAt(in Genome g, float efficiency) =>
-            SubstrateEnergy * (1 - .65f * g.OrganicSpecialization) * (1 - .5f * g.Predation) * efficiency;
+            SubstrateEnergy * (1 - .65f * g.OrganicSpecialization) * (1 - .9f * g.Predation) * (1 - .8f * g.Photosynthesis) * efficiency;
         internal static float OrganicAssimilationAt(in Genome g, float efficiency) =>
-            Math.Min(.95f, .2f + .65f * g.OrganicSpecialization + .1f * g.EnergyEfficiency) * efficiency;
-        public static float CarcassEnergy(in Cell c) => .75f * (Math.Max(0, c.Energy) + StructureEnergy(c.Genes));
+            Math.Min(.95f, .2f + .65f * g.OrganicSpecialization + .1f * g.EnergyEfficiency + .5f * g.Predation) * efficiency;
+        public static float CarcassEnergy(in Cell c) => .9f * (Math.Max(0, c.Energy) + StructureEnergy(c.Genes));
 
         // Both foods share one uptake budget. A full cell leaves food for its neighbours.
         public static void Feed(ref Cell c, ref float substrate, ref float organicEnergy, float temperature, float dt)

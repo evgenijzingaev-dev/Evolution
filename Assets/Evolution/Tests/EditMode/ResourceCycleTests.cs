@@ -112,7 +112,7 @@ namespace Evolution.Tests
                 var c = world.GetCell(i);
                 c.TargetHeading += motionRandom.Range(-1, 1) * cfg.StepSeconds * 2;
                 CellMotion.Integrate(ref c, c.Genes.Speed, 0, 0, cfg.StepSeconds);
-                expected += .75f * (c.Energy - (Biology.Cost(c.Genes, 22) + CellMotion.Cost(c)) * cfg.StepSeconds + 2 * c.Genes.Size);
+                expected += .9f * (c.Energy - (Biology.Cost(c.Genes, 22) + CellMotion.Cost(c)) * cfg.StepSeconds + 2 * c.Genes.Size);
             }
             world.Step(); Assert.AreEqual(0, world.Count); Assert.AreEqual(20, world.Deaths);
             Assert.That(Stored(world, cfg.GridSize), Is.EqualTo(expected).Within(.0001));

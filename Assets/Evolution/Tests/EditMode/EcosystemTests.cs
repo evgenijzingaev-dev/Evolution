@@ -58,8 +58,10 @@ namespace Evolution.Tests
             prey.Id = prey.LineageId = 2; prey.Genes.Membrane = 1;
             Assert.IsFalse(Ecology.CanHunt(hunter, prey));
             Assert.IsFalse(Ecology.Bite(ref hunter, ref prey, 1, 1, out _)); Assert.AreEqual(1, prey.Integrity);
-            hunter.Genes.Size = 2; prey.LineageId = hunter.LineageId;
-            Assert.IsFalse(Ecology.CanHunt(hunter, prey));
+            hunter.Genes.Size = 2; prey.Genes = hunter.Genes; prey.LineageId = hunter.LineageId;
+            Assert.IsFalse(Ecology.CanHunt(hunter, prey), "Relatives that live the same way are spared.");
+            prey.Genes.Predation = 0;
+            Assert.IsTrue(Ecology.CanHunt(hunter, prey), "Descendants that took another way of life are prey.");
         }
         [Test] public void PredatorChasesAndVictimFleesAcrossPeriodicBoundary()
         {
@@ -73,6 +75,17 @@ namespace Evolution.Tests
             Assert.AreEqual(CellActivity.Hunting, a.Activity); Assert.AreEqual(b.Id, a.TargetId);
             Assert.AreEqual(CellActivity.Fleeing, b.Activity); Assert.AreEqual(a.Id, b.TargetId);
             Assert.Greater(Math.Cos(a.Heading), .7); Assert.Greater(Math.Cos(b.Heading), .7);
+        }
+        [Test] public void CrowdedLightFeedersShadeEachOther()
+        {
+            var cfg = Config(); var genes = Genes(); genes.Photosynthesis = 1;
+            var alone = new Simulation(cfg, 1, new[] {Founder(genes)});
+            var crowd = new Cell[20];
+            for (int i = 0; i < crowd.Length; i++) crowd[i] = Founder(genes, 5.2f + i % 5 * .9f, 5.2f + i / 5 * .9f);
+            var crowded = new Simulation(cfg, 1, crowd);
+            alone.Step(); crowded.Step();
+            Assert.Less(crowded.EnvironmentAt(7, 7).Light, alone.EnvironmentAt(7, 7).Light * .5f);
+            Assert.AreEqual(1, crowded.EnvironmentAt(17, 17).Light, "Shade stays where the crowd is.");
         }
         [Test] public void ForagingLeavesAHotToxicPatchWithoutPlayerCommands()
         {
@@ -282,8 +295,8 @@ namespace Evolution.Tests
                     case NaturalEvent.NutrientShortage: Assert.Less(local.Fertility,baseline.Fertility * .2f); break;
                     case NaturalEvent.ToxicPulse: Assert.Greater(local.Toxicity,baseline.Toxicity + .6f); break;
                     case NaturalEvent.CurrentShift: Assert.Less(local.CurrentX * baseline.CurrentX,0); break;
-                    case NaturalEvent.ResourcePulse: Assert.Greater(local.Fertility,baseline.Fertility * 3); break;
-                    case NaturalEvent.PlanktonBloom: Assert.Greater(local.Light,baseline.Light * 1.5f); break;
+                    case NaturalEvent.ResourcePulse: Assert.Greater(local.Fertility,baseline.Fertility * 1.6f); break;
+                    case NaturalEvent.PlanktonBloom: Assert.Greater(local.Light,baseline.Light * 1.2f); break;
                     default: Assert.Fail("The first natural event should already be active."); break;
                 }
             }

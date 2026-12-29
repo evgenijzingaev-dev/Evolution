@@ -1,16 +1,53 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Evolution.Core;
 
 // The world a player actually opens: one species, then growth up to the cell limit.
 // x10 speed needs 200 steps per second.
 if (Array.IndexOf(args, "--sandbox") >= 0) {
-    var cfg = new SimulationConfig { Ecosystem = true, OceanZones = true, NaturalEvents = true, WorldSize = 120, GridSize = 96 };
+    var cfg = Sandbox();
     var sim = new Simulation(cfg, 42, StarterPopulation.Create(cfg, 42));
-    for (int minute = 1; minute <= 4; minute++) {
+    for (int minute = 1; minute <= 6; minute++) {
         var timer = Stopwatch.StartNew();
         for (int i = 0; i < 1200; i++) sim.Step();
         Console.WriteLine($"sandbox minute={minute} cells={sim.Count} steps_per_second={1200 / timer.Elapsed.TotalSeconds:F0} seed=42");
+    }
+    return;
+}
+
+// Goal 3: does selection work? Usage: --selection <seed> [minutes]. Run one process per seed.
+if (Array.IndexOf(args, "--selection") >= 0) {
+    int at = Array.IndexOf(args, "--selection");
+    uint seed = args.Length > at + 1 ? uint.Parse(args[at + 1]) : 42;
+    int minutes = args.Length > at + 2 ? int.Parse(args[at + 2]) : 20;
+    var cfg = Sandbox();
+    var sim = new Simulation(cfg, seed, StarterPopulation.Create(cfg, seed));
+    var intake = new Dictionary<int, float[]>(); int peak = 0;
+    for (int tick = 1; tick <= minutes * 1200 && sim.Count > 0; tick++) {
+        sim.Step(); peak = Math.Max(peak, sim.Count);
+        int phase = tick % 4800;
+        if (phase == 1) intake.Clear();
+        // The way of life is what a cell ate over the last 20 seconds before a report.
+        if (phase == 0 || phase >= 4400) for (int i = 0; i < sim.Count; i++) {
+            var c = sim.GetCell(i);
+            if (!intake.TryGetValue(c.Id, out var eaten)) intake[c.Id] = eaten = new float[4];
+            eaten[0] += c.Budget.Light; eaten[1] += c.Budget.Substrate; eaten[2] += c.Budget.Organic; eaten[3] += c.Budget.Prey;
+        }
+        if (phase != 0) continue;
+        var share = new int[4]; int fed = 0, bright = 0, dark = 0; float brightGene = 0, darkGene = 0;
+        for (int i = 0; i < sim.Count; i++) {
+            var c = sim.GetCell(i); float light = OceanEnvironment.Sample(c.X, c.Z, cfg.WorldSize, 0, 22, true).Light;
+            if (light > .6f) { bright++; brightGene += c.Genes.Photosynthesis; }
+            if (light < .3f) { dark++; darkGene += c.Genes.Photosynthesis; }
+            var eaten = intake[c.Id]; int best = 0;
+            for (int k = 1; k < 4; k++) if (eaten[k] > eaten[best]) best = k;
+            if (eaten[best] > 0) { share[best]++; fed++; }
+        }
+        string Percent(int k) => $"{100f * share[k] / Math.Max(1, fed):F0}%";
+        Console.WriteLine($"selection seed={seed} minute={tick / 1200} cells={sim.Count} peak={peak} limit={cfg.Capacity} "
+            + $"photosynthesis_light={brightGene / Math.Max(1, bright):F2} photosynthesis_dark={darkGene / Math.Max(1, dark):F2} "
+            + $"live_by_light={Percent(0)} minerals={Percent(1)} remains={Percent(2)} prey={Percent(3)} eaten={sim.PredationDeaths}");
     }
     return;
 }
@@ -50,3 +87,6 @@ foreach (int count in new[] { 1000, 4096, 10000 }) {
 var defaultWorld = new Simulation(new SimulationConfig(), 42);
 for (int tick = 0; tick < 2000; tick++) defaultWorld.Step();
 Console.WriteLine($"default_seed=42 ticks=2000 population={defaultWorld.Count} births={defaultWorld.Births} deaths={defaultWorld.Deaths} colonies={defaultWorld.ColonyCount} colonial_cells={defaultWorld.ColonialCells} largest={defaultWorld.LargestColony}");
+
+static SimulationConfig Sandbox() => new SimulationConfig { Ecosystem = true, OceanZones = true, NaturalEvents = true,
+    WorldSize = 120, GridSize = 96 }.WithScarceFood();

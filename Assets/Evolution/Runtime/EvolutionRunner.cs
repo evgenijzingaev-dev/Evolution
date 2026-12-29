@@ -114,6 +114,7 @@ namespace Evolution.Runtime
                     activeSettings.InitialPopulation, Mathf.Max(activeSettings.InitialPopulation, activeSettings.Capacity / 2));
             }
             activeSettings.Ecosystem = DynamicEcosystem; activeSettings.NaturalEvents = DynamicEcosystem;
+            if (StartFromSpecies && !DirectControl) activeSettings = activeSettings.WithScarceFood();
             uint seed = unchecked((uint)Seed);
             if (DirectControl) {
                 activeSettings.InitialPopulation = 1;

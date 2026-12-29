@@ -37,14 +37,33 @@ namespace Evolution.Tests
 #endif
         public void LivesTenMinutesWithoutHelp(uint seed)
         {
-            // The game's food density on a quarter of its area, so that ten minutes stay a short test.
-            var config = Config(160, 60);
+            // The game's food density and cell limit on a quarter of its area, so that ten minutes stay a short test.
+            var config = Config(1024, 60).WithScarceFood();
             var world = new Simulation(config, seed, StarterPopulation.Create(config, seed));
             for (int tick = 0; tick < 10 * 60 / config.StepSeconds; tick++) {
                 world.Step();
                 if (world.Count == 0) Assert.Fail("The world died out at tick " + tick);
+                if (world.Count > config.Capacity * .9f) Assert.Fail("Food, not the cell limit, must hold numbers back; tick " + tick);
             }
             Assert.That(world.Births, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void TheAncestorFaresMuchWorseInTheDark()
+        {
+            var config = Config(1024).WithScarceFood(); config.MutationProbability = 0; config.NaturalEvents = false;
+            var light = StarterPopulation.Create(config, 42); var dark = (Cell[])light.Clone();
+            float x = 0, z = 0, least = float.MaxValue;
+            for (int i = 0; i < 576; i++) {
+                float px = i % 24 * 5, pz = i / 24 * 5;
+                var place = OceanEnvironment.Sample(px, pz, 120, 0, 22, true);
+                if (place.Light + place.Toxicity < least) { least = place.Light + place.Toxicity; x = px; z = pz; }
+            }
+            float dx = x - light[0].X, dz = z - light[0].Z;
+            for (int i = 0; i < dark.Length; i++) { dark[i].X = (dark[i].X + dx + 240) % 120; dark[i].Z = (dark[i].Z + dz + 240) % 120; }
+            var bright = new Simulation(config, 42, light); var dim = new Simulation(config, 42, dark);
+            for (int tick = 0; tick < 1200; tick++) { bright.Step(); dim.Step(); }
+            Assert.That(dim.Count, Is.LessThan(bright.Count / 2));
         }
     }
 }

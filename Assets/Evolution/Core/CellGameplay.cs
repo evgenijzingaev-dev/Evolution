@@ -55,7 +55,7 @@ namespace Evolution.Core
                 if (c.Age < Multicellularity.MaturityAge(c) || (c.Generation > 0 && c.Growth < 1)) return ActionBlock.Immature;
                 return Biology.CanDivide(c) ? ActionBlock.None : ActionBlock.LowEnergy;
             }
-            if ((action == CellAction.Attack && (!config.Ecosystem || c.Genes.Predation <= .2f)) ||
+            if ((action == CellAction.Attack && (!config.Ecosystem || c.Genes.Predation <= Ecology.HuntingThreshold)) ||
                 (action == CellAction.Defend && (!config.Ecosystem || c.Genes.Membrane < .35f))) return ActionBlock.Physiology;
             if (action != CellAction.Defend && defenseHeld && config.Ecosystem && c.Genes.Membrane >= .35f
                 && c.Energy > Biology.Capacity(c.Genes) * .12f) return ActionBlock.Defending;
@@ -73,7 +73,7 @@ namespace Evolution.Core
                 bool player = IsPlayerOrganism(cells[i]);
                 cells[i].Boosting = player && boost;
                 cells[i].Defending = player && defend && cells[i].Genes.Membrane >= .35f;
-                cells[i].Attacking = player && attack && cells[i].Genes.Predation > .2f;
+                cells[i].Attacking = player && attack && cells[i].Genes.Predation > Ecology.HuntingThreshold;
             }
         }
         public void LocalFood(in Cell c, out float substrate, out float organic)
