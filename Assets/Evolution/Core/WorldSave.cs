@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 3;
+        public const int FormatVersion = 4;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
         public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
         // Older formats are written only to test that they stay readable.
@@ -64,6 +64,7 @@ namespace Evolution.Core
             a.Value(ref c.MaxAge); a.Value(ref c.InitialOrganicEnergy); a.Value(ref c.OrganicDecayRate);
             if (a.Version >= 2) a.Value(ref c.OrganicRain);
             else if (a.Loading && c.Ecosystem && c.OceanZones) c.OrganicRain = new SimulationConfig().WithScarceFood().OrganicRain; // The floor appears in old worlds too.
+            if (a.Version >= 4) a.Value(ref c.DayLength);
             if (a.Loading && c.Capacity > 100000) throw new InvalidDataException("Invalid capacity in a saved world");
             return c;
         }
