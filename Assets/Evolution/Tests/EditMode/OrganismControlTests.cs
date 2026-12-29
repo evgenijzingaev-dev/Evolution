@@ -141,7 +141,7 @@ namespace Evolution.Tests
         {
             var a = new Simulation(Config(),42,new[] { Founder(24,5,adhesion:1) });
             a.Step(); Assert.AreEqual(1,a.ColonyCount); var child = a.GetCell(1); a.TryControl(child.Id); a.SetControlInput(0,1);
-            var root = a.GetCell(0); a.Step(); Assert.Greater(a.GetCell(0).X,root.X); Assert.Less(a.GetCell(0).Heading,1.5708f);
+            var root = a.GetCell(0); for (int i = 0; i < 10; i++) a.Step(); Assert.Greater(a.GetCell(0).X,root.X); Assert.Less(a.GetCell(0).Heading,1.5708f);
             Assert.Greater(a.GetCell(0).Z,root.Z); Assert.AreEqual(root.Id,a.GetCell(1).BondParentId);
         }
         [Test] public void ReleaseClearsQueuedDivisionAndControlDoesNotPreventAgingDeath()

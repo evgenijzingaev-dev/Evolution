@@ -22,8 +22,10 @@ namespace Evolution.Core
         {
             // Thrust is what turns a cell: it swims a curve about as wide as its body is long, and one at rest hardly turns.
             float radius = c.Genes.Size * (1.25f - .3f * c.Genes.Sensitivity + .25f * c.Genes.Membrane) * (1 + .12f * (members - 1));
-            float agility = (Math.Max(0, c.SwimSpeed) + .15f) / radius;
+            float agility = (Math.Abs(c.SwimSpeed) + .15f) / radius;
             float off = AngleDelta(c.TargetHeading - c.Heading);
+            // A ciliate that must turn round beats its cilia backwards first and swings its front over while backing away.
+            if (Math.Abs(off) > 1.7f && members == 1 && CellShape.FamilyOf(c.Genes) == MorphologyFamily.Ciliate) speed *= -.5f;
             // Halfway round either side is as good, so a turn that has begun goes on.
             if (Math.Abs(off) > 2.4f && off * c.AngularVelocity < 0) off = -off;
             float wanted = Math.Max(-agility, Math.Min(agility, off * 1.6f));

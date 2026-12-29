@@ -90,17 +90,18 @@ namespace Evolution.Presentation
             float u = p.X * cos + p.Z * sin, v = p.Z * cos - p.X * sin;
             float across = (float)Math.Sqrt(u * u + v * v), su = across > .001f ? u / across : 1, sv = across > .001f ? v / across : 0;
             float equator = across * across / Math.Max(.000001f, across * across + p.Y * p.Y);
-            float effort = .5f + .5f * drive, back = Smooth(-u / .55f), y = p.Y;
-            v *= (1 - .18f * effort) * (1 - .42f * effort * back) * (1 + .05f * (float)Math.Sin(phase * .3f - u * 7));
+            float effort = .5f + .5f * drive, back = Smooth(.3f - u / .8f), y = p.Y;
+            v *= (1 - .18f * effort) * (1 - .30f * effort * back) * (1 + .05f * (float)Math.Sin(phase * .3f - u * 7));
             u *= 1 + .30f * effort;
             for (int i = 0; i < 4; i++) {
                 // The phase wraps after twenty turns, which is two whole rounds here.
                 float t = phase * .1f / (2 * (float)Math.PI) + i * .25f; t -= (float)Math.Floor(t);
-                float flank = i % 2 == 0 ? 1 : -1, way = flank * (.22f + 2 * t);
+                float flank = i % 2 == 0 ? 1 : -1, way = flank * (.12f + 2.1f * t);
                 float cw = (float)Math.Cos(way), sw = (float)Math.Sin(way);
-                float finger = Smooth((su * cw + sv * sw - .74f) / .23f) * equator;
-                float length = amplitude * (.5f + drive) * (float)Math.Sin(Math.PI * t) * (1 + .6f * turn * flank);
-                u += cw * length * finger; v += sw * length * finger; y *= 1 - .3f * finger * (float)Math.Sin(Math.PI * t);
+                float grown = (float)Math.Sin(Math.PI * Math.Sqrt(t)), tip = Math.Max(0, (su * cw + sv * sw - .74f) / .26f);
+                float finger = tip * tip * (2 - tip) * equator; // A round tip on a broad foot.
+                float length = amplitude * (.5f + drive) * grown * (1 + .6f * turn * flank);
+                u += cw * length * finger; v += sw * length * finger; y *= 1 - .25f * finger * grown;
             }
             float late = rollAxis * back, cl = (float)Math.Cos(late), sl = (float)Math.Sin(late);
             float bentU = u * cl - v * sl, bentV = u * sl + v * cl;
@@ -248,7 +249,7 @@ namespace Evolution.Presentation
         {
             float phase = (descriptor.Detail - .5f) * .28f;
             // The resting body is only uneven. MembraneDeformation adds the pseudopods that grow and retract.
-            float strength = .05f + descriptor.Protrusion * .10f;
+            float strength = .02f + descriptor.Protrusion * .04f;
             // Pseudopods spread sideways, where the world camera sees them, on broad bases
             // that end in blunt tips instead of spikes.
             return

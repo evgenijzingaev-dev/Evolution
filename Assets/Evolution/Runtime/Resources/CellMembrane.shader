@@ -47,16 +47,16 @@ Shader "Evolution/CellMembrane"
             float across = length(q), drive = motion.x;
             float2 side = across > .001 ? q / across : float2(1, 0);
             float equator = across * across / max(.000001, dot(p, p));
-            float effort = .5 + .5 * drive, back = smoothstep(0, 1, -q.x / .55);
-            q.y *= (1 - .18 * effort) * (1 - .42 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
+            float effort = .5 + .5 * drive, back = smoothstep(0, 1, .3 - q.x / .8);
+            q.y *= (1 - .18 * effort) * (1 - .30 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
             q.x *= 1 + .30 * effort;
             for (int i = 0; i < 4; i++) {
-                float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * t);
-                float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.22 + 2 * t);
+                float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * sqrt(t));
+                float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.12 + 2.1 * t);
                 float2 finger = float2(cos(way), sin(way));
-                float reach = smoothstep(0, 1, (dot(side, finger) - .74) / .23) * equator;
+                float tip = max(0, (dot(side, finger) - .74) / .26), reach = tip * tip * (2 - tip) * equator;
                 q += finger * (reach * pulse.y * (.5 + drive) * grown * (1 + .6 * motion.y * flank));
-                p.y *= 1 - .3 * reach * grown;
+                p.y *= 1 - .25 * reach * grown;
             }
             float late = motion.w * back;
             q = float2(q.x * cos(late) - q.y * sin(late), q.x * sin(late) + q.y * cos(late));

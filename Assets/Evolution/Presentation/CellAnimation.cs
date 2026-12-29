@@ -23,12 +23,12 @@ namespace Evolution.Presentation
             return new AnimationTargets {
                 Flagellum = flagellum, Cilia = cilia,
                 Style = g.Membrane > .7f ? SwimmingStyle.Armored : flagellum ? SwimmingStyle.Flagellar : cilia ? SwimmingStyle.Ciliary : SwimmingStyle.Amoeboid,
-                Drive = Clamp(c.SwimSpeed / Math.Max(.1f, Ecology.Mobility(g))),
+                Drive = Clamp(Math.Abs(c.SwimSpeed) / Math.Max(.1f, Ecology.Mobility(g))),
                 // The organs answer to the wish to turn, so they start before the body does.
                 Turn = (float)Math.Tanh(CellMotion.AngleDelta(c.TargetHeading - c.Heading) * .8f + c.AngularVelocity * .35f + (water.CurrentZ * (float)Math.Cos(c.Heading) - water.CurrentX * (float)Math.Sin(c.Heading)) * .2f),
                 Acceleration = Math.Max(-1, Math.Min(1, (c.SwimSpeed - previousSpeed) / Math.Max(.001f, tickSeconds))),
                 Activity = activity, Stress = stress,
-                Frequency = (.45f + 2.4f * Clamp(c.SwimSpeed)) / (float)Math.Sqrt(g.Size) * activity,
+                Frequency = (.45f + 2.4f * Clamp(Math.Abs(c.SwimSpeed))) / (float)Math.Sqrt(g.Size) * activity,
                 Compliance = (.035f + .09f * (1 - g.Membrane)) / (float)Math.Sqrt(g.Size) * (c.Defending ? .55f : 1),
                 Defense = c.Defending ? 1 : 0, Repair = Clamp(c.RepairLastStep * 100),
                 Light = Clamp(c.Budget.Light * 20), Growth = c.Growth,

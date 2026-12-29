@@ -19,7 +19,7 @@ namespace Evolution.Presentation
             Shape = shape; Variant = CellMorphology.Variant(shape); Mesh = CellMorphology.DescribeVariant(Variant);
             ScaleX = shape.Length / Mesh.Length; ScaleY = shape.Height / Mesh.Height; ScaleZ = shape.Width / Mesh.Width;
             halfLength = Mesh.Length * .5f; depth = shape.Arc / ScaleZ;
-            suppleness = shape.Family == MorphologyFamily.Amoeba ? 0 : .13f * (1 - .6f * genes.Membrane) * shape.Length / ScaleZ;
+            suppleness = shape.Family == MorphologyFamily.Amoeba ? 0 : .17f * (1 - .6f * genes.Membrane) * shape.Length / ScaleZ;
             rollAxis = -CellMorphology.SpiralLift(Mesh);
             // Ciliates earn a denser coat by a stronger uptake and lose it gradually, rods by stickiness.
             bool ciliate = shape.Family == MorphologyFamily.Ciliate;
@@ -35,7 +35,7 @@ namespace Evolution.Presentation
             return (Shape.Taper / halfLength, bent / (halfLength * halfLength), bent * .5f);
         }
 
-        public float PseudopodAmplitude(float activity) => Shape.Family == MorphologyFamily.Amoeba ? .24f + Shape.Protrusion * .40f + activity * .04f : 0;
+        public float PseudopodAmplitude(float activity) => Shape.Family == MorphologyFamily.Amoeba ? .34f + Shape.Protrusion * .40f + activity * .04f : 0;
 
         // Thrust, steering, then the roll of a spiral or the direction in which an amoeba crawls,
         // and the axis of that roll, the lag of the amoeba's rear or the length of a tail.

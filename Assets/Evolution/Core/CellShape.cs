@@ -50,7 +50,7 @@ namespace Evolution.Core
             }
         }
 
-        static MorphologyFamily FamilyOf(in Genome g)
+        public static MorphologyFamily FamilyOf(in Genome g)
         {
             if (g.Membrane >= .69f && (g.Photosynthesis >= .37f || g.Membrane >= .88f)) return MorphologyFamily.Diatom;
             if (g.Speed >= 1.2f && (g.Sensitivity >= .56f || g.Predation >= .43f)) return MorphologyFamily.Flagellate;
