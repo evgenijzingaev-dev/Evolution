@@ -26,6 +26,24 @@ namespace Evolution.Runtime
             public MorphologyFrame[] frames;
         }
 
+        // LocalWindowsPackage can embed this file, so a downloaded player still knows its source.
+        [Serializable] sealed class MorphologySource
+        {
+            public string sourceCommit = "", sourceTree = "";
+        }
+
+        static MorphologySource ReadMorphologySource()
+        {
+            var source = new MorphologySource();
+            string file = Path.Combine(Application.dataPath, "morphology-source.json");
+            if (File.Exists(file)) source = JsonUtility.FromJson<MorphologySource>(File.ReadAllText(file)) ?? source;
+            string commit = Environment.GetEnvironmentVariable("EVOLUTION_BUILD_COMMIT");
+            string tree = Environment.GetEnvironmentVariable("EVOLUTION_BUILD_TREE");
+            if (!string.IsNullOrEmpty(commit)) source.sourceCommit = commit;
+            if (!string.IsNullOrEmpty(tree)) source.sourceTree = tree;
+            return source;
+        }
+
         void StartMorphologyCapture()
         {
             var args = Environment.GetCommandLineArgs();
@@ -159,10 +177,11 @@ namespace Evolution.Runtime
             }
             Array.Sort(frameMs);
 
+            var source = ReadMorphologySource();
+            string previewCommit = Environment.GetEnvironmentVariable("EVOLUTION_PREVIEW_SHA");
             var evidence = new MorphologyEvidence {
-                commit = Environment.GetEnvironmentVariable("EVOLUTION_PREVIEW_SHA") ?? "",
-                sourceCommit = Environment.GetEnvironmentVariable("EVOLUTION_BUILD_COMMIT") ?? "",
-                sourceTree = Environment.GetEnvironmentVariable("EVOLUTION_BUILD_TREE") ?? "",
+                commit = string.IsNullOrEmpty(previewCommit) ? source.sourceCommit : previewCommit,
+                sourceCommit = source.sourceCommit, sourceTree = source.sourceTree,
                 seed = Seed, width = Screen.width, height = Screen.height,
                 overviewFamilies = overviewFamilies, liveFrameMsP95 = frameMs[68], frames = frames.ToArray()
             };

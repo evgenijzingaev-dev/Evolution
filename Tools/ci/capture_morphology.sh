@@ -7,7 +7,8 @@ mkdir -p "$destination"
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 export LIBGL_ALWAYS_SOFTWARE=1
-if ! timeout --kill-after=10s 180s xvfb-run -a -s '-screen 0 1920x1080x24 +extension GLX' \
+# Twenty 1080p frames plus colony growth are slow on a software renderer.
+if ! timeout --kill-after=10s 900s xvfb-run -a -s '-screen 0 1920x1080x24 +extension GLX' \
         "$player" -force-glcore -popupwindow -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 \
         -evolution-morphology-preview "$destination" -logFile "$log"; then
     sed -n 's/^.*Visual Preview: /Capture validation: /p' "$log"

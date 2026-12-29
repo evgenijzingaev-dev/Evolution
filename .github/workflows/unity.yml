@@ -3,15 +3,12 @@ name: Unity Editor CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [main, migration/godot-reference, codex/unity-cell-resource-cycle, codex/multicellular-life-stage2]
   workflow_dispatch:
     inputs:
       windows_package:
         description: 'Build a downloadable Windows x64 player only'
-        required: false
-        default: false
-        type: boolean
-      linux_player_capture:
-        description: 'Also build a Linux player and capture morphology screenshots'
         required: false
         default: false
         type: boolean
@@ -23,17 +20,18 @@ permissions:
 
 jobs:
   unity:
-    # Only explicitly requested Editor validation enters the Unity license queue.
+    # Only jobs that use Unity enter the license queue. Skipped draft checks
+    # must not replace a pending Visual Preview run in GitHub concurrency.
     concurrency:
       group: evolution-unity-personal
       cancel-in-progress: false
-    name: Compile, Edit Mode and Play Mode
-    # Unity Editor validation is opt-in: add the unity-editor-ci label to a PR or dispatch manually.
-    # Linux player capture is a separate opt-in input/label.
+    name: Compile, Edit Mode, Play Mode, Linux build
+    # Drafts normally run the fast core workflow. A maintainer may explicitly opt in
+    # to Unity Editor validation with the unity-editor-ci label without marking a PR ready.
     # Fork PRs and Dependabot do not receive account secrets. Never use pull_request_target.
     if: >-
       !inputs.windows_package && github.actor != 'dependabot[bot]' &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'unity-editor-ci')) &&
+      (github.event_name != 'pull_request' || !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'unity-editor-ci')) &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -126,11 +124,7 @@ jobs:
         run: python3 Tools/ci/check_unity_results.py artifacts/tests
 
       - name: Linux IL2CPP verification build
-        if: >-
-          success() &&
-          steps.images.outputs.build_supported == 'true' &&
-          ((github.event_name == 'workflow_dispatch' && inputs.linux_player_capture) ||
-           (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'linux-player-capture')))
+        if: ${{ success() && steps.images.outputs.build_supported == 'true' }}
         uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -151,11 +145,7 @@ jobs:
           customParameters: -job-worker-count 2
 
       - name: Render Linux player smoke captures
-        if: >-
-          success() &&
-          steps.images.outputs.build_supported == 'true' &&
-          ((github.event_name == 'workflow_dispatch' && inputs.linux_player_capture) ||
-           (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'linux-player-capture')))
+        if: ${{ success() && steps.images.outputs.build_supported == 'true' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick mesa-utils libgl1-mesa-dri libgl1 libxcursor1 libxrandr2 libxinerama1 libxi6 libasound2t64 ffmpeg
@@ -164,11 +154,7 @@ jobs:
           EVOLUTION_PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Upload rendered player captures
-        if: >-
-          !cancelled() &&
-          steps.images.outputs.build_supported == 'true' &&
-          ((github.event_name == 'workflow_dispatch' && inputs.linux_player_capture) ||
-           (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'linux-player-capture')))
+        if: ${{ !cancelled() && steps.images.outputs.build_supported == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: evolution-player-captures
@@ -177,11 +163,7 @@ jobs:
           retention-days: 7
 
       - name: Explain unavailable build image
-        if: >-
-          success() &&
-          steps.images.outputs.build_supported == 'false' &&
-          ((github.event_name == 'workflow_dispatch' && inputs.linux_player_capture) ||
-           (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'linux-player-capture')))
+        if: ${{ success() && steps.images.outputs.build_supported == 'false' }}
         run: |
           echo '::warning::Linux build NOT RUN: no GameCI Linux IL2CPP image for the project version.'
           echo 'Linux player build: NOT RUN (image unavailable).' >> "$GITHUB_STEP_SUMMARY"
@@ -197,11 +179,7 @@ jobs:
           retention-days: 7
 
       - name: Upload verification player
-        if: >-
-          success() &&
-          steps.images.outputs.build_supported == 'true' &&
-          ((github.event_name == 'workflow_dispatch' && inputs.linux_player_capture) ||
-           (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'linux-player-capture')))
+        if: ${{ success() && steps.images.outputs.build_supported == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: evolution-linux-il2cpp
@@ -215,7 +193,6 @@ jobs:
           df -h
           free -h
           sudo dmesg | grep -Ei 'out of memory|oom-kill|killed process' | tail -n 20 || true
-
 
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows_package
