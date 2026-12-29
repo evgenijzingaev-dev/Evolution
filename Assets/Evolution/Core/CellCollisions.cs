@@ -38,7 +38,7 @@ namespace Evolution.Core
             var shape = CellShape.Of(g);
             float stretch = 1, breadth = 1, shift = 0, arc = .28f; bond = Math.Max(shape.Length, shape.Width);
             switch (shape.Family) {
-                case MorphologyFamily.Amoeba: stretch = 1.29f; breadth = 1.18f; break;
+                case MorphologyFamily.Amoeba: stretch = 1.33f; breadth = 1.2f; break;
                 case MorphologyFamily.Ciliate: breadth = 1.07f; break;
                 case MorphologyFamily.Rod: arc = .46f; break;
                 case MorphologyFamily.CurvedRod: breadth = 1.15f; shift = .5f; break;
