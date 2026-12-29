@@ -64,6 +64,19 @@ namespace Evolution.Core
         int seenStrategies, lastPopulation;
         float EventEnvelope => ActiveEvent == NaturalEvent.None ? 0 : Math.Max(0, Math.Min(1,
             Math.Min((Tick - eventStartTick + 1) * config.StepSeconds / 4, (eventEndTick - Tick) * config.StepSeconds / 4)));
+        // Strength of the sun now: 1 on average, so a day costs as much as it gives. The world begins in the morning.
+        public const float DaySwing = .6f;
+        public float Daylight { get { UpdateSun(); return daylight; } }
+        // Share of the day that has passed since the last sunrise: noon is .25, midnight .75.
+        public float DayTime => config.DayLength <= 0 ? .25f : (float)(Tick * (double)config.StepSeconds / config.DayLength % 1);
+        public int Day => config.DayLength <= 0 ? 1 : 1 + (int)(Tick * (double)config.StepSeconds / config.DayLength);
+        float daylight = 1;
+        long daylightTick = -1;
+        void UpdateSun()
+        {
+            if (daylightTick == Tick) return;
+            daylight = config.DayLength <= 0 ? 1 : 1 + DaySwing * (float)Wave.Sin(DayTime); daylightTick = Tick;
+        }
         internal float CurrentScale => ActiveEvent == NaturalEvent.CurrentShift ? 1 - 2.5f * EventEnvelope : 1;
         void InitializeEcology(uint seed)
         {
@@ -99,7 +112,7 @@ namespace Evolution.Core
         OceanSample ApplyEcology(OceanSample sample, float unshaded)
         {
             if (!config.Ecosystem) return sample;
-            sample.Light *= unshaded;
+            sample.Light *= unshaded * Daylight;
             sample.Temperature += 7 * sample.Vent;
             sample.Fertility += .7f * sample.Vent;
             if (ActiveEvent == NaturalEvent.None) return sample;
