@@ -298,7 +298,7 @@ namespace Evolution.Runtime
                 if (swallowed) position += Periodic(Position(byId[r.HunterId]) - position) * (1 - left);
                 else position.y -= .25f * (1 - left);
                 float fade = swallowed ? 0 : Mathf.Clamp01((float)age * 1.6f);
-                Color color = Color.Lerp(Tint(r.Cell, mode), new Color(.40f, .36f, .30f), .85f * fade); color.a = SkinPattern(r.Cell.SpeciesId);
+                Color color = Color.Lerp(Tint(r.Cell, mode), new Color(.40f, .36f, .30f), .85f * fade); color.a = Skin(r.Cell);
                 body.Position = position; body.Scale *= left; body.Color = color; body.Anatomy.x *= 1 - fade;
                 draws[r.Variant, 0].Add(body);
                 drawn++;
@@ -315,8 +315,9 @@ namespace Evolution.Runtime
                 default: return new Color(.38f, .82f, .94f);
             }
         }
-        // The skin shader reads the species from the alpha of the colour; the first species is plain.
-        public static int SkinPattern(int species) => species < 2 ? 1 : 2 + (species - 2) % 60;
+        // The skin shader reads the species and the course of an illness from the alpha of the colour.
+        // The first species is plain, and a whole number is a healthy cell.
+        static float Skin(in Cell c) => (c.SpeciesId < 2 ? 1 : 2 + (c.SpeciesId - 2) % 60) + (c.VirusId == 0 ? 0 : .05f + .85f * Mathf.Clamp01(c.Infection));
         static Color StrategyColor(Cell c)
         {
             var g = c.Genes;
@@ -434,7 +435,7 @@ namespace Evolution.Runtime
                 color = Color.Lerp(color, new Color(.4f, 1, .8f), animation.Repair * .2f);
                 color = Color.Lerp(color, new Color(1, .18f, .1f), animation.Damage(time) * .4f);
                 color *= .86f + .14f * animation.Activity;
-                color.a = SkinPattern(cell.SpeciesId);
+                color.a = Skin(cell);
 
                 var draw = Body(look, genes, animation, time);
                 draw.Position = position; draw.Rotation = rotation; draw.Scale = scale; draw.Color = color;
