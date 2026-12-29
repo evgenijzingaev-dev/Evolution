@@ -1,6 +1,5 @@
 Shader "Evolution/OceanLightShafts"
 {
-    Properties { _Ecology("Ecological zones", 2D) = "white" {} }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-10" }
@@ -15,8 +14,7 @@ Shader "Evolution/OceanLightShafts"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "OceanWater.hlsl"
-            TEXTURE2D(_Ecology); SAMPLER(sampler_Ecology);
-            float _WorldSize, _Layer;
+            float _Layer;
             struct Varyings { float4 positionCS : SV_POSITION; float3 world : TEXCOORD0; };
             Varyings Vert(float4 positionOS : POSITION) {
                 Varyings o; o.world = TransformObjectToWorld(positionOS.xyz);
@@ -30,7 +28,7 @@ Shader "Evolution/OceanLightShafts"
                 float fine = pow(saturate(sin(p.x*.83+p.y*.19-drift*.6)),24);
                 float veil = OceanNoise(p*.09+drift);
                 float fade = exp(-length(i.world-GetCameraPositionWS())*.018);
-                return half4(.32,.64,.56,(broad+fine*.25)*veil*light*fade*.045);
+                return half4(.34,.72,.88,(broad+fine*.25)*veil*light*fade*.045);
             }
             ENDHLSL
         }

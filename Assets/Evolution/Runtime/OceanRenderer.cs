@@ -8,7 +8,7 @@ namespace Evolution.Runtime
     internal sealed class OceanRenderer
     {
         readonly Mesh plane, mote, lightSheet;
-        readonly Material water, cloud, particles, minerals, shafts, volumeLight;
+        readonly Material water, particles, minerals, shafts, volumeLight;
         readonly Texture2D resources, ecology, veil;
         readonly Color[] pixels, ecologyPixels;
         readonly Matrix4x4[] matrices = new Matrix4x4[512];
@@ -31,7 +31,7 @@ namespace Evolution.Runtime
         public OceanRenderer(float world, int grid, Mesh plane, Mesh mote, float nutrientCapacity)
         {
             this.world = world; this.grid = grid; this.nutrientCapacity = nutrientCapacity; this.plane = plane; this.mote = mote;
-            minerals = Create("InstancedCells"); water = Create("MicroHabitat"); cloud = Create("OceanCloud"); particles = Create("OceanParticles");
+            minerals = Create("InstancedCells"); water = Create("MicroHabitat"); particles = Create("OceanParticles");
             shafts = Create("OceanLightShafts");
             lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume");
             resources = new Texture2D(grid, grid, TextureFormat.RGBA32, false, true) {
@@ -48,9 +48,6 @@ namespace Evolution.Runtime
                 if (OceanEnvironment.Sample(point.x,point.z,world,0,22,true).Zone == OceanZone.Hydrothermal)
                     vents[ventCount++] = point;
             }
-            water.SetTexture("_Resources", resources); cloud.SetTexture("_Resources", resources);
-            water.SetTexture("_Ecology", ecology); cloud.SetTexture("_Ecology", ecology);
-            shafts.SetTexture("_Ecology", ecology);
         }
         static Texture2D VeilShapes(float world)
         {
@@ -76,8 +73,9 @@ namespace Evolution.Runtime
             // An opened region clears over several seconds. A loaded or new world shows its state at once.
             veilClosed = shown != simulation ? target : Vector2.MoveTowards(veilClosed, target, Time.unscaledDeltaTime / 6);
             shown = simulation;
+            Shader.SetGlobalTexture("_Ecology", ecology); Shader.SetGlobalTexture("_Resources", resources);
             Shader.SetGlobalTexture("_Veil", veil); Shader.SetGlobalVector("_VeilClosed", veilClosed);
-            Shader.SetGlobalFloat("_VeilWorld", world); Shader.SetGlobalFloat("_OceanTime", time);
+            Shader.SetGlobalFloat("_VeilWorld", world); Shader.SetGlobalFloat("_WorldSize", world); Shader.SetGlobalFloat("_OceanTime", time);
         }
         static Material Create(string shader) => new Material(Resources.Load<Shader>(shader)) { enableInstancing = true };
         public void Draw(Simulation simulation, Camera camera, float time, Vector3 focus)
@@ -97,31 +95,21 @@ namespace Evolution.Runtime
                 resources.SetPixels(pixels); resources.Apply(false); uploadedTick = simulation.Tick;
             }
             DrawVeil(simulation, time);
-            water.SetFloat("_OceanTime", time); cloud.SetFloat("_OceanTime", time);
-            water.SetFloat("_WorldSize", world); cloud.SetFloat("_WorldSize", world);
-            shafts.SetFloat("_WorldSize", world); shafts.SetFloat("_OceanTime", time);
-            water.SetFloat("_Temperature", simulation.Temperature);
             Graphics.DrawMesh(plane, Matrix4x4.TRS(new Vector3(focus.x, -12, focus.z), Quaternion.identity,
                 new Vector3(world * 9, 1, world * 9)), water, 0, camera, 0, null, ShadowCastingMode.Off, false);
-            for (int layer = 0; layer < 3; layer++) {
-                properties.SetFloat("_Layer", layer);
-                Graphics.DrawMesh(plane, Matrix4x4.TRS(new Vector3(focus.x, -1.5f - layer * 3.3f, focus.z),
-                    Quaternion.identity, new Vector3(world * 7, 1, world * 7)), cloud, 0, camera, 0, properties, ShadowCastingMode.Off, false);
-            }
             // Faint scattering above and below life gives parallax without outlining a map border.
             for (int layer = 0; layer < 3; layer++) {
                 properties.Clear(); properties.SetFloat("_Layer", layer);
                 Graphics.DrawMesh(plane, Matrix4x4.TRS(new Vector3(focus.x, -5 + layer * 4, focus.z),
                     Quaternion.identity, new Vector3(world * 7, 1, world * 7)), shafts, 0, camera, 0, properties, ShadowCastingMode.Off, false);
             }
-            volumeLight.SetFloat("_OceanTime",time);
             for(int i=0;i<24;i++) {
                 float x=Mathf.Repeat(i*19.319f+world*.12f,world),z=Mathf.Repeat(i*31.713f+world*.08f,world);
                 float light=simulation.EnvironmentAt(x,z).Light;
                 var point=new Vector3(focus.x+Observation.PeriodicDelta(x-focus.x,world),2,
                     focus.z+Observation.PeriodicDelta(z-focus.z,world));
                 matrices[i]=Matrix4x4.TRS(point,Quaternion.Euler(0,camera.transform.eulerAngles.y,-17),new Vector3(2+i%3,20+i%5,1));
-                lightColors[i]=new Color(.45f,.73f,.62f,Mathf.Clamp01(light)*.055f);
+                lightColors[i]=new Color(.42f,.78f,.95f,Mathf.Clamp01(light)*.07f);
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor",lightColors);
             Graphics.DrawMeshInstanced(lightSheet,0,volumeLight,matrices,24,properties,ShadowCastingMode.Off,false,0,camera);
@@ -138,7 +126,7 @@ namespace Evolution.Runtime
                 point.x = focus.x + Observation.PeriodicDelta(point.x-focus.x,world);
                 point.z = focus.z + Observation.PeriodicDelta(point.z-focus.z,world);
                 matrices[i] = Matrix4x4.TRS(point + Vector3.up * (Mathf.Sin(time * .3f + i) * .08f), Quaternion.identity, new Vector3(size, size * .6f, size));
-                colors[i] = i % 7 == 0 ? new Color(.9f, .62f, .3f, .36f) : new Color(.34f, .82f, .73f, .3f);
+                colors[i] = i % 7 == 0 ? new Color(.9f, .62f, .3f, .36f) : new Color(.50f, .92f, 1, .38f);
             }
             lastTime = time;
             properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
@@ -153,7 +141,7 @@ namespace Evolution.Runtime
                 float size = .018f + i % 5 * .009f;
                 matrices[i] = Matrix4x4.TRS(point,Quaternion.Euler(i*37+time*2,i*53,i*19),
                     new Vector3(size * (i % 9 == 0 ? 4 : 1),size*.35f,size));
-                colors[i] = new Color(.57f,.68f,.66f,.12f + (i%3)*.025f);
+                colors[i] = new Color(.62f,.84f,1,.16f + (i%3)*.04f);
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
             Graphics.DrawMeshInstanced(mote,0,particles,matrices,192,properties,ShadowCastingMode.Off,false,0,camera);
@@ -188,7 +176,7 @@ namespace Evolution.Runtime
         }
         public void Dispose()
         {
-            Object.Destroy(minerals); Object.Destroy(water); Object.Destroy(cloud); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
+            Object.Destroy(minerals); Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
             Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0);
             Object.Destroy(volumeLight); Object.Destroy(lightSheet);
         }
