@@ -25,6 +25,7 @@ Shader "Evolution/OceanCloud"
             half4 Frag(Varyings i) : SV_Target {
                 float2 p = i.world.xz;
                 half2 habitatData = SAMPLE_TEXTURE2D(_Ecology, sampler_Ecology, p / _WorldSize).rg;
+                half silt = SAMPLE_TEXTURE2D(_Ecology, sampler_Ecology, LivingPlane(i.world) / _WorldSize).b;
                 half3 food = SAMPLE_TEXTURE2D(_Resources, sampler_Resources, p / _WorldSize).rgb;
                 float2 drift = float2(_OceanTime * .025, _Layer * 7);
                 float n = OceanNoise(p * .08 + drift);
@@ -34,6 +35,7 @@ Shader "Evolution/OceanCloud"
                 tint = lerp(tint, tint * half3(1.3,1,.8), food.b * .4);
                 tint *= .6 + .4 * habitatData.r;
                 tint = lerp(tint, half3(.31,.20,.29), habitatData.g * .42);
+                tint = lerp(tint, half3(.36,.27,.17), silt * .7);
                 return half4(OceanFog(tint,i.world),wisps);
             }
             ENDHLSL

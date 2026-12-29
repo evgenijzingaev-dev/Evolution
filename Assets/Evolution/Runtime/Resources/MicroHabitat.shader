@@ -35,6 +35,11 @@ Shader "Evolution/MicroHabitat"
                 water += light * half3(.07,.12,.10) + saturate(_Temperature / 50) * half3(.018,.014,.008);
                 water *= .7 + .3 * habitatData.r;
                 water = lerp(water, half3(.19,.12,.18), habitatData.g * .32);
+                // Settled remains make the organic floor brown and grainy.
+                float2 bed = LivingPlane(i.world);
+                half silt = SAMPLE_TEXTURE2D(_Ecology, sampler_Ecology, bed / _WorldSize).b;
+                half grains = OceanNoise(bed * .9) * .6 + OceanNoise(bed * 2.7) * .4;
+                water = lerp(water, half3(.200,.150,.095) * (.62 + .75 * grains) + water * .28, silt * .82);
                 water *= .80; // Keep the backdrop darker than the organisms.
                 return half4(OceanFog(water, i.world),1);
             }
