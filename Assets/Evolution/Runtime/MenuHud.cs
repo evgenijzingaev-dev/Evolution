@@ -16,7 +16,7 @@ namespace Evolution.Runtime
         float hintDistance;
         bool ShowHint => hint < HintKeys.Length && !DirectControl;
         Rect HintPanel => new Rect(UiWidth * .5f - 300, BottomPanel.y - 118, 600, 106);
-        Rect BannerPanel => new Rect(UiWidth * .5f - 260, 104, 520, 132);
+        Rect BannerPanel => new Rect(UiWidth * .5f - 260, TopPanel.yMax + 14, 520, 132);
         bool OverMessages(Vector2 point) => ShowHint && HintPanel.Contains(point) || ShowBanner && BannerPanel.Contains(point);
         void StartMenu()
         {
