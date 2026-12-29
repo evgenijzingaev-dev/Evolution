@@ -23,7 +23,7 @@ namespace Evolution.Runtime
         {
             Vector2 point = new Vector2(pointer.x / UiScale, (Screen.height - pointer.y) / UiScale);
             if (IsInspecting) return HudVisible && TopPanel.Contains(point);
-            return HudVisible && (TopPanel.Contains(point) || LeftPanel.Contains(point) || RightPanel.Contains(point) || BottomPanel.Contains(point));
+            return HudVisible && (TopPanel.Contains(point) || LeftPanel.Contains(point) || RightPanel.Contains(point) || BottomPanel.Contains(point) || OverMessages(point));
         }
         void PrepareHud()
         {
@@ -69,8 +69,8 @@ namespace Evolution.Runtime
             if (simulation == null || !HudVisible) return;
             PrepareHud(); var oldMatrix = GUI.matrix; var oldSkin = GUI.skin;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, Vector3.one * UiScale); GUI.skin = hudSkin;
-            if (ChoosingWorld) {
-                DrawWorldChoice();
+            if (menuOpen) {
+                DrawMenu();
                 GUI.matrix = oldMatrix; GUI.skin = oldSkin;
                 return;
             }
@@ -81,9 +81,10 @@ namespace Evolution.Runtime
             }
             DrawWorldGuides();
             DrawRegionBanner();
+            DrawHint();
             GUILayout.BeginArea(TopPanel, headerStyle);
             GUILayout.BeginHorizontal();
-            GUILayout.BeginVertical(GUILayout.Width(Mathf.Max(200,UiWidth-1240)));
+            GUILayout.BeginVertical(GUILayout.Width(Mathf.Max(200,UiWidth-1340)));
             GUILayout.Label(GameText.Get(TextKey.Title), titleStyle);
             GUILayout.Label(GameText.Get(IsControlling ? TextKey.ControlledMode : TextKey.Observe), hintStyle);
             GUILayout.EndVertical();
@@ -97,7 +98,7 @@ namespace Evolution.Runtime
             }
             GUI.backgroundColor = Color.white;
             if (GUILayout.Button(GameText.Get(TextKey.Overview), GUILayout.Width(140))) { ObserveWorld(); rig.Overview(); }
-
+            if (savesOn && GUILayout.Button(GameText.Get(TextKey.MenuOpen), GUILayout.Width(90))) OpenMenu();
             GUILayout.EndHorizontal(); GUILayout.EndArea();
             GUILayout.BeginArea(LeftPanel, panelStyle);
             BeginPanelScroll(ref environmentScroll, LeftPanel);
