@@ -70,7 +70,7 @@ namespace Evolution.Runtime
             for (int i = 0; i < frames; i++) samples[i] = OceanSound.Interaction(i / (double)rate, duration, frequency, sweep);
             var clip = AudioClip.Create(name,frames,1,rate,false); clip.SetData(samples,0); return clip;
         }
-        public void Tick(Simulation world, int selected, float volume, float musicVolume, bool paused, Camera view, MicroscopeCamera rig, List<WorldSound> heard)
+        public void Tick(Simulation world, int selected, float volume, float musicVolume, bool paused, Camera view, MicroscopeCamera rig, List<WorldSound> heard, bool neighbours)
         {
             var focus = rig.RenderedFocus;
             var here = RegionMap.At(Mathf.Repeat(focus.x, world.WorldSize), Mathf.Repeat(focus.z, world.WorldSize), world.WorldSize);
@@ -78,7 +78,7 @@ namespace Evolution.Runtime
                 float level = Mathf.Clamp01(volume) * (paused ? .12f : .65f) * (i == (int)here ? 1 : 0);
                 ambience[i].volume = volume <= 0 ? 0 : Mathf.MoveTowards(ambience[i].volume, level, Time.unscaledDeltaTime * .35f);
             }
-            if (!paused && volume > 0) foreach (var sound in heard) if (sound.CellId != selected) Speak(sound, volume, view, rig);
+            if (neighbours && !paused && volume > 0) foreach (var sound in heard) if (sound.CellId != selected) Speak(sound, volume, view, rig);
             heard.Clear();
             music.volume = Mathf.Clamp01(musicVolume) * (paused ? .45f : 1f);
             effects.volume = Mathf.Clamp01(volume);
@@ -111,7 +111,7 @@ namespace Evolution.Runtime
             source.panStereo = Mathf.Clamp((place.x - .5f) * 1.5f, -.8f, .8f);
             source.pitch = Mathf.Clamp(1.25f / Mathf.Sqrt(Mathf.Max(.2f, sound.Size)), .6f, 1.7f) * (.94f + sound.CellId % 7 * .02f);
             source.clip = sound.Kind == WorldSoundKind.Birth ? birth : sound.Kind == WorldSoundKind.Bite ? nibble : death;
-            source.volume = Mathf.Clamp01(volume) * (sound.Kind == WorldSoundKind.Death ? .30f : .38f) / (1 + rig.Distance * .09f);
+            source.volume = Mathf.Clamp01(volume) * (sound.Kind == WorldSoundKind.Death ? .17f : .22f) / (1 + rig.Distance * .09f);
             source.Play();
         }
         public void Dispose()

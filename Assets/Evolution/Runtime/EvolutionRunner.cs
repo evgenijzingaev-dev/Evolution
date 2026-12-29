@@ -22,6 +22,7 @@ namespace Evolution.Runtime
         bool tutorialVisible, tutorialSwam;
         public float MusicVolume = .25f;
         public float SoundVolume = .3f;
+        public bool NeighbourVoices = true;
         public SimulationConfig Settings = new SimulationConfig();
         Simulation simulation;
         OrganismRenderer organismRenderer;
@@ -285,7 +286,7 @@ namespace Evolution.Runtime
                     clock.Blend, rig.Distance, rig.RenderedFocus, true);
                 ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
                 if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-                sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, true, view, rig, organismRenderer.Sounds);
+                sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, true, view, rig, organismRenderer.Sounds, NeighbourVoices);
                 return;
             }
             float interpolation = clock.Blend;
@@ -295,7 +296,7 @@ namespace Evolution.Runtime
             DrawRings();
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
-            sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, paused, view, rig, organismRenderer.Sounds);
+            sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, paused, view, rig, organismRenderer.Sounds, NeighbourVoices);
         }
         void OnDestroy()
         {
