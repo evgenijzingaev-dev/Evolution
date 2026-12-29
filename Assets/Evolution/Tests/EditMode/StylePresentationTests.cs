@@ -23,7 +23,7 @@ namespace Evolution.Tests
         {
             for(int id=1;id<100;id++) for(int t=0;t<40;t++) {
                 float root=VisualMotion.Depth(id,0,t*.1),child=VisualMotion.Depth(id,1,t*.1);
-                Assert.That(Math.Abs(root),Is.LessThanOrEqualTo(.1951));
+                Assert.That(Math.Abs(root),Is.LessThanOrEqualTo(.0321));
                 Assert.That(Math.Abs(child-root),Is.LessThan(.008));
                 Assert.AreEqual(root,VisualMotion.Depth(id,0,t*.1));
             }
