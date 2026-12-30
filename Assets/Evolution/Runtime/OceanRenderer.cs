@@ -1,4 +1,5 @@
 using Evolution.Core;
+using Evolution.Presentation;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -17,6 +18,7 @@ namespace Evolution.Runtime
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         readonly float world;
         readonly Vector3[] motes = new Vector3[512];
+        readonly Plankton plankton;
         float lastTime;
         long uploadedTick = -1;
         Simulation shown;
@@ -40,6 +42,7 @@ namespace Evolution.Runtime
             ecology = new Texture2D(grid, grid, TextureFormat.RGBA32, false, true) {
                 name = "Ocean ecological zones", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat
             };
+            plankton = new Plankton(world);
             veil = VeilShapes(world);
             pixels = new Color[grid * grid]; ecologyPixels = new Color[pixels.Length];
             for (int i = 0; i < motes.Length; i++) motes[i] = new Vector3(Mathf.Repeat(i * 7.137f, world), -8 + Mathf.Repeat(i * .719f, 14), Mathf.Repeat(i * 11.319f, world));
@@ -117,6 +120,7 @@ namespace Evolution.Runtime
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor",lightColors);
             Graphics.DrawMeshInstanced(lightSheet,0,volumeLight,matrices,24,properties,ShadowCastingMode.Off,false,0,camera);
+            DrawPlankton(simulation, camera, time, focus);
             // A deterministic visual field: never consumes the simulation's random source.
             for (int i = 0; i < matrices.Length; i++) {
                 var point = motes[i]; var flow = simulation.EnvironmentAt(point.x, point.z);
@@ -149,6 +153,27 @@ namespace Evolution.Runtime
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
             Graphics.DrawMeshInstanced(mote,0,particles,matrices,192,properties,ShadowCastingMode.Off,false,0,camera);
+        }
+        // Close to the cells the water is full of tiny grains that every swimmer stirs. From afar they fade out.
+        void DrawPlankton(Simulation simulation, Camera camera, float time, Vector3 focus)
+        {
+            float shown = 1 - Mathf.SmoothStep(0, 1, (Vector3.Distance(camera.transform.position, focus) - 9) / 6);
+            if (shown <= 0) return;
+            float seconds = Mathf.Clamp(time - lastTime, 0, .1f), reach = plankton.Reach;
+            plankton.Follow(focus.x, focus.z, seconds);
+            for (int i = 0; i < simulation.Count; i++) {
+                var c = simulation.GetCell(i);
+                if (Mathf.Abs(Observation.PeriodicDelta(c.X - focus.x, world)) > reach || Mathf.Abs(Observation.PeriodicDelta(c.Z - focus.z, world)) > reach) continue;
+                plankton.Stir(c.X, c.Z, c.VelocityX, c.VelocityZ, c.Genes.Size * (.35f + .25f * c.Growth), seconds);
+            }
+            for (int i = 0; i < Plankton.Count; i++) {
+                float x = plankton.X(i), z = plankton.Z(i), away = Mathf.Max(Mathf.Abs(x - focus.x), Mathf.Abs(z - focus.z)) / reach;
+                float size = .018f + .030f * Plankton.Chance(i, 3) * Plankton.Chance(i, 4), y = .05f + .55f * Plankton.Chance(i, 5) + .05f * Mathf.Sin(time * .6f + i);
+                matrices[i] = Matrix4x4.TRS(new Vector3(x + .06f * Mathf.Sin(time * .37f + i * 1.7f), y, z + .06f * Mathf.Cos(time * .31f + i * 2.3f)), Quaternion.identity, Vector3.one * size);
+                colors[i] = new Color(.70f, .95f, 1, shown * Mathf.Clamp01((1 - away) * 4) * (.22f + .25f * Plankton.Chance(i, 6)));
+            }
+            properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
+            Graphics.DrawMeshInstanced(mote, 0, particles, matrices, Plankton.Count, properties, ShadowCastingMode.Off, false, 0, camera);
         }
         public void DrawVents(Simulation simulation, Vector3 focus, float time)
         {
