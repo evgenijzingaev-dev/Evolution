@@ -55,6 +55,37 @@ namespace Evolution.Presentation
             }
             return (float)sum;
         }
+        // Natural places, laid over the region while the camera looks at them.
+        public static float Place(double time, int channel, PlaceKind kind) => kind == PlaceKind.Ice ? Ice(time, channel) : Spring(time, channel);
+        // A thin glassy breath, and plates that creak and tick as they rub against each other.
+        static float Ice(double time, int channel)
+        {
+            double phase = 2 * Math.PI * time, side = channel == 0 ? 0 : 1.3, slow = phase / LoopSeconds;
+            double sum = (.007 * Math.Sin(phase * 523 + 2 * Math.Sin(slow) + side) + .005 * Math.Sin(phase * 784 + 3 * Math.Sin(2 * slow) - side)) * (.5 + .4 * Math.Sin(2 * slow + side));
+            const int Creaks = 7;
+            for (int i = 0; i < Creaks; i++) {
+                double start = LoopSeconds * (i + .6 * Scatter(i + 300)) / Creaks, pan = channel == 0 ? Scatter(i + 340) : 1 - Scatter(i + 340);
+                bool tick = i % 3 != 0;
+                double length = tick ? .05 + .05 * Scatter(i + 320) : .7;
+                sum += tick ? Interaction(time - start, length, 900 + 700 * Scatter(i + 360), -4000) * (.06 + .14 * pan)
+                    : Interaction(time - start, length, 260 + 90 * Scatter(i + 360), -170) * (.08 + .20 * pan);
+            }
+            return (float)(1.6 * sum);
+        }
+        // A low simmer under a crowd of round bubbles.
+        static float Spring(double time, int channel)
+        {
+            double phase = 2 * Math.PI * time, side = channel == 0 ? 0 : .7, slow = phase / LoopSeconds;
+            double sum = (.022 * Math.Sin(phase * 58 + 3 * Math.Sin(5 * slow) + side) + .012 * Math.Sin(phase * 87 + 4 * Math.Sin(7 * slow) - side)) * (.6 + .2 * Math.Sin(3 * slow + side));
+            const int Bubbles = 54;
+            for (int i = 0; i < Bubbles; i++) {
+                double start = LoopSeconds * (i + .8 * Scatter(i + 400)) / Bubbles, length = .06 + .10 * Scatter(i + 460);
+                if (time <= start || time >= start + length) continue;
+                double pan = channel == 0 ? Scatter(i + 520) : 1 - Scatter(i + 520);
+                sum += Interaction(time - start, length, 220 + 380 * Scatter(i + 580), 1600) * (.04 + .13 * pan);
+            }
+            return (float)sum;
+        }
         // One pentatonic scale, so that no two chimes ever clash.
         static readonly double[] Chimes = { 587.33, 440, 659.25, 392, 523.25, 783.99 };
         static double Scatter(int i) { double x = Math.Sin(i * 12.9898 + 4.1) * 43758.5453; return x - Math.Floor(x); }
