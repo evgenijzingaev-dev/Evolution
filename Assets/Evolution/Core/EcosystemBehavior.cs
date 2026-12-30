@@ -23,7 +23,7 @@ namespace Evolution.Core
         {
             for (int i = from; i < to; i++) {
                 wandering[i] = false;
-                if (cells[i].BondParentId != 0) continue;
+                if (cells[i].BondParentId != 0 || cells[i].Spore) continue;
                 if (steersPlayer && Observation.SameOrganism(steeredPlayer, cells[i])) {
                     cells[i].Activity = CellActivity.Wandering; cells[i].TargetId = 0; continue;
                 }

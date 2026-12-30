@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Evolution.Core
 {
     public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom }
-    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed, PlaceAppeared, PlaceGone }
+    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed, PlaceAppeared, PlaceGone, SporesFormed }
     public struct EvolutionRecord
     {
         public long Tick;
@@ -53,7 +53,7 @@ namespace Evolution.Core
         {
             switch (record.Kind) {
                 case EvolutionRecordKind.StrategyAppeared: case EvolutionRecordKind.RegionOpened: break;
-                case EvolutionRecordKind.SpeciesAppeared: case EvolutionRecordKind.VirusSpread: case EvolutionRecordKind.PairsFormed: case EvolutionRecordKind.Predation:
+                case EvolutionRecordKind.SpeciesAppeared: case EvolutionRecordKind.VirusSpread: case EvolutionRecordKind.PairsFormed: case EvolutionRecordKind.SporesFormed: case EvolutionRecordKind.Predation:
                     foreach (var known in milestones) if (known.Kind == record.Kind) return;
                     break;
                 default: return;
@@ -183,7 +183,7 @@ namespace Evolution.Core
             }
             LifeHistory.Take(cells, Count);
             if (Tick == 0) Species.Begin(cells, Count, Tick); else Species.Survey(cells, Count, Tick, Journal);
-            SurveyViruses();
+            SurveyViruses(); SurveySpores();
             SurveyRegions(); Favourite.Survey(Species, cells, Count); Memory.Survey(this, cells, Count, config.StepSeconds);
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
