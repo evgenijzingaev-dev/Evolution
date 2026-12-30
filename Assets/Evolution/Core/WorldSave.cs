@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 10;
+        public const int FormatVersion = 11;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
         public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
         // Older formats are written only to test that they stay readable.
@@ -69,6 +69,7 @@ namespace Evolution.Core
             if (a.Version >= 6) a.Value(ref c.Symbiosis);
             if (a.Version >= 9) a.Value(ref c.Places);
             if (a.Version >= 10) a.Value(ref c.Dormancy);
+            if (a.Version >= 11) a.Value(ref c.Skeletons);
             if (a.Loading && c.Capacity > 100000) throw new InvalidDataException("Invalid capacity in a saved world");
             return c;
         }
@@ -105,6 +106,7 @@ namespace Evolution.Core
             if (a.Version >= 5) { a.Value(ref c.VirusId); a.Value(ref c.ImmuneTo); a.Value(ref c.Infection); a.Value(ref b.Illness); }
             if (a.Version >= 6) { a.Value(ref c.PartnerId); a.Value(ref b.Partner); }
             if (a.Version >= 10) a.Value(ref c.Spore);
+            if (a.Version >= 11) a.Value(ref c.Hidden);
         }
     }
     public sealed partial class Simulation
@@ -143,6 +145,7 @@ namespace Evolution.Core
             if (a.Version >= 8) Favourite.Archive(a);
             if (a.Version >= 9) Places.Archive(a);
             if (a.Version >= 10) { Spores = a.Value(Spores); a.Value(ref sporesTold); }
+            if (a.Version >= 11) { Skeletons.Archive(a); Hidden = a.Value(Hidden); a.Value(ref skeletonsTold); }
         }
         static int[] Ordered<T>(Dictionary<int, T> map)
         {
