@@ -13,6 +13,7 @@ namespace Evolution.Runtime
         readonly AudioSource effects, music;
         // One loop per region, mixed by the place the camera looks at.
         readonly AudioSource[] ambience = new AudioSource[RegionMap.Count];
+        readonly AudioSource night;
         // Voices of the other cells on the screen. Few at a time, so that a crowd stays a murmur.
         readonly AudioSource[] voices = new AudioSource[6];
         const float VoiceGap = .11f;
@@ -33,9 +34,10 @@ namespace Evolution.Runtime
             music.clip = Resources.Load<AudioClip>("FirstTide");
             if (music.clip) music.Play();
             for (int i = 0; i < ambience.Length; i++) {
-                ambience[i] = Source(); ambience[i].clip = Ambience((WorldRegion)i);
+                ambience[i] = Source(); ambience[i].clip = Loop("Ambience " + (WorldRegion)i, i == (int)WorldRegion.Shallows ? 24000 : 12000, (WorldRegion)i);
                 ambience[i].loop = true; ambience[i].volume = 0; ambience[i].Play();
             }
+            night = Source(); night.clip = Loop("Night", 12000, null); night.loop = true; night.volume = 0; night.Play();
             birth = Synthesize("Birth",.32f,260,520);
             nibble = Synthesize("Bite nearby",.13f,150,-300);
             death = Synthesize("Death",.6f,210,-190);
@@ -53,13 +55,13 @@ namespace Evolution.Runtime
         {
             var source = root.AddComponent<AudioSource>(); source.spatialBlend = 0; source.playOnAwake = false; return source;
         }
-        static AudioClip Ambience(WorldRegion region)
+        // The sound of one region, or of the night. The dark ones have no high tones, so half the rate is enough.
+        static AudioClip Loop(string name, int rate, WorldRegion? region)
         {
-            // The dark regions have no high tones, so half the rate is enough.
-            int rate = region == WorldRegion.Shallows ? 24000 : 12000, frames = Mathf.RoundToInt(OceanSound.LoopSeconds * rate);
+            int frames = Mathf.RoundToInt(OceanSound.LoopSeconds * rate);
             var samples = new float[frames * 2];
-            for (int i = 0; i < samples.Length; i++) samples[i] = OceanSound.Ambience(i / 2 / (double)rate, i % 2, region);
-            var clip = AudioClip.Create("Ambience " + region, frames, 2, rate, false); clip.SetData(samples, 0); return clip;
+            for (int i = 0; i < samples.Length; i++) samples[i] = region.HasValue ? OceanSound.Ambience(i / 2 / (double)rate, i % 2, region.Value) : OceanSound.Night(i / 2 / (double)rate, i % 2);
+            var clip = AudioClip.Create(name, frames, 2, rate, false); clip.SetData(samples, 0); return clip;
         }
         static AudioClip Synthesize(string name, float duration, float frequency, float sweep)
         {
@@ -73,8 +75,10 @@ namespace Evolution.Runtime
         {
             var focus = rig.RenderedFocus;
             var here = RegionMap.At(Mathf.Repeat(focus.x, world.WorldSize), Mathf.Repeat(focus.z, world.WorldSize), world.WorldSize);
+            float dark = VisualMotion.Night(world.DayTime), open = Mathf.Clamp01(volume) * (paused ? .12f : .65f);
+            night.volume = volume <= 0 ? 0 : Mathf.MoveTowards(night.volume, open * dark, Time.unscaledDeltaTime * .35f);
             for (int i = 0; i < ambience.Length; i++) {
-                float level = Mathf.Clamp01(volume) * (paused ? .12f : .65f) * (i == (int)here ? 1 : 0);
+                float level = open * (1 - .45f * dark) * (i == (int)here ? 1 : 0);
                 ambience[i].volume = volume <= 0 ? 0 : Mathf.MoveTowards(ambience[i].volume, level, Time.unscaledDeltaTime * .35f);
             }
             if (neighbours && !paused && volume > 0) foreach (var sound in heard) if (sound.CellId != selected) Speak(sound, volume, view, rig);

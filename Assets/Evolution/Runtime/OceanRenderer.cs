@@ -80,7 +80,7 @@ namespace Evolution.Runtime
             veilClosed = shown != simulation ? target : Vector2.MoveTowards(veilClosed, target, Time.unscaledDeltaTime / 6);
             shown = simulation;
             float sun = Mathf.Sin(2 * Mathf.PI * simulation.DayTime), low = 1 - Mathf.Abs(sun);
-            Shader.SetGlobalVector("_Day", new Vector4(Mathf.SmoothStep(0, 1, -sun), .8f * low * low * low, 0, 0));
+            Shader.SetGlobalVector("_Day", new Vector4(VisualMotion.Night(simulation.DayTime), .8f * low * low * low, 0, 0));
             Shader.SetGlobalTexture("_Ecology", ecology); Shader.SetGlobalTexture("_Resources", resources);
             Shader.SetGlobalTexture("_Veil", veil); Shader.SetGlobalVector("_VeilClosed", veilClosed);
             Shader.SetGlobalFloat("_VeilWorld", world); Shader.SetGlobalFloat("_WorldSize", world); Shader.SetGlobalFloat("_OceanTime", time);
