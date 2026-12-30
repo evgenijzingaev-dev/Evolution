@@ -190,6 +190,16 @@ Shader "Evolution/CellMembrane"
                 return lerp(.4, smoothstep(-.35, .85, mark), detail);
             }
 
+            // Small round grains in a jittered grid; more of its cells are filled as the illness goes on.
+            float VirusGrains(float2 p, float illness, float2 footprint) {
+                float2 grid = p * 10.5, tile = floor(grid);
+                float3 chance = frac(sin(float3(dot(tile, float2(127.1,311.7)), dot(tile, float2(269.5,183.3)), dot(tile, float2(419.2,371.9)))) * 43758.5453);
+                float away = length(frac(grid) - .3 - .4 * chance.xy), blur = clamp((footprint.x + footprint.y) * 10.5, .16, .5);
+                float share = .15 + .65 * illness;
+                float sharp = 1 - smoothstep(.27 - blur * .5, .27 + blur * .5, away);
+                return lerp(sharp * step(chance.z, share), share * .23, smoothstep(.4, 1, (footprint.x + footprint.y) * 10.5));
+            }
+
             // The main structures are drawn at every zoom. Fine contents are only for the close view.
             half3 Cytoplasm(float3 position, float3 direction, float4 cavity, float3 radii, float4 anatomy,
                 float family, float division, float phase, half3 albedo) {
@@ -259,7 +269,9 @@ Shader "Evolution/CellMembrane"
             half4 Frag(Varyings input) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).rgb;
-                float species = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).a;
+                // Whole part: markings of the species. Fraction: how far an illness has gone, zero in health.
+                float skin = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).a;
+                float species = floor(skin), illness = frac(skin);
                 float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
@@ -285,6 +297,8 @@ Shader "Evolution/CellMembrane"
                     half3 accent = .66 + .34 * cos(6.2831853 * (seed + float3(0,.33,.67)));
                     tint = lerp(tint, accent, .5 * Markings(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), species, seed, shellFootprint));
                 }
+                // The ill turn pale.
+                tint = lerp(tint, dot(tint, half3(.30,.59,.11)) * .75 + half3(.20,.21,.19), illness > 0 ? .30 + .30 * illness : 0);
                 half3 albedo = tint * (.90 + .14 * grain);
                 // Each family has its own surface signature; avoid one generic membrane material.
                 if (family == 0) {
@@ -378,6 +392,11 @@ Shader "Evolution/CellMembrane"
                 half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * (family == DiatomFamily ? 1.1h : 1.5h));
                 half3 pigment = lerp(tint, saturate(albedo * 1.5), .45h);
                 color = lerp(color, pigment * .68 + .12, contents * .72h);
+                // Virus grains fill the body as the illness goes on. They stay dark against the glow of the night.
+                if (illness > 0 && family < BridgeFamily) {
+                    float grains = VirusGrains(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)).xz + direction.xz * .1, illness, shellFootprint);
+                    color = lerp(color, tint * .10 + half3(.05,.02,.07), grains * through * .72);
+                }
                 // Sunlight from above: a gentle gradient, a small wet highlight and the bands of the surface.
                 half3 sun = normalize(half3(.35,.80,-.45));
                 half gloss = saturate(dot(n, normalize(eye + sun)));
