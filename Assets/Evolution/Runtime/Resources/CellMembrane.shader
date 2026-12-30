@@ -74,6 +74,16 @@ Shader "Evolution/CellMembrane"
             return float3(p.x, p.y * wide, p.z * wide + shape.z - shape.y * p.x * p.x);
         }
 
+        // A sleeper closes into a ball. The scale of the body makes the ellipsoid that fits the mesh a true sphere.
+        float4 Ball(float4 interior, float4 cavity, float family) {
+            return float4(interior.xyz * float3(3.2051, 2.6709, 2.6709), family == SpiralBody ? 0 : .9 * saturate(-cavity.y));
+        }
+        float3 BodyPoint(float3 p, float4 pulse, float4 shape, float4 motion, float4 ball) {
+            p = PulsePoint(p, pulse, shape, motion);
+            if (ball.w > 0) p = lerp(p, p / max(.001, length(p / ball.xyz)), ball.w);
+            return p;
+        }
+
         // Undo the arc and the taper, so that the contents follow the bent body.
         float3 Straighten(float3 p, float4 shape) {
             float wide = 1 + shape.x * p.x;
@@ -136,17 +146,18 @@ Shader "Evolution/CellMembrane"
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
                 float3 source = input.positionOS.xyz;
                 float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape), motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
-                float3 p = PulsePoint(source, pulse, shape, motion);
+                float4 interior = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior), ball = Ball(interior, UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity), pulse.w);
+                float3 p = BodyPoint(source, pulse, shape, motion, ball);
                 float3 normal = input.normalOS;
-                if (pulse.y + pulse.z + abs(shape.x) + abs(shape.y) + abs(motion.z) > .001) {
+                if (pulse.y + pulse.z + abs(shape.x) + abs(shape.y) + abs(motion.z) + ball.w > .001) {
                     float3 tangent = normalize(cross(abs(normal.y) > .9 ? float3(1,0,0) : float3(0,1,0), normal));
                     float3 bitangent = cross(normal, tangent);
-                    normal = normalize(cross(PulsePoint(source + tangent * .002, pulse, shape, motion) - p,
-                        PulsePoint(source + bitangent * .002, pulse, shape, motion) - p));
+                    normal = normalize(cross(BodyPoint(source + tangent * .002, pulse, shape, motion, ball) - p,
+                        BodyPoint(source + bitangent * .002, pulse, shape, motion, ball) - p));
                 }
                 output.hair = input.hair.z > 0 ? 1 + input.hair.x : 0;
                 if (input.hair.z > 0) p = HairPoint(input.positionOS.xyz, p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
-                    shape, motion, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
+                    shape, motion, interior.w);
                 output.positionOS = p;
                 output.positionWS = TransformObjectToWorld(p);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
@@ -392,6 +403,14 @@ Shader "Evolution/CellMembrane"
                 half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * (family == DiatomFamily ? 1.1h : 1.5h));
                 half3 pigment = lerp(tint, saturate(albedo * 1.5), .45h);
                 color = lerp(color, pigment * .68 + .12, contents * .72h);
+                // A spore wears a thick pale shell in two layers around a dense, dimmed body.
+                float closed = saturate(-cavity.y);
+                if (closed > 0 && family < BridgeFamily) {
+                    half shell = smoothstep(.40h,.52h,edge), seam = smoothstep(.60h,.66h,edge) * (1 - smoothstep(.70h,.76h,edge));
+                    half3 coat = (tint * .42 + half3(.40,.38,.30)) * (1 - .45 * seam) * (1 - .45 * _Day.x);
+                    half3 core = tint * .34 + half3(.09,.08,.05) + .05 * clouds;
+                    color = lerp(color, lerp(core, coat, shell), closed * (.62 + .28 * shell));
+                }
                 // Virus grains fill the body as the illness goes on. They stay dark against the glow of the night.
                 if (illness > 0 && family < BridgeFamily) {
                     float grains = VirusGrains(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)).xz + direction.xz * .1, illness, shellFootprint);
@@ -423,9 +442,10 @@ Shader "Evolution/CellMembrane"
                 UNITY_SETUP_INSTANCE_ID(input);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
                 float4 shape = UNITY_ACCESS_INSTANCED_PROP(Props, _Shape), motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
-                float3 p = PulsePoint(input.positionOS.xyz, pulse, shape, motion);
+                float4 interior = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior);
+                float3 p = BodyPoint(input.positionOS.xyz, pulse, shape, motion, Ball(interior, UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity), pulse.w));
                 if (input.hair.z > 0) p = HairPoint(input.positionOS.xyz, p, input.normalOS, input.bendOS.xyz, input.reach, input.hair, pulse,
-                    shape, motion, UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).w);
+                    shape, motion, interior.w);
                 return TransformObjectToHClip(p);
             }
             half4 DepthFragment() : SV_Target { return 0; }
