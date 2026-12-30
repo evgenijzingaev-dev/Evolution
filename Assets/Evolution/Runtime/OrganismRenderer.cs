@@ -149,7 +149,8 @@ namespace Evolution.Runtime
             if (animation == null) return scale;
             float stretch = 1 + .05f * animation.Drive + .03f * animation.Acceleration + .04f * animation.Readiness
                 - .10f * animation.Damage(time) - .04f * animation.Defense;
-            return new Vector3(scale.x * stretch, scale.y, scale.z / stretch);
+            var closed = look.Close(animation.Rest);
+            return new Vector3(scale.x * stretch * closed.X, scale.y * closed.Y, scale.z / stretch * closed.Z);
         }
 
         static float Phase(CellAnimation animation) => animation == null ? 0 : (float)(animation.Phase % (40 * System.Math.PI));
@@ -162,14 +163,15 @@ namespace Evolution.Runtime
         static CellDraw Body(CellLook look, Genome genes, CellAnimation animation, double time)
         {
             float phase = Phase(animation);
-            var curve = look.Curve(animation.Turn); var motion = look.Motion(animation, phase); var interior = look.Mesh.InteriorRadii;
+            var curve = look.Curve(animation.Turn, animation.Rest); var motion = look.Motion(animation, phase); var interior = look.Mesh.InteriorRadii;
             return new CellDraw {
-                Pulse = new Vector4(phase, look.PseudopodAmplitude(animation.Activity), Pinch(animation, time), (float)look.Shape.Family),
-                Shape = new Vector4(curve.Taper, curve.Arc, curve.Shift, look.HairLength),
+                Pulse = new Vector4(phase, look.PseudopodAmplitude(animation.Activity, animation.Rest), Pinch(animation, time), (float)look.Shape.Family),
+                Shape = new Vector4(curve.Taper, curve.Arc, curve.Shift, look.Hair(animation.Rest)),
                 Motion = new Vector4(motion.Drive, motion.Turn, motion.Angle, motion.Extra),
                 Anatomy = new Vector4(genes.Photosynthesis, genes.Predation, genes.Membrane, genes.Uptake),
                 Interior = new Vector4(interior.X * .78f, interior.Y * .78f, interior.Z * .78f, look.HairDensity),
-                Cavity = new Vector4(animation.ContactAngle, animation.Meal(time), look.Mesh.InteriorCenter.Z, animation.Readiness * .9f)
+                // A sleeper does not eat, so its shell takes the place of the meal, below zero.
+                Cavity = new Vector4(animation.ContactAngle, animation.Rest > .02f ? -animation.Rest : animation.Meal(time), look.Mesh.InteriorCenter.Z, animation.Readiness * .9f)
             };
         }
 

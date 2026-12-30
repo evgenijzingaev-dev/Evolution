@@ -57,16 +57,19 @@ namespace Evolution.Presentation
     // Matches PulsePoint in CellMembrane.shader.
     public readonly struct MembraneDeformation
     {
-        readonly float phase, amplitude, pinch, taper, arc, shift, drive, turn, angle, rollAxis;
+        readonly float phase, amplitude, pinch, taper, arc, shift, drive, turn, angle, rollAxis, close;
         readonly bool rolls;
+        readonly MorphologyPoint half;
 
         // Taper and arc are given per unit of the resting mesh: width grows by taper * x, the axis moves by shift - arc * x * x.
         public MembraneDeformation(float phase, float amplitude, float pinch, float taper = 0, float arc = 0, float shift = 0,
-            float drive = 0, float turn = 0, float angle = 0, float rollAxis = 0, bool rolls = false)
+            float drive = 0, float turn = 0, float angle = 0, float rollAxis = 0, bool rolls = false,
+            float close = 0, MorphologyPoint half = default)
         {
             this.phase = phase; this.amplitude = amplitude; this.pinch = pinch;
             this.taper = taper; this.arc = arc; this.shift = shift;
             this.drive = drive; this.turn = turn; this.angle = angle; this.rollAxis = rollAxis; this.rolls = rolls;
+            this.close = close; this.half = half;
         }
 
         public MorphologyPoint Apply(MorphologyPoint point)
@@ -79,7 +82,12 @@ namespace Evolution.Presentation
             if (amplitude > 0) point = Crawl(point);
             float waist = pinch > 0 ? 1 - pinch * (float)Math.Exp(-point.X * point.X * 64) : 1;
             float x = point.X, wide = waist * (1 + taper * x);
-            return new MorphologyPoint(x, point.Y * wide, point.Z * wide + shift - arc * x * x);
+            float py = point.Y * wide, pz = point.Z * wide + shift - arc * x * x;
+            if (close <= 0) return new MorphologyPoint(x, py, pz);
+            // A sleeper closes into the ellipsoid of its mesh, which the scale of the body makes a ball.
+            float ex = x / half.X, ey = py / half.Y, ez = pz / half.Z;
+            float grow = 1 + (1 / Math.Max(.001f, (float)Math.Sqrt(ex * ex + ey * ey + ez * ez)) - 1) * close;
+            return new MorphologyPoint(x * grow, py * grow, pz * grow);
         }
 
         // An amoeba stretches along its way. Pseudopods are born at the front, one side after the other. Each holds on

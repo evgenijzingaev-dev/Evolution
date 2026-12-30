@@ -24,6 +24,30 @@ namespace Evolution.Tests
             Assert.AreEqual(flagellum,t.Flagellum); Assert.AreEqual(cilia,t.Cilia); Assert.AreEqual(style,t.Style);
         }
         [Test]
+        public void ASleeperClosesSmoothlyIntoASmallBall()
+        {
+            var pick = new RandomSource(5);
+            for (int n = 0; n < 60; n++) {
+                var genes = Genome.EcologicalFounder(Genome.Founder(ref pick), pick.State);
+                var look = new CellLook(genes);
+                if (look.Shape.Family == MorphologyFamily.Spiral) continue;
+                var c = new Cell { Id = 3, Genes = genes, Growth = 1, Energy = 5, Integrity = 1, SwimSpeed = .5f };
+                var a = State(c); a.Look = look;
+                c.Spore = true; a.Target = AnimationTargets.From(c, Water, c.SwimSpeed, .05f);
+                a.Advance(.05); Assert.That(a.Rest, Is.InRange(.01f, .2f));
+                for (int i = 0; i < 100; i++) a.Advance(.05);
+                Assert.Greater(a.Rest, .99f); Assert.Less(a.Drive, .01f);
+                var closed = look.Close(a.Rest); var body = look.Deform(a, (float)a.Phase, 0);
+                float least = float.MaxValue, most = 0;
+                foreach (var vertex in CellMorphology.Build(look.Mesh, false).Vertices) {
+                    var p = body.Apply(vertex);
+                    float x = p.X * look.ScaleX * closed.X, y = p.Y * look.ScaleY * closed.Y, z = p.Z * look.ScaleZ * closed.Z;
+                    float radius = (float)Math.Sqrt(x * x + y * y + z * z); least = Math.Min(least, radius); most = Math.Max(most, radius);
+                }
+                Assert.Less(most / least, 1.45f, look.Shape.Family.ToString()); Assert.Less(most, look.Shape.Length * .6f);
+            }
+        }
+        [Test]
         public void ExhaustionColdToxinsSizeAndShellReduceActivity()
         {
             var c = Example(); var normal = AnimationTargets.From(c,Water,1,.05f);
