@@ -6,7 +6,7 @@ namespace Evolution.Localization
     public enum TextKey
     {
         SpeciesKinds, SpeciesMarks, SpeciesFirst, SpeciesNamed, SpeciesNumbered, SpeciesUnknown, JournalSpecies, JournalSpeciesExtinct, SpeciesLiving,
-        CinemaStart, CinemaLine, CinemaLeave, ShotNewSpecies, ShotRegion, ShotEpidemic, ShotHunt, ShotBirth, ShotColony, ShotIllness, ShotElder, ShotGiant, ShotPair, PairsNow, JournalPairs, CardHost, CardGuest,
+        CinemaStart, CinemaLine, CinemaLeave, ShotNewSpecies, ShotRegion, ShotEpidemic, ShotHunt, ShotBirth, ShotColony, ShotIllness, ShotElder, ShotGiant, ShotPair, ShotIce, ShotSpring, ShotSleep, StoryStart, StoryEnd, PairsNow, JournalPairs, CardHost, CardGuest,
         VirusNames, VirusNamed, VirusNumbered, JournalVirusSpread, JournalVirusGone, VirusesNow, CardIll, CardImmune, ProblemIllness,
         DayLine, DayPhases, TreeOpen, TreeTitle, TreeHint, TreeClose, SporesNow, JournalSpores, CardSpore, JournalIce, JournalIceGone, JournalSpring, JournalSpringGone, FavouriteTitle, FavouriteChoose, FavouriteStop, FavouriteLine, FavouriteLineGone, FavouriteGone, FavouriteGoneFamily, FavouriteChild, FavouriteSettled, FavouriteIll, FavouriteTrouble, FavouriteGrowth,
         MemoryOpen, MemoryTitle, MemorySince, MemoryRecords, MemoryEvents, MemoryNoEvents, MemoryAge, MemoryPeople, MemoryLeast, MemorySpecies, MemoryLongest, MemoryOldest, MemoryGeneration, MemoryColony, MemoryPairs, MemoryEpidemic, MemoryDeaths, TreeEverybody, TreeOnlyLiving, TreePopulation,
@@ -79,6 +79,11 @@ namespace Evolution.Localization
                 [TextKey.ShotIllness] = "{0} болеет: {1}",
                 [TextKey.ShotElder] = "{0}, долгожитель этих вод: {1:F0} с",
                 [TextKey.ShotGiant] = "{0}, самая крупная клетка вокруг",
+                [TextKey.ShotIce] = "Вода замерзает. Кто выдержит холод, получит пищу",
+                [TextKey.ShotSpring] = "Забил горячий источник. Кто выдержит жар, получит пищу",
+                [TextKey.ShotSleep] = "Голод. Клетки сжимаются в споры и ждут лучших времён",
+                [TextKey.StoryStart] = "Посмотреть историю как кино",
+                [TextKey.StoryEnd] = "Прошло {0}. Сейчас здесь живёт {1}, видов: {2}",
                 [TextKey.ShotPair] = "{0} кормит соседа светом, а тот помогает в ответ",
                 [TextKey.PairsNow] = "Живут парами и помогают друг другу: {0}",
                 [TextKey.JournalPairs] = "Союз: {0} и {1} живут рядом и помогают друг другу",
