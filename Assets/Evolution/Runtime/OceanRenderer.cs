@@ -10,7 +10,7 @@ namespace Evolution.Runtime
     internal sealed class OceanRenderer
     {
         readonly Mesh plane, mote, lightSheet;
-        readonly Material water, particles, shafts, volumeLight;
+        readonly Material water, particles, shafts, volumeLight, skeletons;
         readonly Texture2D resources, ecology, veil;
         readonly Color[] pixels, ecologyPixels;
         readonly Matrix4x4[] matrices = new Matrix4x4[512];
@@ -38,7 +38,7 @@ namespace Evolution.Runtime
             this.world = world; this.grid = grid; this.nutrientCapacity = nutrientCapacity; this.step = step; this.plane = plane; this.mote = mote;
             water = Create("MicroHabitat"); particles = Create("OceanParticles");
             shafts = Create("OceanLightShafts");
-            lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume");
+            lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume"); skeletons = Create("OceanSkeletons");
             resources = new Texture2D(grid, grid, TextureFormat.RGBA32, false, true) {
                 name = "Living ocean resources", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat
             };
@@ -132,6 +132,7 @@ namespace Evolution.Runtime
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor",lightColors);
             Graphics.DrawMeshInstanced(lightSheet,0,volumeLight,matrices,24,properties,ShadowCastingMode.Off,false,0,camera);
+            DrawSkeletons(simulation, camera, focus);
             DrawPlankton(simulation, camera, time, focus);
             // A deterministic visual field: never consumes the simulation's random source.
             for (int i = 0; i < matrices.Length; i++) {
@@ -165,6 +166,21 @@ namespace Evolution.Runtime
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
             Graphics.DrawMeshInstanced(mote,0,particles,matrices,192,properties,ShadowCastingMode.Off,false,0,camera);
+        }
+        // Shells of dead colonies stand just under the living cells and grow thin and pale as they crumble.
+        void DrawSkeletons(Simulation simulation, Camera camera, Vector3 focus)
+        {
+            int count = simulation.Skeletons.Count;
+            if (count == 0) return;
+            for (int i = 0; i < count; i++) {
+                var shell = simulation.Skeletons[i];
+                float width = Mathf.Clamp(1.1f + .4f * shell.Size, 1.2f, 1.8f) * 2;
+                matrices[i] = Matrix4x4.TRS(new Vector3(focus.x + Observation.PeriodicDelta(shell.X - focus.x, world), -.9f, focus.z + Observation.PeriodicDelta(shell.Z - focus.z, world)),
+                    Quaternion.Euler(0, -shell.Heading * Mathf.Rad2Deg, 0), new Vector3(width, width * .5f, width));
+                colors[i] = new Vector4(simulation.Skeletons.Left(i, simulation.Tick, step), Mathf.Repeat(shell.From * .037f + shell.X, 1), 0, 0);
+            }
+            properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
+            Graphics.DrawMeshInstanced(mote, 0, skeletons, matrices, count, properties, ShadowCastingMode.Off, false, 0, camera);
         }
         // Close to the cells the water is full of tiny grains that every swimmer stirs. From afar they fade out.
         void DrawPlankton(Simulation simulation, Camera camera, float time, Vector3 focus)
@@ -244,7 +260,7 @@ namespace Evolution.Runtime
             Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
             Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0); Shader.SetGlobalVector("_Day", Vector4.zero);
             Shader.SetGlobalVector("_PlaceFirst", Vector4.zero); Shader.SetGlobalVector("_PlaceSecond", Vector4.zero);
-            Object.Destroy(volumeLight); Object.Destroy(lightSheet);
+            Object.Destroy(volumeLight); Object.Destroy(lightSheet); Object.Destroy(skeletons);
         }
     }
 }
