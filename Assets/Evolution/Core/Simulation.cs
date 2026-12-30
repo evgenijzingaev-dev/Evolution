@@ -5,7 +5,7 @@ namespace Evolution.Core
     public sealed class SimulationConfig
     {
         public bool OceanZones, Ecosystem, NaturalEvents,
-            Viruses, Symbiosis, Places, Dormancy, Skeletons, Storms; // Only in ecosystem worlds.
+            Viruses, Symbiosis, Places, Dormancy, Skeletons, Storms, Ageing; // Only in ecosystem worlds.
         public int Capacity = 4096, InitialPopulation = 160, GridSize = 32, MaxColonyCells = 16;
         public float WorldSize = 40, StepSeconds = .05f, InitialNutrients = 4,
             NutrientRegeneration = .12f, NutrientCapacity = 8, Temperature = 22,
@@ -28,7 +28,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .028f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = copy.Symbiosis = copy.Places = copy.Dormancy = copy.Skeletons = copy.Storms = true;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .028f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = copy.Symbiosis = copy.Places = copy.Dormancy = copy.Skeletons = copy.Storms = copy.Ageing = true;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }
@@ -49,6 +49,7 @@ namespace Evolution.Core
         // The strain it is ill with, how far the illness has gone (0..1), and the strain that it or an ancestor survived.
         public int VirusId, ImmuneTo;
         public float Infection;
+        public float Frailty; // Strength lost to old age, see OldAge.
         public bool Hidden; // Among the shells of a dead colony, where hunters do not reach it.
         public bool Spore; // Asleep until there is food, see Dormancy.
         public int PartnerId; // The other cell of a pair, see Symbiosis.
@@ -152,7 +153,7 @@ namespace Evolution.Core
                     f.AttackTargetId = f.DamageSourceId = 0;
                     f.Id = ++nextId; f.LineageId = f.Id; f.Integrity = 1; f.Consumed = false; f.TargetId = 0; f.AttackLastStep = f.DamageLastStep = f.TransportLastStep = 0; f.Activity = CellActivity.Wandering; f.ParentId = -1; f.BondParentId = f.ColonyId = f.TissueSlot = 0;
                     f.TargetHeading = f.Heading; f.AngularVelocity = f.VelocityX = f.VelocityZ = f.SwimSpeed = 0; f.Growth = 1; f.Digestion = 0; f.Budget = default; f.Diet = default;
-                    f.BirthMutationMask = 0; f.VirusId = f.ImmuneTo = 0; f.Infection = 0; f.PartnerId = 0; f.Spore = f.Hidden = false; f.AssimilatedEnergy = f.FoodLastStep = 0; f.TissueCommitted = f.Somatic = false; f.HungerSignal = 0; f.Specialization = 0; f.Role = CellRole.Generalist; f.BondAngle = 0; f.Generation = 0;
+                    f.BirthMutationMask = 0; f.VirusId = f.ImmuneTo = 0; f.Infection = 0; f.PartnerId = 0; f.Spore = f.Hidden = false; f.Frailty = 0; f.AssimilatedEnergy = f.FoodLastStep = 0; f.TissueCommitted = f.Somatic = false; f.HungerSignal = 0; f.Specialization = 0; f.Role = CellRole.Generalist; f.BondAngle = 0; f.Generation = 0;
                     cells[Count++] = f; continue;
                 }
                 var g = Genome.Founder(ref random);
@@ -207,7 +208,7 @@ namespace Evolution.Core
             // Feed and pay upkeep first, then transport can rescue a hungry living neighbour.
             for (int n = 0; n < Count; n++) {
                 int i = config.Ecosystem ? (int)((n + Tick) % Count) : n;
-                ref Cell c = ref cells[i]; c.Age += dt; c.AttackLastStep = c.DamageLastStep = c.TransportLastStep = 0;
+                ref Cell c = ref cells[i]; c.Age += dt; if (config.Ageing) c.Frailty = OldAge.Frailty(c.Age, config.MaxAge); c.AttackLastStep = c.DamageLastStep = c.TransportLastStep = 0;
                 c.AttackTargetId = c.DamageSourceId = 0;
                 colonies.Develop(ref c, i, dt);
                 int tile = Tile(c);

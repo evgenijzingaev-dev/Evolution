@@ -24,8 +24,8 @@ namespace Evolution.Core
             && Math.Abs(a.PreferredTemperature - b.PreferredTemperature) <= 8
             && Math.Abs(a.Size - b.Size) <= .6f && Math.Abs(a.OrganicSpecialization - b.OrganicSpecialization) <= .4f;
         public static CellRole Role(in Genome g, int slot) => (CellRole)(1 + (slot + Math.Min(3, (int)(g.RolePattern * 4))) % 4);
-        public static float Feeding(in Cell c) => 1 + c.Specialization * (c.Role == CellRole.Feeding ? 1.2f + .5f * c.HungerSignal : -.35f);
-        public static float Motor(in Cell c) => 1 + c.Specialization * (c.Role == CellRole.Movement ? 1.6f : -.4f);
+        public static float Feeding(in Cell c) => (1 + c.Specialization * (c.Role == CellRole.Feeding ? 1.2f + .5f * c.HungerSignal : -.35f)) * (1 - c.Frailty);
+        public static float Motor(in Cell c) => (1 + c.Specialization * (c.Role == CellRole.Movement ? 1.6f : -.4f)) * (1 - c.Frailty);
         public static float DivisionThreshold(in Cell c) => .85f + c.Specialization * (c.Role == CellRole.Reproduction ? -.12f + .22f * c.HungerSignal : .1f);
         public static float MaturityAge(in Cell c) => 5 * (1 + c.Specialization * (c.Role == CellRole.Reproduction ? -.35f : 2));
         public static float Cost(in Cell c, float temperature, float protection = 0)

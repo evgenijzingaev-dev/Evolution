@@ -42,7 +42,7 @@ namespace Evolution.Core
                         && d2 < nearestThreat) { threat = j; nearestThreat = d2; }
                     if (!Ecology.CanHunt(c, other)) continue;
                     float score = Ecology.Attack(c) / (other.Genes.Size * (1 + Ecology.Defense(other, colonies.Protection(j))))
-                        - .18f * (float)Math.Sqrt(d2);
+                        * (1 + other.Frailty) - .18f * (float)Math.Sqrt(d2);
                     if (score > preyScore) { prey = j; preyScore = score; }
                 }
                 if (threat >= 0) {
