@@ -40,8 +40,8 @@ namespace Evolution.Tests
         {
             var progress = new RegionProgress(); var settled = Settlers(20, 8, WorldRegion.Depths); var nobody = new Cell[0];
             for (int i = 0; i < 3; i++) progress.Survey(settled, 20, 120, 5, i);
-            progress.Survey(nobody, 0, 120, 5, 17); Assert.AreEqual(10, progress[WorldRegion.Depths].HeldSeconds);
-            for (int i = 0; i < 4; i++) progress.Survey(nobody, 0, 120, 5, 18); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
+            progress.Survey(nobody, 0, 120, 5, 17); Assert.AreEqual(12.5f, progress[WorldRegion.Depths].HeldSeconds);
+            for (int i = 0; i < 5; i++) progress.Survey(nobody, 0, 120, 5, 18); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
             for (int i = 0; i < 48; i++) progress.Survey(settled, 20, 120, 5, 100 + i);
             Assert.IsTrue(progress[WorldRegion.Depths].Open); Assert.AreEqual(147, progress[WorldRegion.Depths].OpenedTick);
             progress.Survey(nobody, 0, 120, 5, 200); Assert.IsTrue(progress[WorldRegion.Depths].Open);
