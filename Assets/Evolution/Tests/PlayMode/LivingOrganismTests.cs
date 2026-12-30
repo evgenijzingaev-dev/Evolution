@@ -74,7 +74,7 @@ namespace Evolution.Tests
             var world=World(); var before=world.GetCell(0); uint random=world.RandomState;
             var plane=Evolution.Runtime.MicroMeshes.Habitat();
             var cameraObject=new GameObject("Ocean validation camera",typeof(Camera));
-            var ocean=new Evolution.Runtime.OceanRenderer(12,32,plane,low,8);
+            var ocean=new Evolution.Runtime.OceanRenderer(12,32,plane,low,8,.05f);
             try {
                 ocean.Draw(world,cameraObject.GetComponent<Camera>(),0,new Vector3(4,0,4));
                 ocean.Draw(world,cameraObject.GetComponent<Camera>(),0,new Vector3(16,0,4));

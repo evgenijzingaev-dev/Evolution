@@ -32,10 +32,10 @@ namespace Evolution.Runtime
         readonly Vector3[] vents = new Vector3[64];
         int ventCount;
         readonly int grid;
-        readonly float nutrientCapacity;
-        public OceanRenderer(float world, int grid, Mesh plane, Mesh mote, float nutrientCapacity)
+        readonly float nutrientCapacity, step;
+        public OceanRenderer(float world, int grid, Mesh plane, Mesh mote, float nutrientCapacity, float step)
         {
-            this.world = world; this.grid = grid; this.nutrientCapacity = nutrientCapacity; this.plane = plane; this.mote = mote;
+            this.world = world; this.grid = grid; this.nutrientCapacity = nutrientCapacity; this.step = step; this.plane = plane; this.mote = mote;
             water = Create("MicroHabitat"); particles = Create("OceanParticles");
             shafts = Create("OceanLightShafts");
             lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume");
@@ -84,6 +84,15 @@ namespace Evolution.Runtime
             Shader.SetGlobalTexture("_Ecology", ecology); Shader.SetGlobalTexture("_Resources", resources);
             Shader.SetGlobalTexture("_Veil", veil); Shader.SetGlobalVector("_VeilClosed", veilClosed);
             Shader.SetGlobalFloat("_VeilWorld", world); Shader.SetGlobalFloat("_WorldSize", world); Shader.SetGlobalFloat("_OceanTime", time);
+            Shader.SetGlobalVector("_PlaceFirst", Place(simulation, 0)); Shader.SetGlobalVector("_PlaceSecond", Place(simulation, 1));
+        }
+        // Ice fields and hot springs are drawn by the water itself, so cells show them through their bodies too.
+        Vector4 Place(Simulation simulation, int i)
+        {
+            if (i >= simulation.Places.Count) return Vector4.zero;
+            var place = simulation.Places[i];
+            return new Vector4(place.X, place.Z, simulation.Places.Presence(i, simulation.Tick, step),
+                place.Kind == PlaceKind.HotSpring ? -NaturalPlaces.Radius : NaturalPlaces.Radius);
         }
         static Material Create(string shader) => new Material(Resources.Load<Shader>(shader)) { enableInstancing = true };
         public void Draw(Simulation simulation, Camera camera, float time, Vector3 focus)
@@ -234,6 +243,7 @@ namespace Evolution.Runtime
         {
             Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
             Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0); Shader.SetGlobalVector("_Day", Vector4.zero);
+            Shader.SetGlobalVector("_PlaceFirst", Vector4.zero); Shader.SetGlobalVector("_PlaceSecond", Vector4.zero);
             Object.Destroy(volumeLight); Object.Destroy(lightSheet);
         }
     }
