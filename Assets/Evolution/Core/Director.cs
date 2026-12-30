@@ -1,7 +1,7 @@
 using System;
 namespace Evolution.Core
 {
-    public enum ShotKind { NewSpecies, Region, Epidemic, Hunt, Birth, Colony, Illness, Elder, Giant }
+    public enum ShotKind { NewSpecies, Region, Epidemic, Hunt, Birth, Colony, Illness, Pair, Elder, Giant }
     public struct Shot
     {
         public ShotKind Kind;
@@ -70,6 +70,7 @@ namespace Evolution.Core
                     case ShotKind.Birth: worth = c.Generation > 0 && c.Age < 3 && c.ColonyId == 0 ? 3.1f - c.Age : 0; break;
                     case ShotKind.Colony: worth = c.ColonyId != 0 && c.BondParentId == 0 ? 1 : 0; break;
                     case ShotKind.Illness: worth = c.VirusId != 0 ? 1.1f - Math.Abs(c.Infection - .4f) : 0; break;
+                    case ShotKind.Pair: worth = Symbiosis.Hosts(c) ? c.Genes.Photosynthesis : 0; break;
                     case ShotKind.Elder: worth = c.Age; break;
                     case ShotKind.Giant: worth = c.Genes.Size; break;
                 }
