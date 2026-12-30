@@ -22,6 +22,16 @@ namespace Evolution.Tests
             foreach (var kind in new[] { ShotKind.NewSpecies, ShotKind.Epidemic, ShotKind.Hunt, ShotKind.Birth, ShotKind.Elder, ShotKind.Giant }) Assert.Contains(kind, new List<ShotKind>(kinds));
             CollectionAssert.AreEqual(WorldSave.Write(twin, 1), WorldSave.Write(world, 1), "Watching changes nothing.");
         }
+        [Test] public void TheStoryOfAWorldRunsInOrderAndIsShort()
+        {
+            var cfg = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, WorldSize = 120, GridSize = 96 }.WithScarceFood();
+            var world = new Simulation(cfg, 42, StarterPopulation.Create(cfg, 42)); Assert.LessOrEqual(Director.Story(world).Count, Director.Chapters);
+            for (int i = 0; i < 16000; i++) world.Step();
+            var story = Director.Story(world); long before = 0; bool region = false;
+            Assert.Greater(story.Count, 3); Assert.LessOrEqual(story.Count, Director.Chapters);
+            foreach (var e in story) { Assert.IsTrue(e.HasPlace); Assert.GreaterOrEqual(e.Tick, before); before = e.Tick; region |= e.Kind == EvolutionRecordKind.RegionOpened; }
+            Assert.IsTrue(region, "The opening of a region belongs to the story.");
+        }
         [Test] public void AnEmptyWorldHasNothingToShow()
         {
             Assert.IsFalse(new Director().TryNext(new Simulation(new SimulationConfig { InitialPopulation = 0 }, 1), out _));
