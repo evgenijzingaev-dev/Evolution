@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Evolution.Core;
 using Evolution.Presentation;
 using UnityEngine;
@@ -19,6 +20,8 @@ namespace Evolution.Runtime
         readonly float world;
         readonly Vector3[] motes = new Vector3[512];
         readonly Plankton plankton;
+        readonly List<Puff> puffs = new List<Puff>();
+        const int MaxPuffs = 64;
         float lastTime;
         long uploadedTick = -1;
         Simulation shown;
@@ -174,6 +177,31 @@ namespace Evolution.Runtime
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
             Graphics.DrawMeshInstanced(mote, 0, particles, matrices, Plankton.Count, properties, ShadowCastingMode.Off, false, 0, camera);
+        }
+        // Births, bites and deaths leave a short trace, so that events are seen where they happen.
+        public void DrawPuffs(List<WorldSound> events, Vector3 focus, double time)
+        {
+            foreach (var e in events) if (puffs.Count < MaxPuffs) puffs.Add(new Puff { Kind = e.Kind, X = e.X, Z = e.Z, Size = e.Size, Seed = e.CellId, Began = time });
+            int used = 0;
+            for (int n = puffs.Count - 1; n >= 0; n--) {
+                var puff = puffs[n]; float age = puff.Age(time);
+                if (age < 0 || age >= 1) { puffs[n] = puffs[puffs.Count - 1]; puffs.RemoveAt(puffs.Count - 1); continue; }
+                Color color = puff.Kind == PuffKind.Birth ? new Color(.72f, 1, .86f) : puff.Kind == PuffKind.Bite ? new Color(1, .52f, .26f) : new Color(.86f, .80f, .70f);
+                puff.Glow(age, out float width, out float strength); Spot(puff.X, puff.Z, .3f, width);
+                for (int i = 0; i < Puff.Crumbs; i++) {
+                    puff.Crumb(i, age, out float x, out float z, out width, out strength);
+                    if (strength > 0) Spot(x, z, .62f, width);
+                }
+                void Spot(float x, float z, float y, float size)
+                {
+                    matrices[used] = Matrix4x4.TRS(new Vector3(focus.x + Observation.PeriodicDelta(x - focus.x, world), y, focus.z + Observation.PeriodicDelta(z - focus.z, world)),
+                        Quaternion.identity, new Vector3(size, size * .5f, size));
+                    color.a = strength; colors[used++] = color;
+                }
+            }
+            if (used == 0) return;
+            properties.Clear(); properties.SetVectorArray("_InstanceColor", colors); properties.SetFloat("_Glow", 1);
+            Graphics.DrawMeshInstanced(mote, 0, particles, matrices, used, properties, ShadowCastingMode.Off, false);
         }
         public void DrawVents(Simulation simulation, Vector3 focus, float time)
         {
