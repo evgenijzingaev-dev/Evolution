@@ -61,8 +61,8 @@ namespace Evolution.Core
             for (int i = 1; i < states.Length; i++) {
                 ref RegionState s = ref states[i];
                 if (s.Open) continue;
-                // A bad spell sets the settlers back but does not erase what they have achieved.
-                s.HeldSeconds = Math.Max(0, s.HeldSeconds + (s.Settlers >= SettlersNeeded ? seconds : -seconds));
+                // A bad spell sets the settlers back, half as fast as a good one moves them on.
+                s.HeldSeconds = Math.Max(0, s.HeldSeconds + (s.Settlers >= SettlersNeeded ? seconds : -.5f * seconds));
                 if (s.HeldSeconds < HoldSeconds) continue;
                 s.Open = true; s.OpenedTick = tick; return (WorldRegion)i;
             }
