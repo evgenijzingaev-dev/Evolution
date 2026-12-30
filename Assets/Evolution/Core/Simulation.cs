@@ -28,7 +28,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .035f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = true;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .028f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = true;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }

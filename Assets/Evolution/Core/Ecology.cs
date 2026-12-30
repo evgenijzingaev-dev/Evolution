@@ -30,7 +30,7 @@ namespace Evolution.Core
         public static float PhotoRate(in Cell c, in OceanSample sample) =>
             PhotoRateAt(c, sample, Biology.Efficiency(c.Genes, sample.Temperature));
         internal static float PhotoRateAt(in Cell c, in OceanSample sample, float efficiency) =>
-            2.5f * c.Genes.Photosynthesis * sample.Light * efficiency
+            3.2f * c.Genes.Photosynthesis * sample.Light * efficiency
             * Multicellularity.Feeding(c) * (1 - .65f * c.Genes.Predation);
         // Nutrient chemical energy is consumed too. Sunlight is an explicit external input.
         public static float Photosynthesize(ref Cell c, ref float substrate, in OceanSample sample, float dt)
