@@ -46,7 +46,7 @@ namespace Evolution.Core
         public static float Attack(in Cell c) => c.Genes.Predation * c.Genes.Size * (1 + .22f * c.Genes.Speed);
         public static bool CanHunt(in Cell hunter, in Cell prey) => hunter.Id != prey.Id && !Observation.SameOrganism(hunter, prey)
             && !Kin(hunter, prey) && (hunter.PartnerId == 0 || hunter.PartnerId != prey.Id) && hunter.Genes.Predation > HuntingThreshold
-            && hunter.Energy > .5f && prey.Energy > 0 && !hunter.Consumed && !prey.Consumed
+            && hunter.Energy > .5f && prey.Energy > 0 && !hunter.Consumed && !prey.Consumed && !prey.Hidden
             && hunter.Genes.Size * (1 + hunter.Genes.Predation) >= prey.Genes.Size * .8f;
         // Bites have no random auto-win: size, speed, shell and developed collective defense matter.
         public static bool Bite(ref Cell hunter, ref Cell prey, float protection, float dt, out float remains)
