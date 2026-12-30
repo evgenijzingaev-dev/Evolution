@@ -312,7 +312,7 @@ namespace Evolution.Runtime
         }
         static readonly TextKey[] RoleKeys = { TextKey.GeneralistRole, TextKey.FeedingRole, TextKey.MovementRole, TextKey.DefenseRole, TextKey.ReproductionRole };
         static readonly TextKey[] MutationKeys = { TextKey.MutationSpeed, TextKey.MutationSize, TextKey.MutationUptake, TextKey.MutationTemperature, TextKey.MutationDiet, TextKey.MutationAdhesion, TextKey.MutationColonySize, TextKey.MutationBranching, TextKey.MutationDifferentiation, TextKey.MutationTransport, TextKey.MutationPattern, TextKey.MutationPhoto, TextKey.MutationPredation, TextKey.MutationMembrane, TextKey.MutationSense, TextKey.MutationThermalTolerance, TextKey.MutationToxinResistance, TextKey.MutationEfficiency };
-        static readonly TextKey[] EventKeys = { TextKey.EventNone, TextKey.EventCooling, TextKey.EventWarming, TextKey.EventShortage, TextKey.EventToxins, TextKey.EventCurrents, TextKey.EventResources, TextKey.EventBloom };
+        static readonly TextKey[] EventKeys = { TextKey.EventNone, TextKey.EventCooling, TextKey.EventWarming, TextKey.EventShortage, TextKey.EventToxins, TextKey.EventCurrents, TextKey.EventResources, TextKey.EventBloom, TextKey.EventStorm };
         static readonly TextKey[] StrategyKeys = { TextKey.StrategyGeneralist, TextKey.StrategyPhoto, TextKey.StrategyOrganic, TextKey.StrategyPredator, TextKey.StrategyArmor, TextKey.StrategySwift, TextKey.StrategyFrugal, TextKey.StrategyColony };
         static readonly TextKey[] ZoneKeys = { TextKey.ZoneLight, TextKey.ZoneDeep, TextKey.ZoneFood, TextKey.ZoneVent, TextKey.ZoneDanger };
         static readonly TextKey[] ActivityKeys = { TextKey.ActivityWander, TextKey.ActivityFeed, TextKey.ActivityHunt, TextKey.ActivityFlee };
