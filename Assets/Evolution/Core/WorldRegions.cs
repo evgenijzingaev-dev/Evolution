@@ -44,8 +44,8 @@ namespace Evolution.Core
     // A region opens when life has really taken root in it, never by a timer or a button.
     public sealed class RegionProgress
     {
-        public const int SettledGenerations = 8, SettlersNeeded = 20;
-        public const float HoldSeconds = 240;
+        public const int SettledGenerations = 6, SettlersNeeded = 12;
+        public const float HoldSeconds = 330;
         readonly RegionState[] states = new RegionState[RegionMap.Count];
         internal RegionProgress() => states[(int)WorldRegion.Shallows].Open = true;
         public RegionState this[WorldRegion region] => states[(int)region];
