@@ -25,7 +25,7 @@ namespace Evolution.Core
             float agility = (Math.Abs(c.SwimSpeed) + .15f) / radius;
             float off = AngleDelta(c.TargetHeading - c.Heading);
             // A ciliate that must turn round beats its cilia backwards first and swings its front over while backing away.
-            if (Math.Abs(off) > 1.7f && members == 1 && CellShape.FamilyOf(c.Genes) == MorphologyFamily.Ciliate) speed *= -.5f;
+            if (Math.Abs(off) > 1.4f && members == 1 && CellShape.FamilyOf(c.Genes) == MorphologyFamily.Ciliate) speed *= -.8f;
             // Halfway round either side is as good, so a turn that has begun goes on.
             if (Math.Abs(off) > 2.4f && off * c.AngularVelocity < 0) off = -off;
             float wanted = Math.Max(-agility, Math.Min(agility, off * 1.6f));

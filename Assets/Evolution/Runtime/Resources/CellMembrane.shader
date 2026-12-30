@@ -48,14 +48,14 @@ Shader "Evolution/CellMembrane"
             float2 side = across > .001 ? q / across : float2(1, 0);
             float equator = across * across / max(.000001, dot(p, p));
             float effort = .5 + .5 * drive, back = smoothstep(0, 1, .3 - q.x / .8);
-            q.y *= (1 - .18 * effort) * (1 - .30 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
-            q.x *= 1 + .30 * effort;
+            q.y *= (1 - .18 * effort - .12 * drive) * (1 - .30 * effort * back) * (1 + .05 * sin(pulse.x * .3 - q.x * 7));
+            q.x *= 1 + .30 * effort + .18 * drive;
             for (int i = 0; i < 4; i++) {
                 float index = float(i), t = frac(pulse.x * .1 / 6.2831853 + index * .25), grown = sin(3.1415927 * sqrt(t));
                 float flank = 1 - 2 * frac(index * .5) * 2, way = flank * (.12 + 2.1 * t);
                 float2 finger = float2(cos(way), sin(way));
                 float tip = max(0, (dot(side, finger) - .66) / .34), reach = tip * tip * (2.5 - 1.5 * tip) * equator;
-                q += finger * (reach * pulse.y * (.5 + drive) * grown * (1 + .6 * motion.y * flank));
+                q += finger * (reach * pulse.y * (.5 + drive) * (index * (3 - index) < .5 ? 1.3 : .6) * grown * (1 + .6 * motion.y * flank));
                 p.y *= 1 - .25 * reach * grown;
             }
             float late = motion.w * back;
@@ -298,12 +298,23 @@ Shader "Evolution/CellMembrane"
                 float grainFade = 1 - smoothstep(.35, 1, (shellFootprint.x + shellFootprint.y) * 13);
                 half granularity = lerp(.5, OceanNoise(inside.xz * 13 + inside.y * 7), grainFade);
                 half clouds = OceanNoise(inside.xz * 4.3 + 17);
+                float4 motion = UNITY_ACCESS_INSTANCED_PROP(Props, _Motion);
+                // What floats inside is slower than the skin: it falls back in a rush and to the outside of a turn.
+                float2 sway = float2(-.05 * motion.x, -.06 * motion.y);
+                if (family == 0) {
+                    // The plasm of an amoeba streams forward into its new pseudopods, and the nucleus trails behind.
+                    float2 ahead = float2(cos(motion.z), sin(motion.z));
+                    float2 flow = ahead * (.35 + .5 * motion.x);
+                    float stream = frac(pulse.x * .15915494);
+                    clouds = lerp(OceanNoise((inside.xz - flow * stream) * 4.3 + 17), OceanNoise((inside.xz - flow * frac(stream + .5)) * 4.3 + 43), abs(2 * stream - 1));
+                    sway = -.14 * motion.x * ahead;
+                }
                 half3 cytoplasm = albedo * (.62 + .20 * granularity + .24 * clouds);
                 half clarity = family == DiatomFamily ? .55h : .95h - .30h * anatomy.z;
                 albedo = lerp(albedo, cytoplasm, through * clarity);
                 float3 radii = UNITY_ACCESS_INSTANCED_PROP(Props, _Interior).xyz;
                 half3 empty = albedo;
-                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), direction, cavity, radii, anatomy, family, division, pulse.x, albedo);
+                if (family < BridgeFamily) albedo = Cytoplasm(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)) - float3(sway.x, 0, sway.y), direction, cavity, radii, anatomy, family, division, pulse.x, albedo);
                 if (family == DiatomFamily) {
                     // Silica striae, fine areolae and a continuous longitudinal raphe.
                     float ribPhase = cos(p.x * 92) * (.9 + .1 * cos(p.z * 18));

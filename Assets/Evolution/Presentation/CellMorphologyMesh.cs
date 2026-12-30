@@ -91,8 +91,8 @@ namespace Evolution.Presentation
             float across = (float)Math.Sqrt(u * u + v * v), su = across > .001f ? u / across : 1, sv = across > .001f ? v / across : 0;
             float equator = across * across / Math.Max(.000001f, across * across + p.Y * p.Y);
             float effort = .5f + .5f * drive, back = Smooth(.3f - u / .8f), y = p.Y;
-            v *= (1 - .18f * effort) * (1 - .30f * effort * back) * (1 + .05f * (float)Math.Sin(phase * .3f - u * 7));
-            u *= 1 + .30f * effort;
+            v *= (1 - .18f * effort - .12f * drive) * (1 - .30f * effort * back) * (1 + .05f * (float)Math.Sin(phase * .3f - u * 7));
+            u *= 1 + .30f * effort + .18f * drive;
             for (int i = 0; i < 4; i++) {
                 // The phase wraps after twenty turns, which is two whole rounds here.
                 float t = phase * .1f / (2 * (float)Math.PI) + i * .25f; t -= (float)Math.Floor(t);
@@ -100,7 +100,8 @@ namespace Evolution.Presentation
                 float cw = (float)Math.Cos(way), sw = (float)Math.Sin(way);
                 float grown = (float)Math.Sin(Math.PI * Math.Sqrt(t)), tip = Math.Max(0, (su * cw + sv * sw - .66f) / .34f);
                 float finger = tip * tip * (2.5f - 1.5f * tip) * equator; // A round tip on a broad foot.
-                float length = amplitude * (.5f + drive) * grown * (1 + .6f * turn * flank);
+                // One pseudopod wins over its neighbours and leads, now on one side, now on the other.
+                float length = amplitude * (.5f + drive) * (i % 3 == 0 ? 1.3f : .6f) * grown * (1 + .6f * turn * flank);
                 u += cw * length * finger; v += sw * length * finger; y *= 1 - .25f * finger * grown;
             }
             float late = rollAxis * back, cl = (float)Math.Cos(late), sl = (float)Math.Sin(late);
