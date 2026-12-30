@@ -348,6 +348,8 @@ namespace Evolution.Runtime
                 case EvolutionRecordKind.VirusSpread: return GameText.Format(TextKey.JournalVirusSpread, GameText.VirusName(e.Subject));
                 case EvolutionRecordKind.VirusGone: return GameText.Format(TextKey.JournalVirusGone, GameText.VirusName(e.Subject), GameText.Count(e.Value, TextKey.CellForms));
                 case EvolutionRecordKind.PairsFormed: return GameText.Format(TextKey.JournalPairs, SpeciesName(e.Subject), SpeciesName(e.Value));
+                case EvolutionRecordKind.PlaceAppeared: return GameText.Get(e.Subject == (int)PlaceKind.Ice ? TextKey.JournalIce : TextKey.JournalSpring);
+                case EvolutionRecordKind.PlaceGone: return GameText.Get(e.Subject == (int)PlaceKind.Ice ? TextKey.JournalIceGone : TextKey.JournalSpringGone);
                 case EvolutionRecordKind.Predation: return GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed));
                 default: return string.Empty;
             }
