@@ -57,6 +57,54 @@ float Bokeh(float2 p) {
     float size = .10 + .26 * h.x * h.y, reach = length(frac(p) - .4 - .2 * h);
     return (1 - smoothstep(size * .75, size, reach)) * (.55 + .45 * smoothstep(0, size, reach)) * step(.45, h.x);
 }
+// Up to two natural places: centre, how far it has grown (0 for none), and its radius, negative for a hot spring.
+float4 _PlaceFirst;
+float4 _PlaceSecond;
+// Floating plates of ice. X: how close the crack between two plates is, Y: the shade of this plate.
+float2 IcePlates(float2 p) {
+    float2 tile = floor(p), inside = frac(p);
+    float nearest = 8, second = 8, shade = 0;
+    for (float y = -1; y <= 1; y++) for (float x = -1; x <= 1; x++) {
+        float2 cell = float2(x, y), h = frac(sin(float2(dot(tile + cell, float2(127.1,311.7)), dot(tile + cell, float2(269.5,183.3)))) * 43758.5453);
+        float2 away = cell + .15 + .7 * h - inside;
+        float reach = length(away);
+        if (reach < nearest) { second = nearest; nearest = reach; shade = h.x; }
+        else second = min(second, reach);
+    }
+    return float2(1 - smoothstep(.01, .10, second - nearest), shade);
+}
+// Bubbles of a hot spring come up towards the eye: each grows, drifts and fades at its own moment.
+float Bubbles(float2 p, float time) {
+    float2 tile = floor(p), h = frac(sin(float2(dot(tile, float2(127.1,311.7)), dot(tile, float2(269.5,183.3)))) * 43758.5453);
+    float life = frac(time * (.10 + .10 * h.y) + h.x * 7), size = .05 + .17 * life * (.4 + .6 * h.y);
+    float reach = length(frac(p) - .3 - .4 * h - .08 * float2(sin(time * .9 + h.x * 40), cos(time * .7 + h.y * 40)));
+    return (1 - smoothstep(size * .8, size, reach)) * (.25 + .75 * smoothstep(size * .3, size * .9, reach)) * sin(life * 3.1416);
+}
+half3 NaturalPlace(half3 water, float2 living, float4 place) {
+    float2 d = living - place.xy;
+    d -= _WorldSize * floor(d / _WorldSize + .5);
+    float reach = length(d) / max(1, abs(place.w));
+    if (place.z <= 0 || reach > 1.15) return water;
+    // The torn edge spreads from the middle as the place grows and draws back as it goes.
+    float ragged = reach + (OceanNoise(living * .45) - .5) * .30;
+    float cover = (1 - smoothstep(.55, 1, ragged / (.25 + .75 * place.z))) * saturate(place.z * 3);
+    half dim = 1 - .55 * _Day.x;
+    if (place.w > 0) {
+        float2 bent = living + .5 * float2(OceanNoise(living * 1.3), OceanNoise(living * 1.3 + 31));
+        float2 plate = IcePlates(bent * .34);
+        half frost = OceanNoise(living * 2.6) * .5 + OceanNoise(living * 6.1) * .5;
+        half3 ice = lerp(half3(.16,.43,.58), half3(.34,.62,.74), plate.y * .6 + frost * .4) + plate.x * half3(.30,.30,.26);
+        return lerp(water, ice * dim, cover * (.45 + .30 * plate.y + .15 * plate.x));
+    }
+    // Hot water wells up in slow billows that spread from the middle: two copies widen in turn, so none ever jumps.
+    float first = frac(_OceanTime * .06), second = frac(_OceanTime * .06 + .5);
+    float swell = lerp(OceanNoise(d * (.62 - .34 * first) + place.xy), OceanNoise(d * (.62 - .34 * second) + place.yx + 9), abs(first * 2 - 1));
+    half heat = cover * smoothstep(.10, .95, swell * .75 + (1 - reach) * .5);
+    water = lerp(water, half3(.66,.10,.36) * dim, heat * .52);
+    water += heat * heat * heat * half3(.26,.12,.01) * dim;
+    float rise = Bubbles(living * .55, _OceanTime) + .7 * Bubbles(living * 1.1 + 5.3, _OceanTime * 1.3);
+    return water + rise * cover * half3(.36,.30,.26) * dim;
+}
 // Clear lagoon water. The bed point carries the pattern, the living point carries the ecology.
 half3 LagoonWater(float2 bed, float2 living) {
     half3 zone = SAMPLE_TEXTURE2D_LOD(_Ecology, sampler_Ecology, living / _WorldSize, 0).rgb;
@@ -73,6 +121,7 @@ half3 LagoonWater(float2 bed, float2 living) {
     water += Caustics(bed * .13, _OceanTime) * (1 - .82 * _Day.x) * lerp(half3(1,1,1), half3(3.4,.62,.62), _Day.y) * (.2 + .8 * sun) * focus * half3(.10,.42,.44);
     water += (Bokeh(bed * .16 + _OceanTime * .004) + .6 * Bokeh(bed * .29 + 7.3 - _OceanTime * .003)) * focus * (.3 + .7 * sun) * half3(.020,.070,.075);
     water += food * pool * half3(.01,.06,.04);
-    return lerp(water, half3(.36,.10,.34), zone.g * .4);
+    water = lerp(water, half3(.36,.10,.34), zone.g * .4);
+    return NaturalPlace(NaturalPlace(water, living, _PlaceFirst), living, _PlaceSecond);
 }
 #endif

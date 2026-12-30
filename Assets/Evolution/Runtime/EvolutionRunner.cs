@@ -149,7 +149,7 @@ namespace Evolution.Runtime
             visualTime = limitedUntil = 0;
             organismRenderer?.Dispose();
             organismRenderer = new OrganismRenderer(mesh, cellsMaterial, membraneMaterial, activeSettings.Capacity);
-            ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity);
+            ocean?.Dispose(); ocean = new OceanRenderer(activeSettings.WorldSize, activeSettings.GridSize, habitat, mesh, activeSettings.NutrientCapacity, activeSettings.StepSeconds);
             selectedId = 0; rig.Initialize(view, activeSettings.WorldSize);
             if (StartFromSpecies && !DirectControl && simulation.Count > 0) {
                 var first = simulation.GetCell(0);
