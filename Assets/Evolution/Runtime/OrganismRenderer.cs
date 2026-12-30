@@ -66,6 +66,14 @@ namespace Evolution.Runtime
         readonly List<Remains> remains = new List<Remains>();
         readonly Dictionary<int, int> hunters = new Dictionary<int, int>();
 
+        // What has just happened on the screen, for the ear. OceanAudio takes the list and empties it.
+        public readonly List<WorldSound> Sounds = new List<WorldSound>();
+        const int MaxSounds = 24;
+        void Heard(WorldSoundKind kind, in Cell c)
+        {
+            if (Sounds.Count < MaxSounds && Visible(c)) Sounds.Add(new WorldSound { Kind = kind, X = c.X, Z = c.Z, Size = c.Genes.Size, CellId = c.Id });
+        }
+
         public OrganismRenderer(Mesh detailMesh, Material body, Material membrane, int capacity)
         {
             this.detailMesh = detailMesh;
@@ -251,13 +259,18 @@ namespace Evolution.Runtime
                     angle = CellMotion.AngleDelta(Mathf.Atan2(dz, dx) - c.Heading);
                 }
                 a.Observe(c, time, angle);
+                if (c.AttackLastStep > 0 && a.AttackAt == time) Heard(WorldSoundKind.Bite, c);
                 if (!existed && c.ParentId > 0) {
+                    Heard(WorldSoundKind.Birth, c);
                     a.Divide(time);
                     if (animations.TryGetValue(c.ParentId, out var parent)) parent.Divide(time);
                 }
             }
             expired.Clear(); foreach (int id in animations.Keys) if (!byId.ContainsKey(id)) expired.Add(id);
-            foreach (int id in expired) { LeaveRemains(id, time); animations.Remove(id); positions.Remove(id); headings.Remove(id); }
+            foreach (int id in expired) {
+                if (!hunters.ContainsKey(id) && previousTick.TryGetValue(id, out var gone)) Heard(WorldSoundKind.Death, gone);
+                LeaveRemains(id, time); animations.Remove(id); positions.Remove(id); headings.Remove(id);
+            }
         }
         void LeaveRemains(int id, double time)
         {
