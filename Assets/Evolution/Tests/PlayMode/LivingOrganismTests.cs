@@ -65,7 +65,7 @@ namespace Evolution.Tests
         [Test]
         public void AtmosphereShadersLoadAndOceanCannotModifyPausedBiology()
         {
-            foreach (string name in new[] { "MicroHabitat", "OceanLightShafts", "OceanLightVolume", "OceanParticles" }) {
+            foreach (string name in new[] { "MicroHabitat", "OceanLightShafts", "OceanLightVolume", "OceanParticles", "OceanSkeletons" }) {
                 var shader=Resources.Load<Shader>(name); Assert.IsNotNull(shader,name); Assert.IsTrue(shader.isSupported,name);
 #if UNITY_EDITOR
                 Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader),name);

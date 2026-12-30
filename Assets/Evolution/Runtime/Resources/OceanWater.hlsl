@@ -39,10 +39,25 @@ half3 OceanFog(half3 color, float3 positionWS) {
     half mist = 1 - exp(-distanceInWater * .0035);
     return RegionVeil(lerp(color, half3(.02,.24,.42) * (1 - .55 * _Day.x), min(.45,mist)), positionWS);
 }
-// R: light, G: toxins, B: the organic floor.
+// R: light, G: toxins, B: the organic floor, A: the current along X. The other map keeps the current along Z in A.
 TEXTURE2D(_Ecology); SAMPLER(sampler_Ecology);
 TEXTURE2D(_Resources); SAMPLER(sampler_Resources);
 float _WorldSize;
+// Fast water draws out into pale threads that run along the current. Slow water shows nothing.
+float Streaks(float2 p) {
+    float2 flow = (float2(SAMPLE_TEXTURE2D_LOD(_Ecology, sampler_Ecology, p / _WorldSize, 0).a,
+        SAMPLE_TEXTURE2D_LOD(_Resources, sampler_Resources, p / _WorldSize, 0).a) - .5) * 2.4;
+    float speed = length(flow), strength = smoothstep(.30, .85, speed);
+    if (strength <= 0) return 0;
+    // Two copies of the pattern ride the current in turn. Each is smeared along it.
+    float2 along = flow / speed * .38;
+    float first = frac(_OceanTime * .7), second = frac(first + .5), a = 0, b = 0;
+    for (float k = -4; k <= 4; k++) {
+        a += OceanNoise((p - flow * (first - .5) * 1.4286 + along * k) * 2.3);
+        b += OceanNoise((p - flow * (second - .5) * 1.4286 + along * k) * 2.3 + 37);
+    }
+    return strength * smoothstep(.50, .76, lerp(a, b, abs(first * 2 - 1)) / 9);
+}
 // Broad soft bands where the moving surface gathers sunlight.
 float Caustics(float2 p, float time) {
     float2 bent = p + 1.1 * float2(OceanNoise(p * .7 + time * .12), OceanNoise(p * .7 + 17 - time * .10));

@@ -13,7 +13,7 @@ namespace Evolution.Presentation
         readonly int tiles;
         readonly int[] tileX = new int[Count], tileZ = new int[Count];
         readonly float[] homeX = new float[Count], homeZ = new float[Count], offX = new float[Count], offZ = new float[Count], speedX = new float[Count], speedZ = new float[Count];
-        float middleX, middleZ;
+        float middleX, middleZ, driftX, driftZ; // Everything but the drift is counted in the water that carries the grains.
         // Distance from the middle of the patch to its edge. Grains must have faded out before it.
         public float Reach => (Half - 1) * spacing;
         public Plankton(float world)
@@ -21,16 +21,18 @@ namespace Evolution.Presentation
             this.world = world; tiles = Math.Max(Side, (int)Math.Round(world / .9f)); spacing = world / tiles;
             for (int i = 0; i < Count; i++) tileX[i] = int.MinValue;
         }
-        public float X(int i) => homeX[i] + offX[i];
-        public float Z(int i) => homeZ[i] + offZ[i];
+        public float X(int i) => homeX[i] + offX[i] + driftX;
+        public float Z(int i) => homeZ[i] + offZ[i] + driftZ;
         public static float Chance(int i, int salt)
         {
             uint h = unchecked((uint)i * 2654435761u ^ (uint)salt * 40503u); h ^= h >> 15; h = unchecked(h * 2246822519u); h ^= h >> 13;
             return (h & 0xffff) / 65536f;
         }
         // Keeps the patch around the focus. A grain that leaves at one side comes back at rest at the other.
-        public void Follow(float focusX, float focusZ, float seconds)
+        // The drift is how far the current has carried the water so far.
+        public void Follow(float focusX, float focusZ, float seconds, float carriedX = 0, float carriedZ = 0)
         {
+            driftX = carriedX; driftZ = carriedZ; focusX -= driftX; focusZ -= driftZ;
             middleX = focusX; middleZ = focusZ;
             int left = (int)Math.Floor(focusX / spacing) - Half, near = (int)Math.Floor(focusZ / spacing) - Half;
             float drag = (float)Math.Exp(-1.8f * seconds), rest = (float)Math.Exp(-.4f * seconds);
@@ -49,7 +51,7 @@ namespace Evolution.Presentation
         public void Stir(float x, float z, float velocityX, float velocityZ, float radius, float seconds)
         {
             if (seconds <= 0) return;
-            float reach = radius * 2.2f;
+            float reach = radius * 2.2f; x -= driftX; z -= driftZ;
             // The copy of the body nearest to the patch, which may lie across the edge of the world.
             float centreX = middleX + Observation.PeriodicDelta(x - middleX, world), centreZ = middleZ + Observation.PeriodicDelta(z - middleZ, world);
             float pull = Math.Min(1, 7 * seconds), speed = (float)Math.Sqrt(velocityX * velocityX + velocityZ * velocityZ);
@@ -58,7 +60,7 @@ namespace Evolution.Presentation
             for (int cz = tz - span; cz <= tz + span; cz++) for (int cx = tx - span; cx <= tx + span; cx++) {
                 int i = Wrap(cz, Side) * Side + Wrap(cx, Side);
                 if (tileX[i] != cx || tileZ[i] != cz) continue;
-                float dx = X(i) - centreX, dz = Z(i) - centreZ, away = (float)Math.Sqrt(dx * dx + dz * dz);
+                float dx = homeX[i] + offX[i] - centreX, dz = homeZ[i] + offZ[i] - centreZ, away = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (away >= reach) continue;
                 float near = 1 - away / reach, force = near * near * (3 - 2 * near), push = speed * .9f * near / Math.Max(.05f, away);
                 speedX[i] += (velocityX * .8f + dx * push - speedX[i]) * force * pull;

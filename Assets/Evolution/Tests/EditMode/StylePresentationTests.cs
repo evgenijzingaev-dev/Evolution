@@ -40,9 +40,9 @@ namespace Evolution.Tests
         }
         const int Night = 3; // After the three regions, before the two natural places.
         [Test]
-        public void AmbienceLoopsWithoutDiscontinuityOrClippingAndHasStereoWidth([Values(0, 1, 2, Night, Night + 1, Night + 2)] int loop)
+        public void AmbienceLoopsWithoutDiscontinuityOrClippingAndHasStereoWidth([Values(0, 1, 2, Night, Night + 1, Night + 2, Night + 3)] int loop)
         {
-            float Wave(double time, int channel) => loop > Night ? OceanSound.Place(time, channel, (PlaceKind)(loop - Night - 1)) : loop == Night ? OceanSound.Night(time, channel) : OceanSound.Ambience(time, channel, (WorldRegion)loop);
+            float Wave(double time, int channel) => loop == Night + 3 ? OceanSound.Storm(time, channel) : loop > Night ? OceanSound.Place(time, channel, (PlaceKind)(loop - Night - 1)) : loop == Night ? OceanSound.Night(time, channel) : OceanSound.Ambience(time, channel, (WorldRegion)loop);
             bool stereo=false;
             for(int channel=0;channel<2;channel++) {
                 Assert.That(Wave(0,channel),Is.EqualTo(Wave(OceanSound.LoopSeconds,channel)).Within(.000001));
