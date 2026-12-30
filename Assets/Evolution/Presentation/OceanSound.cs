@@ -41,6 +41,22 @@ namespace Evolution.Presentation
             }
             return (float)sum;
         }
+        // Laid over every region after sunset: a warm still tone and a few glassy chimes, far apart.
+        public static float Night(double time, int channel)
+        {
+            double phase = 2 * Math.PI * time, side = channel == 0 ? 0 : .9, slow = phase / LoopSeconds;
+            double sum = (.016 * Math.Sin(phase * 98 + side) + .009 * Math.Sin(phase * 147 - side)) * (.6 + .3 * Math.Sin(slow + side));
+            for (int i = 0; i < Chimes.Length; i++) {
+                double at = time - LoopSeconds * (i + .3 * Scatter(i + 200)) / Chimes.Length, length = 1.35;
+                if (at <= 0 || at >= length) continue;
+                double rise = Math.Min(1, at / .06), fall = 1 - at / length, tone = 2 * Math.PI * Chimes[i] * at;
+                double pan = channel == 0 ? Scatter(i + 240) : 1 - Scatter(i + 240);
+                sum += rise * rise * (3 - 2 * rise) * fall * fall * Math.Exp(-1.8 * at) * (Math.Sin(tone) + .25 * Math.Sin(2 * tone)) * (.010 + .018 * pan);
+            }
+            return (float)sum;
+        }
+        // One pentatonic scale, so that no two chimes ever clash.
+        static readonly double[] Chimes = { 587.33, 440, 659.25, 392, 523.25, 783.99 };
         static double Scatter(int i) { double x = Math.Sin(i * 12.9898 + 4.1) * 43758.5453; return x - Math.Floor(x); }
         public static float Interaction(double time, double duration, double frequency, double sweep)
         {

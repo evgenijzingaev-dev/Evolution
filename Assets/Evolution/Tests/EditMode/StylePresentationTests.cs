@@ -38,23 +38,31 @@ namespace Evolution.Tests
             Assert.AreEqual(first,MembranePose.From(state,3,100).Breath);
             Assert.That(Math.Abs(first),Is.LessThanOrEqualTo(.0141));
         }
+        const int Night = 3; // After the three regions.
         [Test]
-        public void AmbienceLoopsWithoutDiscontinuityOrClippingAndHasStereoWidth([Values(WorldRegion.Shallows, WorldRegion.Depths, WorldRegion.OrganicFloor)] WorldRegion region)
+        public void AmbienceLoopsWithoutDiscontinuityOrClippingAndHasStereoWidth([Values(0, 1, 2, Night)] int loop)
         {
+            float Wave(double time, int channel) => loop == Night ? OceanSound.Night(time, channel) : OceanSound.Ambience(time, channel, (WorldRegion)loop);
             bool stereo=false;
             for(int channel=0;channel<2;channel++) {
-                Assert.That(OceanSound.Ambience(0,channel,region),Is.EqualTo(OceanSound.Ambience(OceanSound.LoopSeconds,channel,region)).Within(.000001));
+                Assert.That(Wave(0,channel),Is.EqualTo(Wave(OceanSound.LoopSeconds,channel)).Within(.000001));
                 double step=1.0/24000;
-                double derivativeStart=(OceanSound.Ambience(step,channel,region)-OceanSound.Ambience(0,channel,region))/step;
-                double derivativeEnd=(OceanSound.Ambience(OceanSound.LoopSeconds+step,channel,region)-OceanSound.Ambience(OceanSound.LoopSeconds,channel,region))/step;
+                double derivativeStart=(Wave(step,channel)-Wave(0,channel))/step;
+                double derivativeEnd=(Wave(OceanSound.LoopSeconds+step,channel)-Wave(OceanSound.LoopSeconds,channel))/step;
                 Assert.That(derivativeStart,Is.EqualTo(derivativeEnd).Within(.01));
                 for(int sample=0;sample<24000;sample++) {
-                    double t=sample*.0005; float wave=OceanSound.Ambience(t,channel,region);
+                    double t=sample*.0005; float wave=Wave(t,channel);
                     Assert.IsFalse(float.IsNaN(wave)); Assert.That(Math.Abs(wave),Is.LessThan(.08));
-                    stereo |= Math.Abs(OceanSound.Ambience(t,0,region)-OceanSound.Ambience(t,1,region))>.005;
+                    stereo |= Math.Abs(Wave(t,0)-Wave(t,1))>.005;
                 }
             }
             Assert.IsTrue(stereo);
+        }
+        [Test]
+        public void TheNightIsDeepestAtMidnightAndAbsentByDay()
+        {
+            Assert.That(VisualMotion.Night(.25f), Is.Zero); Assert.That(VisualMotion.Night(.5f), Is.Zero.Within(.0001f));
+            Assert.That(VisualMotion.Night(.75f), Is.EqualTo(1).Within(.0001f)); Assert.That(VisualMotion.Night(.6f), Is.InRange(.2f, .9f));
         }
         [Test]
         public void InteractionSoundsStartAndEndAtSilenceWithBoundedPeaks()
