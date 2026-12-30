@@ -38,7 +38,7 @@ namespace Evolution.Core
         }
         public static float Susceptibility(in Cell c, in Genome key) =>
             Math.Max(0, 1 - SpeciesTree.Distance(c.Genes, key) / Match) * (1 - .5f * c.Genes.Membrane);
-        public static bool CanCatch(in Cell c, int strain) => c.VirusId == 0 && c.ImmuneTo != strain;
+        public static bool CanCatch(in Cell c, int strain) => c.VirusId == 0 && !c.Spore && c.ImmuneTo != strain;
         internal void Infect(ref Cell c, int strain)
         {
             c.VirusId = strain; c.Infection = 0; int i = IndexOf(strain); var v = strains[i]; v.Infections++; strains[i] = v;
