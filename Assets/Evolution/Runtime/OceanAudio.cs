@@ -5,8 +5,7 @@ using Evolution.Presentation;
 using UnityEngine;
 namespace Evolution.Runtime
 {
-    internal enum WorldSoundKind { Birth, Bite, Death }
-    internal struct WorldSound { public WorldSoundKind Kind; public float X, Z, Size; public int CellId; }
+    internal struct WorldSound { public PuffKind Kind; public float X, Z, Size; public int CellId; }
     // Original synthesized atmosphere. No downloaded assets, external libraries, or biology random calls.
     internal sealed class OceanAudio : IDisposable
     {
@@ -110,8 +109,8 @@ namespace Evolution.Runtime
             nextVoice = now + VoiceGap; voice = (voice + 1) % voices.Length;
             source.panStereo = Mathf.Clamp((place.x - .5f) * 1.5f, -.8f, .8f);
             source.pitch = Mathf.Clamp(1.25f / Mathf.Sqrt(Mathf.Max(.2f, sound.Size)), .6f, 1.7f) * (.94f + sound.CellId % 7 * .02f);
-            source.clip = sound.Kind == WorldSoundKind.Birth ? birth : sound.Kind == WorldSoundKind.Bite ? nibble : death;
-            source.volume = Mathf.Clamp01(volume) * (sound.Kind == WorldSoundKind.Death ? .17f : .22f) / (1 + rig.Distance * .09f);
+            source.clip = sound.Kind == PuffKind.Birth ? birth : sound.Kind == PuffKind.Bite ? nibble : death;
+            source.volume = Mathf.Clamp01(volume) * (sound.Kind == PuffKind.Death ? .17f : .22f) / (1 + rig.Distance * .09f);
             source.Play();
         }
         public void Dispose()

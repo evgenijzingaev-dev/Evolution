@@ -289,6 +289,7 @@ namespace Evolution.Runtime
                     clock.Blend, rig.Distance, rig.RenderedFocus, true);
                 ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
                 if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
+                ocean.DrawPuffs(organismRenderer.Sounds, rig.RenderedFocus, visualTime);
                 sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, true, view, rig, organismRenderer.Sounds, NeighbourVoices);
                 return;
             }
@@ -299,6 +300,7 @@ namespace Evolution.Runtime
             DrawRings();
             ocean.Draw(simulation, view, (float)visualTime, rig.RenderedFocus);
             if (LivingOcean) ocean.DrawVents(simulation, rig.RenderedFocus, (float)visualTime);
+            ocean.DrawPuffs(organismRenderer.Sounds, rig.RenderedFocus, visualTime);
             sound.Tick(simulation, selectedId, SoundVolume, MusicVolume, paused, view, rig, organismRenderer.Sounds, NeighbourVoices);
         }
         void OnDestroy()
