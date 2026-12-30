@@ -42,8 +42,9 @@ namespace Evolution.Tests
             for (int i = 0; i < 3; i++) progress.Survey(settled, 20, 120, 5, i);
             progress.Survey(nobody, 0, 120, 5, 17); Assert.AreEqual(12.5f, progress[WorldRegion.Depths].HeldSeconds);
             for (int i = 0; i < 5; i++) progress.Survey(nobody, 0, 120, 5, 18); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
-            for (int i = 0; i < 48; i++) progress.Survey(settled, 20, 120, 5, 100 + i);
-            Assert.IsTrue(progress[WorldRegion.Depths].Open); Assert.AreEqual(147, progress[WorldRegion.Depths].OpenedTick);
+            const int rounds = (int)(RegionProgress.HoldSeconds / 5);
+            for (int i = 0; i < rounds; i++) progress.Survey(settled, 20, 120, 5, 100 + i);
+            Assert.IsTrue(progress[WorldRegion.Depths].Open); Assert.AreEqual(99 + rounds, progress[WorldRegion.Depths].OpenedTick);
             progress.Survey(nobody, 0, 120, 5, 200); Assert.IsTrue(progress[WorldRegion.Depths].Open);
         }
         [Test] public void RainFeedsOnlyTheFloorAndIsCounted()
