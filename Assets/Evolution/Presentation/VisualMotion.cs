@@ -7,6 +7,12 @@ namespace Evolution.Presentation
     {
         public static float Heading(float previous,float target,double seconds,double rate = 16) =>
             previous+CellMotion.AngleDelta(target-previous)*(float)(1-Math.Exp(-rate*Math.Max(0,seconds)));
+        // How deep the night is, from the time of day where noon is a quarter: zero by day, one at midnight.
+        public static float Night(float dayTime)
+        {
+            float below = Math.Max(0, -(float)Math.Sin(2 * Math.PI * dayTime));
+            return below * below * (3 - 2 * below);
+        }
         // The front of an amoeba takes a new way at once, and its rear follows within about a second.
         public static float Lag(float lag, float turned, double seconds)
         {
