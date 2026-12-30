@@ -122,7 +122,7 @@ namespace Evolution.Core
                 reserves[r] += cells[i].Energy; capacities[r] += Biology.Capacity(cells[i].Genes);
                 int limit = Multicellularity.SizeLimit(cells[i].Genes, cfg.MaxColonyCells);
                 limits[r] = size[r] == 0 ? limit : Math.Min(limits[r], limit);
-                size[r]++; motors[r] += Ecology.Mobility(cells[i].Genes) * Multicellularity.Motor(cells[i]);
+                size[r]++; motors[r] += cells[i].Spore ? 0 : Ecology.Mobility(cells[i].Genes) * Multicellularity.Motor(cells[i]);
                 if (cells[i].Role == CellRole.Defense) defense[r] += cells[i].Specialization;
             }
             ColonyCount = ColonialCells = 0; LargestColony = 0;
@@ -186,7 +186,7 @@ namespace Evolution.Core
             for (int i = 0; i < count; i++) { bodyX[i] = cells[i].X; bodyZ[i] = cells[i].Z; }
             grid.Build(bodyX, bodyZ, count);
             for (int i = 0; i < count; i++) {
-                if (size[root[i]] != 1 || cells[i].Genes.Adhesion < .35f || cells[i].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
+                if (size[root[i]] != 1 || cells[i].Spore || cells[i].Genes.Adhesion < .35f || cells[i].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
                 float x = bodyX[i], z = bodyZ[i], reach = TouchReach(cells[i].Genes);
                 bool attached = false; int examined = 0;
                 var near = grid.Around(x, z, reach);
@@ -196,7 +196,7 @@ namespace Evolution.Core
                         if (a * a + b * b > reach * reach) continue;
                         int j = grid.Items[slot];
                         examined++;
-                        if (cells[j].Id >= cells[i].Id || !HasSocket(cells[j], j) || cells[j].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
+                        if (cells[j].Id >= cells[i].Id || cells[j].Spore || !HasSocket(cells[j], j) || cells[j].Age + cfg.StepSeconds >= cfg.MaxAge) continue;
                         if (!Multicellularity.Compatible(cells[i].Genes, cells[j].Genes) || !Touching(cells, i, j, cfg.WorldSize)) continue;
                         if (rng.Next() < Math.Min(cells[i].Genes.Adhesion, cells[j].Genes.Adhesion) * cfg.StepSeconds * 2
                             && Attach(ref cells[j], ref cells[i], j, cfg) == DivisionBlock.None) {
