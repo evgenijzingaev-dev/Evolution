@@ -363,7 +363,13 @@ namespace Evolution.Runtime
         }
         void DrawCardTop(Cell c)
         {
-            if (simulation.Species.TryFind(c.SpeciesId, out var species)) GUILayout.Label(GameText.SpeciesName((int)species.Kind, species.Mark, species.Ordinal), titleStyle);
+            if (simulation.Species.TryFind(c.SpeciesId, out var species)) {
+                GUILayout.BeginHorizontal();
+                GUI.DrawTexture(GUILayoutUtility.GetRect(45, 24, GUILayout.Width(45), GUILayout.Height(24)), Badge(species.Id));
+                GUILayout.Space(8);
+                GUILayout.Label(GameText.SpeciesName((int)species.Kind, species.Mark, species.Ordinal), titleStyle);
+                GUILayout.EndHorizontal();
+            }
             else GUILayout.Label(GameText.LineageName(c.LineageId, unchecked((uint)Seed)), titleStyle);
             GUILayout.Label(GameText.Format(TextKey.CardIdentity, c.Id, c.Generation), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.LifeLine, GameText.Get(LifeKeys[(int)LifeReadout.Source(c)]),
