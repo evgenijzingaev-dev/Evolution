@@ -346,6 +346,8 @@ Shader "Evolution/CellMembrane"
                 // Blue and indigo pigments are dark, so a paler rim lifts them off the deep water.
                 half deep = 1 - smoothstep(.52h,.72h,dot(tint, half3(.30,.59,.11)));
                 color += deep * half3(.55,.80,1) * (.05 + .30 * halo);
+                // At night the living glow softly by themselves, so nobody is lost in the dark.
+                color += _Day.x * tint * (.07 + .10 * through + .30 * halo);
                 // Nucleus, plastids and granules float inside as the most solid part of the cell.
                 half contents = saturate(dot(abs(albedo - empty), half3(1,1,1)) * (family == DiatomFamily ? 1.1h : 1.5h));
                 half3 pigment = lerp(tint, saturate(albedo * 1.5), .45h);
@@ -354,7 +356,7 @@ Shader "Evolution/CellMembrane"
                 half3 sun = normalize(half3(.35,.80,-.45));
                 half gloss = saturate(dot(n, normalize(eye + sun)));
                 color += tint * saturate(dot(n, sun)) * .07 + pow(gloss, 70) * .34 + pow(gloss, 10) * .05;
-                color += Caustics(input.positionWS.xz * .45, _OceanTime) * saturate(n.y) * .10 * (tint + .3);
+                color += Caustics(input.positionWS.xz * .45, _OceanTime) * (1 - .82 * _Day.x) * saturate(n.y) * .10 * (tint + .3);
                 if (family == BridgeFamily) color += tint * .10;
                 return half4(OceanFog(color, input.positionWS), 1);
             }

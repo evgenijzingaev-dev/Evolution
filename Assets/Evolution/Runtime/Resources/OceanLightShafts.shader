@@ -28,7 +28,7 @@ Shader "Evolution/OceanLightShafts"
                 float fine = pow(saturate(sin(p.x*.83+p.y*.19-drift*.6)),24);
                 float veil = OceanNoise(p*.09+drift);
                 float fade = exp(-length(i.world-GetCameraPositionWS())*.018);
-                return half4(.34,.72,.88,(broad+fine*.25)*veil*light*fade*.045);
+                return half4(.34,.72,.88,(broad+fine*.25)*veil*light*fade*.045*(1-.85*_Day.x));
             }
             ENDHLSL
         }

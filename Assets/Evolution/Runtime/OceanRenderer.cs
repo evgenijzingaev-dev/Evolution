@@ -73,6 +73,8 @@ namespace Evolution.Runtime
             // An opened region clears over several seconds. A loaded or new world shows its state at once.
             veilClosed = shown != simulation ? target : Vector2.MoveTowards(veilClosed, target, Time.unscaledDeltaTime / 6);
             shown = simulation;
+            float sun = Mathf.Sin(2 * Mathf.PI * simulation.DayTime), low = 1 - Mathf.Abs(sun);
+            Shader.SetGlobalVector("_Day", new Vector4(Mathf.SmoothStep(0, 1, -sun), .8f * low * low * low, 0, 0));
             Shader.SetGlobalTexture("_Ecology", ecology); Shader.SetGlobalTexture("_Resources", resources);
             Shader.SetGlobalTexture("_Veil", veil); Shader.SetGlobalVector("_VeilClosed", veilClosed);
             Shader.SetGlobalFloat("_VeilWorld", world); Shader.SetGlobalFloat("_WorldSize", world); Shader.SetGlobalFloat("_OceanTime", time);
@@ -80,6 +82,8 @@ namespace Evolution.Runtime
         static Material Create(string shader) => new Material(Resources.Load<Shader>(shader)) { enableInstancing = true };
         public void Draw(Simulation simulation, Camera camera, float time, Vector3 focus)
         {
+            // The map of light keeps the shape of the sea; the time of day is laid over it smoothly in the shaders.
+            float day = simulation.Daylight;
             if (uploadedTick < 0 || simulation.Tick >= uploadedTick + 4) {
                 float capacity = nutrientCapacity;
                 bool regions = HasRegions(simulation);
@@ -88,7 +92,7 @@ namespace Evolution.Runtime
                         (i / grid + .5f) * world / grid);
                     pixels[i] = new Color(simulation.GetNutrient(i) / capacity,
                         1 - Mathf.Exp(-simulation.GetOrganicEnergy(i) / 8), Mathf.Clamp01(sample.Temperature / 50), 1);
-                    ecologyPixels[i] = new Color(Mathf.Clamp01(sample.Light), Mathf.Clamp01(sample.Toxicity),
+                    ecologyPixels[i] = new Color(Mathf.Clamp01(sample.Light / day), Mathf.Clamp01(sample.Toxicity),
                         regions ? RegionMap.Floor((i % grid + .5f) * world / grid, (i / grid + .5f) * world / grid, world) : 0, 1);
                 }
                 ecology.SetPixels(ecologyPixels); ecology.Apply(false);
@@ -176,7 +180,7 @@ namespace Evolution.Runtime
         public void Dispose()
         {
             Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
-            Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0);
+            Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0); Shader.SetGlobalVector("_Day", Vector4.zero);
             Object.Destroy(volumeLight); Object.Destroy(lightSheet);
         }
     }
