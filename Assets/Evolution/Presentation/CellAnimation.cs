@@ -8,7 +8,7 @@ namespace Evolution.Presentation
     // Read-only projection of biology. No Simulation reference, random draws, or gameplay writes.
     public struct AnimationTargets
     {
-        public float Drive, Turn, Frequency, Activity, Compliance, Stress, Defense, Repair, Light, Growth, Acceleration, Readiness;
+        public float Drive, Turn, Frequency, Activity, Compliance, Stress, Defense, Repair, Light, Growth, Acceleration, Readiness, Rest;
         public SwimmingStyle Style;
         public bool Flagellum, Cilia;
         public static AnimationTargets From(Cell c, OceanSample water, float previousSpeed, float tickSeconds)
@@ -17,15 +17,15 @@ namespace Evolution.Presentation
             float reserve = Clamp(c.Energy / Biology.Capacity(g));
             float thermal = Clamp(Math.Abs(water.Temperature - g.PreferredTemperature) / 25) * (1 - .65f * g.ThermalTolerance);
             float stress = Clamp(thermal + water.Toxicity * (1 - g.ToxinResistance) + (1 - c.Integrity) * .5f);
-            float activity = (.12f + .88f * Clamp(reserve / .3f)) * (1 - .65f * stress);
+            float activity = (.12f + .88f * Clamp(reserve / .3f)) * (1 - .65f * stress) * (c.Spore ? .1f : 1);
             // These are the existing stage E phenotype thresholds, not new genes.
             bool flagellum = g.Speed > .8f, cilia = g.Uptake > 1.05f;
             return new AnimationTargets {
                 Flagellum = flagellum, Cilia = cilia,
                 Style = g.Membrane > .7f ? SwimmingStyle.Armored : flagellum ? SwimmingStyle.Flagellar : cilia ? SwimmingStyle.Ciliary : SwimmingStyle.Amoeboid,
-                Drive = Clamp(Math.Abs(c.SwimSpeed) / Math.Max(.1f, Ecology.Mobility(g))),
+                Rest = c.Spore ? 1 : 0, Drive = c.Spore ? 0 : Clamp(Math.Abs(c.SwimSpeed) / Math.Max(.1f, Ecology.Mobility(g))),
                 // The organs answer to the wish to turn, so they start before the body does.
-                Turn = (float)Math.Tanh(CellMotion.AngleDelta(c.TargetHeading - c.Heading) * .8f + c.AngularVelocity * .35f + (water.CurrentZ * (float)Math.Cos(c.Heading) - water.CurrentX * (float)Math.Sin(c.Heading)) * .2f),
+                Turn = c.Spore ? 0 : (float)Math.Tanh(CellMotion.AngleDelta(c.TargetHeading - c.Heading) * .8f + c.AngularVelocity * .35f + (water.CurrentZ * (float)Math.Cos(c.Heading) - water.CurrentX * (float)Math.Sin(c.Heading)) * .2f),
                 Acceleration = Math.Max(-1, Math.Min(1, (c.SwimSpeed - previousSpeed) / Math.Max(.001f, tickSeconds))),
                 Activity = activity, Stress = stress,
                 Frequency = (.45f + 2.4f * Clamp(Math.Abs(c.SwimSpeed))) / (float)Math.Sqrt(g.Size) * activity,
@@ -48,6 +48,8 @@ namespace Evolution.Presentation
         // How far the rear of a crawling body still points along the old way.
         public float Lag, Course;
         public float Drive, Turn, Activity, Compliance, Stress, Defense, Repair, Light, Growth, Acceleration, Readiness;
+        // A sleeper draws together into a spore: 0 awake, 1 closed. It takes about two seconds either way.
+        public float Rest;
         public double Phase { get; private set; }
         public double IdentityPhase { get; }
         public float Frequency { get; private set; }
@@ -64,7 +66,7 @@ namespace Evolution.Presentation
             Target = initial; IdentityPhase = Phase = (id * 2.399963229728653) % (Math.PI * 2);
             Drive = initial.Drive; Turn = initial.Turn; Activity = initial.Activity; Compliance = initial.Compliance;
             Stress = initial.Stress; Defense = initial.Defense; Repair = initial.Repair; Light = initial.Light;
-            Growth = initial.Growth; Readiness = initial.Readiness; Frequency = initial.Frequency; Acceleration = initial.Acceleration;
+            Rest = initial.Rest; Growth = initial.Growth; Readiness = initial.Readiness; Frequency = initial.Frequency; Acceleration = initial.Acceleration;
         }
         public void Observe(Cell c, double time, float contactAngle)
         {
@@ -84,6 +86,7 @@ namespace Evolution.Presentation
             // Integral of the exponential frequency transition: independent of render frame rate.
             Phase += 2 * Math.PI * (Target.Frequency * seconds + (Frequency - Target.Frequency) * blend / 6);
             Frequency = Mix(Frequency, Target.Frequency, blend);
+            Rest = Mix(Rest, Target.Rest, (float)(1 - Math.Exp(-1.5 * seconds)));
             Drive = Mix(Drive, Target.Drive, blend); Turn = Mix(Turn, Target.Turn, blend);
             Activity = Mix(Activity, Target.Activity, blend); Compliance = Mix(Compliance, Target.Compliance, blend);
             Stress = Mix(Stress, Target.Stress, blend); Defense = Mix(Defense, Target.Defense, blend);
