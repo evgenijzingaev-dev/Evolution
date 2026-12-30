@@ -51,6 +51,7 @@ namespace Evolution.Runtime
             treeOpen = false;
             hint = 0; yield return Photograph(folder, "ui-09-hint");
             StartCinema(); yield return new WaitForSecondsRealtime(4); yield return Photograph(folder, "ui-10-cinema"); StopCinema();
+            memoryOpen = true; yield return Photograph(folder, "ui-11-memory"); memoryOpen = false;
             Debug.Log("EVOLUTION_INTERFACE_TOUR_FINISHED errors=" + soakErrors);
             Application.Quit(soakErrors == 0 ? 0 : 1);
         }

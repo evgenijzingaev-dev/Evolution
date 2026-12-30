@@ -17,7 +17,7 @@ namespace Evolution.Runtime
         Vector3 cinemaPoint;
         void StartCinema()
         {
-            treeOpen = false; PutBrushAway(); ClearSelection();
+            treeOpen = memoryOpen = false; PutBrushAway(); ClearSelection();
             speedBefore = speed; SetSpeed(1); paused = false;
             cinemaOn = true; cinemaPoint = rig.FocusPoint; cinemaDistance = rig.Distance; shot = default; shotText = null; shotUntil = 0;
             director.Begin(simulation);
