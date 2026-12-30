@@ -447,6 +447,7 @@ namespace Evolution.Runtime
                     var seat = Seat(mesh.Geometry, shape, Deform(look, animation, time), rotation, scale, Periodic(Position(bondParent) - position));
                     DrawBond(cell, bondParent, position, seat, size, size * shape.Height, closeView, Color.Lerp(color, Tint(bondParent, mode), .5f));
                 }
+                if (closeView && Symbiosis.Hosts(cell) && byId.TryGetValue(cell.PartnerId, out var partner)) DrawExchange(cell, partner, position);
                 if (selected.Id > 0 && Observation.SameOrganism(selected, cell))
                     DrawSelection(mesh.Geometry, Deform(look, animation, time), position, rotation, scale, size);
             }
@@ -550,6 +551,23 @@ namespace Evolution.Runtime
         Vector3 Periodic(Vector3 delta)
         {
             delta.x = Observation.PeriodicDelta(delta.x,world); delta.z = Observation.PeriodicDelta(delta.z,world); return delta;
+        }
+        // Two cells that live as a pair pass food to each other: green grains go to the guest, amber ones come back.
+        void DrawExchange(in Cell host, in Cell guest, Vector3 position)
+        {
+            const int grains = 5;
+            Vector3 delta = Periodic(Position(guest) - position), side = Vector3.Cross(delta, Vector3.up) * .16f;
+            // A stretched pair exchanges less and the thread thins out before it breaks.
+            float near = 1 - Mathf.InverseLerp(Symbiosis.PartDistance * .7f, Symbiosis.PartDistance, delta.magnitude);
+            float size = .11f * Mathf.Min(host.Genes.Size, guest.Genes.Size) * near;
+            if (size <= 0) return;
+            for (int i = 0; i < grains * 2; i++) {
+                bool back = i >= grains;
+                float along = Mathf.Repeat((i % grains + visualTime * .7f) / grains + host.Id * .31f, 1), bow = Mathf.Sin(along * Mathf.PI);
+                // The two streams bow apart, so each reads on its own. Grains grow out of one body and melt into the other.
+                Add(position + delta * (back ? 1 - along : along) + side * (back ? -bow : bow), Quaternion.identity,
+                    Vector3.one * (size * bow), back ? new Color(1, .78f, .42f) : new Color(.62f, 1, .62f));
+            }
         }
         void Add(Vector3 position, Quaternion rotation, Vector3 scale, Color color, Vector4 pulse = default,
             Vector4 anatomy = default, Vector4 interior = default, Vector4 cavity = default, Vector4 shape = default, Vector4 motion = default)
