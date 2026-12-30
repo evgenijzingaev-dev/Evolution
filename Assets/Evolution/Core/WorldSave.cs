@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 7;
+        public const int FormatVersion = 8;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
         public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
         // Older formats are written only to test that they stay readable.
@@ -137,6 +137,7 @@ namespace Evolution.Core
             if (a.Version >= 5) { Viruses.Archive(a); a.Value(ref virusRandom.State); }
             if (a.Version >= 6) { Pairs = a.Value(Pairs); a.Value(ref pairsTold); }
             if (a.Version >= 7) Memory.Archive(a); else if (a.Loading) Memory.Begin(Tick);
+            if (a.Version >= 8) Favourite.Archive(a);
         }
         static int[] Ordered<T>(Dictionary<int, T> map)
         {
