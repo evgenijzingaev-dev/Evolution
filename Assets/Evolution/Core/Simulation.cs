@@ -5,7 +5,7 @@ namespace Evolution.Core
     public sealed class SimulationConfig
     {
         public bool OceanZones, Ecosystem, NaturalEvents,
-            Viruses, Symbiosis; // Only in ecosystem worlds.
+            Viruses, Symbiosis, Places; // Only in ecosystem worlds.
         public int Capacity = 4096, InitialPopulation = 160, GridSize = 32, MaxColonyCells = 16;
         public float WorldSize = 40, StepSeconds = .05f, InitialNutrients = 4,
             NutrientRegeneration = .12f, NutrientCapacity = 8, Temperature = 22,
@@ -28,7 +28,7 @@ namespace Evolution.Core
         public SimulationConfig WithScarceFood()
         {
             var copy = Copy();
-            copy.InitialNutrients = 1; copy.NutrientRegeneration = .028f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = copy.Symbiosis = true;
+            copy.InitialNutrients = 1; copy.NutrientRegeneration = .028f; copy.NutrientCapacity = 2; copy.OrganicRain = .12f; copy.DayLength = 240; copy.Viruses = copy.Symbiosis = copy.Places = true;
             copy.MutationProbability = .3f; copy.MutationStrength = .12f;
             return copy;
         }
@@ -107,6 +107,7 @@ namespace Evolution.Core
             var sample = OceanEnvironment.Sample(x, z, config.WorldSize, PhaseNow(), Temperature, config.OceanZones);
             if (config.OrganicRain > 0 && config.OceanZones) sample.Fertility *= RegionMap.Minerals(x, z, config.WorldSize);
             if (Interventions.Count > 0) Interventions.AddLight(ref sample, x, z, config.WorldSize);
+            if (Places.Count > 0) Places.Act(ref sample, x, z, config.WorldSize, Tick, config.StepSeconds);
             sample = ApplyEcology(sample, shade == null ? 1 : shade.At(x, z));
             if (Interventions.Count > 0) Interventions.AddCurrent(ref sample, x, z, config.WorldSize);
             return sample;
@@ -180,7 +181,7 @@ namespace Evolution.Core
             divisionRequest = null;
             PrepareActions();
             if (shade != null && Tick % LightShade.RefreshTicks == 0) shade.Build(cells, Count);
-            if (config.Ecosystem) UpdateNaturalEvents();
+            if (config.Ecosystem) { UpdateNaturalEvents(); UpdatePlaces(); }
             float eventFertility = EventFertility;
             for (int i = 0; i < nutrients.Length; i++) {
                 nutrients[i] = Math.Min(config.NutrientCapacity, nutrients[i] + NutrientRegeneration * (tileFertility[i] * eventFertility) * dt);
@@ -194,6 +195,7 @@ namespace Evolution.Core
                 float fallen = tileRain[i] * dt; organicEnergy[i] += fallen; OrganicRained += fallen;
             }
             if (Interventions.Count > 0) Interventions.Feed(nutrients, config.GridSize, config.WorldSize, config.NutrientCapacity, dt);
+            if (Places.Count > 0) Places.Feed(nutrients, config.GridSize, config.WorldSize, config.NutrientCapacity, NutrientRegeneration * eventFertility * dt, Tick, dt);
             if (config.Ecosystem && Tick % 4 == 0) DiffuseResources();
             colonies.Prepare(cells, Count, config);
             colonies.Contact(cells, Count, config, ref random);

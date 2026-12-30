@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Evolution.Core
 {
     public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom }
-    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed }
+    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed, PlaceAppeared, PlaceGone }
     public struct EvolutionRecord
     {
         public long Tick;
@@ -106,7 +106,7 @@ namespace Evolution.Core
         internal float CurrentScale => ActiveEvent == NaturalEvent.CurrentShift ? 1 - 2.5f * EventEnvelope : 1;
         void InitializeEcology(uint seed)
         {
-            climateRandom = new RandomSource(seed ^ 0xc2b2ae35u); virusRandom = new RandomSource(seed ^ 0x27d4eb2fu);
+            climateRandom = new RandomSource(seed ^ 0xc2b2ae35u); virusRandom = new RandomSource(seed ^ 0x27d4eb2fu); Places.Random = new RandomSource(seed ^ 0x165667b1u);
             nextEventTick = Math.Max(1, (long)(45 / config.StepSeconds));
             Census();
         }

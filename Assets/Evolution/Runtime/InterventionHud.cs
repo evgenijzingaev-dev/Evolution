@@ -12,6 +12,7 @@ namespace Evolution.Runtime
         const int RingDots = 64, ArrowDots = 16, MaxDotsPerDraw = 512;
         static readonly TextKey[] BrushKeys = { TextKey.BrushFood, TextKey.BrushLight, TextKey.BrushCurrent };
         static readonly Color[] BrushColors = { new Color(.3f, .95f, .55f, .9f), new Color(1, .92f, .45f, .9f), new Color(.35f, .75f, 1, .9f) };
+        static readonly Color[] PlaceColors = { new Color(.8f, .95f, 1, .8f), new Color(1, .55f, .25f, .8f) };
         static readonly Color RemoveColor = new Color(1, .4f, .35f, .9f);
         InterventionKind? brush;
         bool removing, placingCurrent;
@@ -71,6 +72,11 @@ namespace Evolution.Runtime
         void DrawRings()
         {
             ringDots = 0;
+            // Natural places grow and melt, and so do their rings.
+            for (int i = 0; i < simulation.Places.Count; i++) {
+                var place = simulation.Places[i]; float presence = simulation.Places.Presence(i, simulation.Tick, activeSettings.StepSeconds);
+                AddRing(rig.NearestImage(new Vector3(place.X, RingHeight, place.Z)), PlaceColors[(int)place.Kind] * presence, NaturalPlaces.Radius / Interventions.Radius);
+            }
             for (int i = 0; i < simulation.Interventions.Count; i++) {
                 var item = simulation.Interventions[i];
                 var center = rig.NearestImage(new Vector3(item.X, RingHeight, item.Z));
