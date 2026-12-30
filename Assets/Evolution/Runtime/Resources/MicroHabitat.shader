@@ -18,7 +18,9 @@ Shader "Evolution/MicroHabitat"
                 o.positionCS = TransformWorldToHClip(o.world); return o;
             }
             half4 Frag(Varyings i) : SV_Target {
-                half3 water = LagoonWater(i.world.xz, LivingPlane(i.world));
+                float2 living = LivingPlane(i.world);
+                half3 water = LagoonWater(i.world.xz, living);
+                water += Streaks(living) * half3(.09,.20,.23) * (1 - .55 * _Day.x);
                 return half4(OceanFog(water, i.world),1);
             }
             ENDHLSL

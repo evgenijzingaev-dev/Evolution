@@ -10,7 +10,7 @@ namespace Evolution.Runtime
     internal sealed class OceanRenderer
     {
         readonly Mesh plane, mote, lightSheet;
-        readonly Material water, particles, shafts, volumeLight;
+        readonly Material water, particles, shafts, volumeLight, skeletons;
         readonly Texture2D resources, ecology, veil;
         readonly Color[] pixels, ecologyPixels;
         readonly Matrix4x4[] matrices = new Matrix4x4[512];
@@ -23,6 +23,8 @@ namespace Evolution.Runtime
         readonly List<Puff> puffs = new List<Puff>();
         const int MaxPuffs = 64;
         float lastTime;
+        Vector2 drift; // How far the current at the camera has carried the small things that hang in the water.
+        const float FlowRange = 2.4f; // Currents are kept in the textures as a share of this, from -.5 to .5.
         long uploadedTick = -1;
         Simulation shown;
         Vector2 veilClosed;
@@ -38,7 +40,7 @@ namespace Evolution.Runtime
             this.world = world; this.grid = grid; this.nutrientCapacity = nutrientCapacity; this.step = step; this.plane = plane; this.mote = mote;
             water = Create("MicroHabitat"); particles = Create("OceanParticles");
             shafts = Create("OceanLightShafts");
-            lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume");
+            lightSheet=MicroMeshes.LightSheet(); volumeLight=Create("OceanLightVolume"); skeletons = Create("OceanSkeletons");
             resources = new Texture2D(grid, grid, TextureFormat.RGBA32, false, true) {
                 name = "Living ocean resources", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat
             };
@@ -106,9 +108,9 @@ namespace Evolution.Runtime
                     var sample = simulation.EnvironmentAt((i % grid + .5f) * world / grid,
                         (i / grid + .5f) * world / grid);
                     pixels[i] = new Color(simulation.GetNutrient(i) / capacity,
-                        1 - Mathf.Exp(-simulation.GetOrganicEnergy(i) / 8), Mathf.Clamp01(sample.Temperature / 50), 1);
+                        1 - Mathf.Exp(-simulation.GetOrganicEnergy(i) / 8), Mathf.Clamp01(sample.Temperature / 50), Mathf.Clamp01(sample.CurrentZ / FlowRange + .5f));
                     ecologyPixels[i] = new Color(Mathf.Clamp01(sample.Light / day), Mathf.Clamp01(sample.Toxicity),
-                        regions ? RegionMap.Floor((i % grid + .5f) * world / grid, (i / grid + .5f) * world / grid, world) : 0, 1);
+                        regions ? RegionMap.Floor((i % grid + .5f) * world / grid, (i / grid + .5f) * world / grid, world) : 0, Mathf.Clamp01(sample.CurrentX / FlowRange + .5f));
                 }
                 ecology.SetPixels(ecologyPixels); ecology.Apply(false);
                 resources.SetPixels(pixels); resources.Apply(false); uploadedTick = simulation.Tick;
@@ -132,6 +134,9 @@ namespace Evolution.Runtime
             }
             properties.Clear(); properties.SetVectorArray("_InstanceColor",lightColors);
             Graphics.DrawMeshInstanced(lightSheet,0,volumeLight,matrices,24,properties,ShadowCastingMode.Off,false,0,camera);
+            var stream = simulation.EnvironmentAt(Mathf.Repeat(focus.x, world), Mathf.Repeat(focus.z, world));
+            drift += new Vector2(stream.CurrentX, stream.CurrentZ) * Mathf.Clamp(time - lastTime, 0, 1);
+            DrawSkeletons(simulation, camera, focus);
             DrawPlankton(simulation, camera, time, focus);
             // A deterministic visual field: never consumes the simulation's random source.
             for (int i = 0; i < matrices.Length; i++) {
@@ -154,8 +159,8 @@ namespace Evolution.Runtime
             // Inert marine snow is distinct from green/amber resource particles. No biological energy.
             for (int i = 0; i < 192; i++) {
                 float depth = -9 + Mathf.Repeat(i * 1.713f - time * .035f, 17);
-                float x = Mathf.Repeat(i * 9.731f + time * .017f, world);
-                float z = Mathf.Repeat(i * 13.173f + time * .011f, world);
+                float x = Mathf.Repeat(i * 9.731f + time * .017f + drift.x, world);
+                float z = Mathf.Repeat(i * 13.173f + time * .011f + drift.y, world);
                 var point = new Vector3(focus.x + Observation.PeriodicDelta(x-focus.x,world), depth,
                     focus.z + Observation.PeriodicDelta(z-focus.z,world));
                 float size = .018f + i % 5 * .009f;
@@ -166,13 +171,28 @@ namespace Evolution.Runtime
             properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
             Graphics.DrawMeshInstanced(mote,0,particles,matrices,192,properties,ShadowCastingMode.Off,false,0,camera);
         }
+        // Shells of dead colonies stand just under the living cells and grow thin and pale as they crumble.
+        void DrawSkeletons(Simulation simulation, Camera camera, Vector3 focus)
+        {
+            int count = simulation.Skeletons.Count;
+            if (count == 0) return;
+            for (int i = 0; i < count; i++) {
+                var shell = simulation.Skeletons[i];
+                float width = Mathf.Clamp(1.1f + .4f * shell.Size, 1.2f, 1.8f) * 2;
+                matrices[i] = Matrix4x4.TRS(new Vector3(focus.x + Observation.PeriodicDelta(shell.X - focus.x, world), -.9f, focus.z + Observation.PeriodicDelta(shell.Z - focus.z, world)),
+                    Quaternion.Euler(0, -shell.Heading * Mathf.Rad2Deg, 0), new Vector3(width, width * .5f, width));
+                colors[i] = new Vector4(simulation.Skeletons.Left(i, simulation.Tick, step), Mathf.Repeat(shell.From * .037f + shell.X, 1), 0, 0);
+            }
+            properties.Clear(); properties.SetVectorArray("_InstanceColor", colors);
+            Graphics.DrawMeshInstanced(mote, 0, skeletons, matrices, count, properties, ShadowCastingMode.Off, false, 0, camera);
+        }
         // Close to the cells the water is full of tiny grains that every swimmer stirs. From afar they fade out.
         void DrawPlankton(Simulation simulation, Camera camera, float time, Vector3 focus)
         {
             float shown = 1 - Mathf.SmoothStep(0, 1, (Vector3.Distance(camera.transform.position, focus) - 9) / 6);
             if (shown <= 0) return;
             float seconds = Mathf.Clamp(time - lastTime, 0, .1f), reach = plankton.Reach;
-            plankton.Follow(focus.x, focus.z, seconds);
+            plankton.Follow(focus.x, focus.z, seconds, drift.x, drift.y);
             for (int i = 0; i < simulation.Count; i++) {
                 var c = simulation.GetCell(i);
                 if (Mathf.Abs(Observation.PeriodicDelta(c.X - focus.x, world)) > reach || Mathf.Abs(Observation.PeriodicDelta(c.Z - focus.z, world)) > reach) continue;
@@ -244,7 +264,7 @@ namespace Evolution.Runtime
             Object.Destroy(water); Object.Destroy(particles); Object.Destroy(shafts); Object.Destroy(resources); Object.Destroy(ecology);
             Object.Destroy(veil); Shader.SetGlobalFloat("_VeilWorld", 0); Shader.SetGlobalVector("_Day", Vector4.zero);
             Shader.SetGlobalVector("_PlaceFirst", Vector4.zero); Shader.SetGlobalVector("_PlaceSecond", Vector4.zero);
-            Object.Destroy(volumeLight); Object.Destroy(lightSheet);
+            Object.Destroy(volumeLight); Object.Destroy(lightSheet); Object.Destroy(skeletons);
         }
     }
 }

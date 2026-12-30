@@ -86,6 +86,18 @@ namespace Evolution.Presentation
             }
             return (float)sum;
         }
+        // A deep roar that swells and sinks: many close low tones that never line up.
+        public static float Storm(double time, int channel)
+        {
+            double phase = 2 * Math.PI * time, slow = phase / LoopSeconds, sum = 0;
+            const int Tones = 26;
+            for (int i = 0; i < Tones; i++) {
+                double tone = Math.Round((34 + 6.5 * i + 5 * Scatter(i + 700)) * LoopSeconds) / LoopSeconds, turn = 2 * Math.PI * Scatter(i + 740 + 40 * channel);
+                double gust = .55 + .45 * Math.Sin((1 + i % 4) * slow + 2 * Math.PI * Scatter(i + 820));
+                sum += gust * Math.Sin(phase * tone + turn) / (1 + .05 * i);
+            }
+            return (float)(.0075 * sum);
+        }
         // One pentatonic scale, so that no two chimes ever clash.
         static readonly double[] Chimes = { 587.33, 440, 659.25, 392, 523.25, 783.99 };
         static double Scatter(int i) { double x = Math.Sin(i * 12.9898 + 4.1) * 43758.5453; return x - Math.Floor(x); }
