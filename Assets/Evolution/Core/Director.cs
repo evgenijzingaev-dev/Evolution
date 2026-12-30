@@ -1,7 +1,8 @@
 using System;
+using System.Collections.Generic;
 namespace Evolution.Core
 {
-    public enum ShotKind { NewSpecies, Region, Epidemic, Hunt, Birth, Colony, Illness, Pair, Elder, Giant }
+    public enum ShotKind { NewSpecies, Region, Epidemic, Place, Sleep, Hunt, Birth, Colony, Illness, Pair, Elder, Giant }
     public struct Shot
     {
         public ShotKind Kind;
@@ -16,6 +17,16 @@ namespace Evolution.Core
         int lastCell;
         // Forgets the past: only events after this moment are news.
         public void Begin(Simulation world) { toldTick = world.Tick; last = ShotKind.Giant; lastCell = 0; }
+        public const int Chapters = 12;
+        // The turning points of a world in the order they happened. New ways of life give way first when there are too many.
+        public static List<EvolutionRecord> Story(Simulation world)
+        {
+            var story = new List<EvolutionRecord>();
+            foreach (var e in world.Journal.Milestones) if (e.HasPlace) story.Add(e);
+            for (int i = story.Count - 1; i >= 0 && story.Count > Chapters; i--) if (story[i].Kind == EvolutionRecordKind.StrategyAppeared) story.RemoveAt(i);
+            if (story.Count > Chapters) story.RemoveRange(Chapters, story.Count - Chapters);
+            return story;
+        }
         public bool TryNext(Simulation world, out Shot shot)
         {
             shot = default;
@@ -42,6 +53,8 @@ namespace Evolution.Core
                     case EvolutionRecordKind.SpeciesAppeared: id = Nearest(world, e, c => c.SpeciesId == e.Subject); shot.Kind = ShotKind.NewSpecies; shot.Subject = e.Subject; break;
                     case EvolutionRecordKind.RegionOpened: id = Nearest(world, e, c => c.LineageId == e.Subject); shot.Kind = ShotKind.Region; shot.Subject = e.Value; break;
                     case EvolutionRecordKind.VirusSpread: id = Nearest(world, e, c => c.VirusId == e.Subject); shot.Kind = ShotKind.Epidemic; shot.Subject = e.Subject; break;
+                    case EvolutionRecordKind.PlaceAppeared: id = Nearest(world, e, c => true); shot.Kind = ShotKind.Place; shot.Subject = e.Subject; break;
+                    case EvolutionRecordKind.SporesFormed: id = Nearest(world, e, c => c.Spore); shot.Kind = ShotKind.Sleep; shot.Subject = e.Value; break;
                 }
                 if (id == 0) continue;
                 toldTick = e.Tick; shot.CellId = id; return true;

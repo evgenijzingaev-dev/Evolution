@@ -17,6 +17,7 @@ namespace Evolution.Runtime
             GUILayout.BeginHorizontal();
             GUILayout.Label(GameText.Get(TextKey.MemoryTitle), titleStyle);
             GUILayout.FlexibleSpace();
+            if (simulation.Count > 0 && simulation.Journal.Milestones.Count > 0 && GUILayout.Button(GameText.Get(TextKey.StoryStart), GUILayout.Width(280))) StartStory();
             if (GUILayout.Button(GameText.Get(TextKey.TreeClose), GUILayout.Width(110))) memoryOpen = false;
             GUILayout.EndHorizontal();
             GUILayout.Label(GameText.Format(TextKey.MemoryAge, Clock(simulation.Tick), simulation.Day), hintStyle);
