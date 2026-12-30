@@ -38,6 +38,16 @@ namespace Evolution.Core
         {
             int i = IndexOf(id); found = i < 0 ? default : species[i]; return i >= 0;
         }
+        // The species that has lived longest, whether or not it is still alive.
+        public bool TryFindLongest(long now, out Species longest)
+        {
+            longest = default; long best = -1;
+            foreach (var s in species) {
+                long lived = (s.Alive ? now : s.ExtinctTick) - s.AppearedTick;
+                if (lived > best) { best = lived; longest = s; }
+            }
+            return best >= 0;
+        }
         int IndexOf(int id)
         {
             // Sorted by Id, because new species are added to the end.

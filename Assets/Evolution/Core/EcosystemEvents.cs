@@ -26,18 +26,43 @@ namespace Evolution.Core
         internal void Archive(SaveArchive a)
         {
             Count = a.Length(Count, entries.Length); cursor = a.Length(cursor, entries.Length - 1);
-            for (int i = 0; i < Count; i++) {
-                ref EvolutionRecord r = ref entries[i];
-                a.Value(ref r.Tick); r.Kind = (EvolutionRecordKind)a.Value((int)r.Kind); a.Value(ref r.Subject); a.Value(ref r.Value);
-                a.Value(ref r.HasPlace); a.Value(ref r.X); a.Value(ref r.Z);
+            for (int i = 0; i < Count; i++) Record(a, ref entries[i]);
+            if (a.Version >= 7) {
+                int count = a.Length(milestones.Count, 32);
+                if (a.Loading) milestones.Clear();
+                for (int i = 0; i < count; i++) { var r = a.Loading ? default : milestones[i]; Record(a, ref r); if (a.Loading) milestones.Add(r); }
+            } else if (a.Loading) {
+                // An older world remembers what its chronicle still holds.
+                milestones.Clear();
+                for (int i = Count - 1; i >= 0; i--) Remember(GetRecent(i));
             }
+        }
+        static void Record(SaveArchive a, ref EvolutionRecord r)
+        {
+            a.Value(ref r.Tick); r.Kind = (EvolutionRecordKind)a.Value((int)r.Kind); a.Value(ref r.Subject); a.Value(ref r.Value);
+            a.Value(ref r.HasPlace); a.Value(ref r.X); a.Value(ref r.Z);
         }
         internal void Add(long tick, EvolutionRecordKind kind, int subject = 0, int value = 0) =>
             Add(new EvolutionRecord { Tick = tick, Kind = kind, Subject = subject, Value = value });
         internal void AddAt(float x, float z, long tick, EvolutionRecordKind kind, int subject = 0, int value = 0) =>
             Add(new EvolutionRecord { Tick = tick, Kind = kind, Subject = subject, Value = value, HasPlace = true, X = x, Z = z });
+        // What a world is remembered by: every way of life, every region, and the first of other kinds. Never overwritten.
+        readonly List<EvolutionRecord> milestones = new List<EvolutionRecord>();
+        public IReadOnlyList<EvolutionRecord> Milestones => milestones;
+        void Remember(in EvolutionRecord record)
+        {
+            switch (record.Kind) {
+                case EvolutionRecordKind.StrategyAppeared: case EvolutionRecordKind.RegionOpened: break;
+                case EvolutionRecordKind.SpeciesAppeared: case EvolutionRecordKind.VirusSpread: case EvolutionRecordKind.PairsFormed: case EvolutionRecordKind.Predation:
+                    foreach (var known in milestones) if (known.Kind == record.Kind) return;
+                    break;
+                default: return;
+            }
+            if (milestones.Count < 32) milestones.Add(record);
+        }
         void Add(in EvolutionRecord record)
         {
+            Remember(record);
             entries[cursor] = record;
             cursor = (cursor + 1) % entries.Length; Count = Math.Min(Count + 1, entries.Length);
         }
@@ -47,6 +72,7 @@ namespace Evolution.Core
         public RegionProgress Regions { get; } = new RegionProgress();
         public SpeciesTree Species { get; } = new SpeciesTree();
         public LifeHistory LifeHistory { get; } = new LifeHistory();
+        public WorldMemory Memory { get; } = new WorldMemory();
         public EvolutionJournal Journal { get; } = new EvolutionJournal();
         public NaturalEvent ActiveEvent { get; private set; }
         public float EventSecondsRemaining => Math.Max(0, (eventEndTick - Tick) * config.StepSeconds);
@@ -158,7 +184,7 @@ namespace Evolution.Core
             LifeHistory.Take(cells, Count);
             if (Tick == 0) Species.Begin(cells, Count, Tick); else Species.Survey(cells, Count, Tick, Journal);
             SurveyViruses();
-            SurveyRegions();
+            SurveyRegions(); Memory.Survey(this, cells, Count, config.StepSeconds);
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
             nextCensusTick = Tick + Math.Max(1, (long)(CensusSeconds / config.StepSeconds));

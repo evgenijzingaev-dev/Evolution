@@ -139,6 +139,11 @@ namespace Evolution.Runtime
                 GUI.matrix = oldMatrix; GUI.skin = oldSkin;
                 return;
             }
+            if (memoryOpen) {
+                DrawMemory();
+                GUI.matrix = oldMatrix; GUI.skin = oldSkin;
+                return;
+            }
             if (cinemaOn) {
                 DrawCinema();
                 GUI.matrix = oldMatrix; GUI.skin = oldSkin;
@@ -195,7 +200,12 @@ namespace Evolution.Runtime
                 if (GUILayout.Button(GameText.Get(showGoals ? TextKey.HideGoals : TextKey.ShowGoals))) showGoals = !showGoals;
                 if (showGoals) DrawJourney();
             }
-            if (ShowLifeChart && GUILayout.Button(GameText.Get(TextKey.TreeOpen))) { treeOpen = true; PutBrushAway(); }
+            if (ShowLifeChart) {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button(GameText.Get(TextKey.TreeOpen))) { treeOpen = true; PutBrushAway(); }
+                if (GUILayout.Button(GameText.Get(TextKey.MemoryOpen))) { memoryOpen = true; PutBrushAway(); }
+                GUILayout.EndHorizontal();
+            }
             if (ShowLifeChart && simulation.Count > 0 && GUILayout.Button(GameText.Get(TextKey.CinemaStart))) StartCinema();
             if (GUILayout.Button(GameText.Get(showJournal ? TextKey.HideJournal : TextKey.ShowJournal))) showJournal = !showJournal;
             if (showJournal) DrawJournal();
@@ -315,30 +325,31 @@ namespace Evolution.Runtime
             uint seed = unchecked((uint)Seed);
             for (int i = 0; i < Mathf.Min(12, simulation.Journal.Count); i++) {
                 var e = simulation.Journal.GetRecent(i);
-                switch (e.Kind) {
-                    case EvolutionRecordKind.Climate: DrawRecord(e, GameText.Format(TextKey.JournalClimate, GameText.Get(EventKeys[e.Subject]))); break;
-                    case EvolutionRecordKind.ClimateEnded: DrawRecord(e, GameText.Format(TextKey.JournalClimateEnded, GameText.Get(EventKeys[e.Subject]))); break;
-                    case EvolutionRecordKind.StrategyAppeared: DrawRecord(e, GameText.Format(TextKey.JournalStrategy, GameText.Get(StrategyKeys[e.Subject]))); break;
-                    case EvolutionRecordKind.Adaptation:
-                        for (int bit = 0; bit < MutationKeys.Length; bit++) if ((e.Value & (1 << bit)) != 0)
-                            DrawRecord(e, GameText.Format(TextKey.JournalAdaptation, GameText.LineageName(e.Subject, seed), GameText.Get(MutationKeys[bit])));
-                        break;
-                    case EvolutionRecordKind.LineageGrowth: DrawRecord(e, GameText.Format(TextKey.JournalGrowth, GameText.LineageName(e.Subject, seed), GameText.Count(e.Value, TextKey.CellGenitiveForms))); break;
-                    case EvolutionRecordKind.LineageExtinct: DrawRecord(e, GameText.Format(TextKey.JournalExtinct, GameText.LineageName(e.Subject, seed))); break;
-                    case EvolutionRecordKind.PopulationBoom: DrawRecord(e, GameText.Format(TextKey.JournalBoom, GameText.Count(e.Value, TextKey.CellForms))); break;
-                    case EvolutionRecordKind.PopulationDecline: DrawRecord(e, GameText.Format(TextKey.JournalDecline, GameText.Count(e.Value, TextKey.CellForms))); break;
-                    case EvolutionRecordKind.RegionOpened:
-                        DrawRecord(e, GameText.Format(TextKey.JournalRegion, GameText.Get(RegionKeys[e.Value]), GameText.LineageName(e.Subject, seed))); break;
-                    case EvolutionRecordKind.SpeciesAppeared: DrawRecord(e, GameText.Format(TextKey.JournalSpecies, SpeciesName(e.Subject), SpeciesName(e.Value))); break;
-                    case EvolutionRecordKind.SpeciesExtinct:
-                        DrawRecord(e, GameText.Format(TextKey.JournalSpeciesExtinct, SpeciesName(e.Subject), GameText.Count(e.Value, TextKey.CellForms))); break;
-                    case EvolutionRecordKind.VirusSpread: DrawRecord(e, GameText.Format(TextKey.JournalVirusSpread, GameText.VirusName(e.Subject))); break;
-                    case EvolutionRecordKind.VirusGone:
-                        DrawRecord(e, GameText.Format(TextKey.JournalVirusGone, GameText.VirusName(e.Subject), GameText.Count(e.Value, TextKey.CellForms))); break;
-                    case EvolutionRecordKind.PairsFormed: DrawRecord(e, GameText.Format(TextKey.JournalPairs, SpeciesName(e.Subject), SpeciesName(e.Value))); break;
-                    case EvolutionRecordKind.Predation:
-                        DrawRecord(e, GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed))); break;
-                }
+                if (e.Kind != EvolutionRecordKind.Adaptation) { DrawRecord(e, RecordText(e)); continue; }
+                for (int bit = 0; bit < MutationKeys.Length; bit++) if ((e.Value & (1 << bit)) != 0)
+                    DrawRecord(e, GameText.Format(TextKey.JournalAdaptation, GameText.LineageName(e.Subject, seed), GameText.Get(MutationKeys[bit])));
+            }
+        }
+        // Everything but adaptations, which take a line for each trait.
+        string RecordText(in EvolutionRecord e)
+        {
+            uint seed = unchecked((uint)Seed);
+            switch (e.Kind) {
+                case EvolutionRecordKind.Climate: return GameText.Format(TextKey.JournalClimate, GameText.Get(EventKeys[e.Subject]));
+                case EvolutionRecordKind.ClimateEnded: return GameText.Format(TextKey.JournalClimateEnded, GameText.Get(EventKeys[e.Subject]));
+                case EvolutionRecordKind.StrategyAppeared: return GameText.Format(TextKey.JournalStrategy, GameText.Get(StrategyKeys[e.Subject]));
+                case EvolutionRecordKind.LineageGrowth: return GameText.Format(TextKey.JournalGrowth, GameText.LineageName(e.Subject, seed), GameText.Count(e.Value, TextKey.CellGenitiveForms));
+                case EvolutionRecordKind.LineageExtinct: return GameText.Format(TextKey.JournalExtinct, GameText.LineageName(e.Subject, seed));
+                case EvolutionRecordKind.PopulationBoom: return GameText.Format(TextKey.JournalBoom, GameText.Count(e.Value, TextKey.CellForms));
+                case EvolutionRecordKind.PopulationDecline: return GameText.Format(TextKey.JournalDecline, GameText.Count(e.Value, TextKey.CellForms));
+                case EvolutionRecordKind.RegionOpened: return GameText.Format(TextKey.JournalRegion, GameText.Get(RegionKeys[e.Value]), GameText.LineageName(e.Subject, seed));
+                case EvolutionRecordKind.SpeciesAppeared: return GameText.Format(TextKey.JournalSpecies, SpeciesName(e.Subject), SpeciesName(e.Value));
+                case EvolutionRecordKind.SpeciesExtinct: return GameText.Format(TextKey.JournalSpeciesExtinct, SpeciesName(e.Subject), GameText.Count(e.Value, TextKey.CellForms));
+                case EvolutionRecordKind.VirusSpread: return GameText.Format(TextKey.JournalVirusSpread, GameText.VirusName(e.Subject));
+                case EvolutionRecordKind.VirusGone: return GameText.Format(TextKey.JournalVirusGone, GameText.VirusName(e.Subject), GameText.Count(e.Value, TextKey.CellForms));
+                case EvolutionRecordKind.PairsFormed: return GameText.Format(TextKey.JournalPairs, SpeciesName(e.Subject), SpeciesName(e.Value));
+                case EvolutionRecordKind.Predation: return GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed));
+                default: return string.Empty;
             }
         }
         string SpeciesName(int id) => simulation.Species.TryFind(id, out var s) ? GameText.SpeciesName((int)s.Kind, s.Mark, s.Ordinal) : GameText.Get(TextKey.SpeciesUnknown);
@@ -348,7 +359,7 @@ namespace Evolution.Runtime
             string time = $"{seconds / 60}:{seconds % 60:00}";
             if (!e.HasPlace) GUILayout.Label(GameText.Format(TextKey.JournalLine, time, text), hintStyle);
             else if (GUILayout.Button(GameText.Format(TextKey.JournalLine, time, text), recordStyle)) {
-                ObserveWorld();
+                memoryOpen = false; ObserveWorld();
                 rig.FocusOn(new Vector3(e.X, .54f, e.Z), false, 14);
             }
         }
