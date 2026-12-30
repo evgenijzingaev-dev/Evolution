@@ -6,7 +6,7 @@ namespace Evolution.Localization
     public enum TextKey
     {
         SpeciesKinds, SpeciesMarks, SpeciesFirst, SpeciesNamed, SpeciesNumbered, SpeciesUnknown, JournalSpecies, JournalSpeciesExtinct, SpeciesLiving,
-        CinemaStart, CinemaLine, CinemaLeave, ShotNewSpecies, ShotRegion, ShotEpidemic, ShotHunt, ShotBirth, ShotColony, ShotIllness, ShotElder, ShotGiant,
+        CinemaStart, CinemaLine, CinemaLeave, ShotNewSpecies, ShotRegion, ShotEpidemic, ShotHunt, ShotBirth, ShotColony, ShotIllness, ShotElder, ShotGiant, ShotPair, PairsNow, JournalPairs, CardHost, CardGuest,
         VirusNames, VirusNamed, VirusNumbered, JournalVirusSpread, JournalVirusGone, VirusesNow, CardIll, CardImmune, ProblemIllness,
         DayLine, DayPhases, TreeOpen, TreeTitle, TreeHint, TreeClose, TreeEverybody, TreeOnlyLiving, TreePopulation,
         MenuOpen, MenuIntro, MenuSettings, MenuQuit, MenuBack, NewWorldConfirm, WindowMode, FullScreenMode,
@@ -78,6 +78,11 @@ namespace Evolution.Localization
                 [TextKey.ShotIllness] = "{0} болеет: {1}",
                 [TextKey.ShotElder] = "{0}, долгожитель этих вод: {1:F0} с",
                 [TextKey.ShotGiant] = "{0}, самая крупная клетка вокруг",
+                [TextKey.ShotPair] = "{0} кормит соседа светом, а тот помогает в ответ",
+                [TextKey.PairsNow] = "Живут парами и помогают друг другу: {0}",
+                [TextKey.JournalPairs] = "Союз: {0} и {1} живут рядом и помогают друг другу",
+                [TextKey.CardHost] = "В паре с клеткой № {0}: делится светом и сама получает больше",
+                [TextKey.CardGuest] = "В паре с клеткой № {0}: та кормит её светом",
                 [TextKey.VirusNames] = "Рябь Искра Иней Морок Ржа Вихрь Зыбь Тлен Шорох Пыльца Тень Осколок Паутина Короста Туман Жгут",
                 [TextKey.VirusNamed] = "вирус «{0}»",
                 [TextKey.VirusNumbered] = "вирус «{0}-{1}»",

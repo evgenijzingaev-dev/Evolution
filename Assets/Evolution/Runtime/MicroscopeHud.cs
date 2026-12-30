@@ -310,6 +310,7 @@ namespace Evolution.Runtime
         {
             GUILayout.Label(GameText.Format(TextKey.SpeciesLiving, simulation.Species.Living, simulation.Species.Total), hintStyle);
             if (simulation.Viruses.Sick > 0) GUILayout.Label(GameText.Format(TextKey.VirusesNow, GameText.Count(simulation.Viruses.Sick, TextKey.CellForms)), hintStyle);
+            if (simulation.Pairs > 0) GUILayout.Label(GameText.Format(TextKey.PairsNow, GameText.Count(simulation.Pairs * 2, TextKey.CellForms)), hintStyle);
             GUILayout.Label(GameText.Get(simulation.Journal.Count == 0 ? TextKey.JournalEmpty : TextKey.JournalPlaceHint), hintStyle);
             uint seed = unchecked((uint)Seed);
             for (int i = 0; i < Mathf.Min(12, simulation.Journal.Count); i++) {
@@ -334,6 +335,7 @@ namespace Evolution.Runtime
                     case EvolutionRecordKind.VirusSpread: DrawRecord(e, GameText.Format(TextKey.JournalVirusSpread, GameText.VirusName(e.Subject))); break;
                     case EvolutionRecordKind.VirusGone:
                         DrawRecord(e, GameText.Format(TextKey.JournalVirusGone, GameText.VirusName(e.Subject), GameText.Count(e.Value, TextKey.CellForms))); break;
+                    case EvolutionRecordKind.PairsFormed: DrawRecord(e, GameText.Format(TextKey.JournalPairs, SpeciesName(e.Subject), SpeciesName(e.Value))); break;
                     case EvolutionRecordKind.Predation:
                         DrawRecord(e, GameText.Format(TextKey.JournalPredation, GameText.LineageName(e.Subject, seed), GameText.LineageName(e.Value, seed))); break;
                 }
@@ -400,6 +402,7 @@ namespace Evolution.Runtime
                 diet.Organic / diet.Total, diet.Prey / diet.Total), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.EnergyNow, c.Budget.Intake / dt, c.Budget.Spent / dt), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.Integrity, c.Integrity)); DrawMeter(c.Integrity);
+            if (c.PartnerId != 0) GUILayout.Label(GameText.Format(Symbiosis.Hosts(c) ? TextKey.CardHost : TextKey.CardGuest, c.PartnerId), hintStyle);
             if (c.ImmuneTo != 0) GUILayout.Label(GameText.Format(TextKey.CardImmune, GameText.VirusName(c.ImmuneTo)), hintStyle);
             if (Biology.CanDivide(c)) GUILayout.Label(GameText.Get(TextKey.ObserverReady));
             else if (c.Generation > 0 && c.Growth < 1) GUILayout.Label(GameText.Format(TextKey.ReproductionGrowth, c.Growth));

@@ -54,6 +54,11 @@ namespace Evolution.Core
                     c.Activity = CellActivity.Hunting; c.TargetId = cells[prey].Id;
                     c.TargetHeading = (float)Math.Atan2(Observation.PeriodicDelta(cells[prey].Z - c.Z, config.WorldSize),
                         Observation.PeriodicDelta(cells[prey].X - c.X, config.WorldSize));
+                } else if (c.PartnerId != 0 && !Symbiosis.Hosts(c) && colonies.TryGetIndex(c.PartnerId, out int host)
+                    && Apart(c, cells[host]) > Symbiosis.KeepDistance) {
+                    // The guest keeps to its host; the host looks for light as before.
+                    c.TargetHeading = (float)Math.Atan2(Observation.PeriodicDelta(cells[host].Z - c.Z, config.WorldSize),
+                        Observation.PeriodicDelta(cells[host].X - c.X, config.WorldSize));
                 } else {
                     // Sample a small gradient including actual depleted resources, sunlight and physiological stress.
                     float best = HabitatValue(c, c.X, c.Z); float heading = c.TargetHeading;

@@ -53,6 +53,7 @@ namespace Evolution.Runtime
                 case ShotKind.Birth: return GameText.Format(TextKey.ShotBirth, name, c.Generation);
                 case ShotKind.Colony: return GameText.Format(TextKey.ShotColony, name, GameText.Count(shot.Subject, TextKey.CellForms));
                 case ShotKind.Illness: return GameText.Format(TextKey.ShotIllness, name, GameText.VirusName(shot.Subject));
+                case ShotKind.Pair: return GameText.Format(TextKey.ShotPair, name);
                 case ShotKind.Elder: return GameText.Format(TextKey.ShotElder, name, c.Age);
                 default: return GameText.Format(TextKey.ShotGiant, name);
             }
