@@ -316,8 +316,8 @@ namespace Evolution.Runtime
             }
         }
         // The skin shader reads the species and the course of an illness from the alpha of the colour.
-        // The first species is plain, and a whole number is a healthy cell.
-        static float Skin(in Cell c) => (c.SpeciesId < 2 ? 1 : 2 + (c.SpeciesId - 2) % 60) + (c.VirusId == 0 ? 0 : .05f + .85f * Mathf.Clamp01(c.Infection));
+        // A whole number is a healthy cell.
+        static float Skin(in Cell c) => SpeciesSkin.Pattern(c.SpeciesId) + (c.VirusId == 0 ? 0 : .05f + .85f * Mathf.Clamp01(c.Infection));
         static Color StrategyColor(Cell c)
         {
             var g = c.Genes;

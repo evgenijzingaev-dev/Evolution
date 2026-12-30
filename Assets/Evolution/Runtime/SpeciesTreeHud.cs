@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Evolution.Core;
 using Evolution.Localization;
+using Evolution.Presentation;
 using UnityEngine;
 
 namespace Evolution.Runtime
@@ -58,6 +59,8 @@ namespace Evolution.Runtime
                 GUI.color = color; GUI.DrawTexture(new Rect(from, middle - thick * .5f, Mathf.Max(3, to - from), thick), Texture2D.whiteTexture);
                 GUI.color = previous;
                 var name = new Rect(area.x + Mathf.Min(6, treeDepth[row]) * 10, y, TreeNames - 12 - Mathf.Min(6, treeDepth[row]) * 10, TreeRow - 2);
+                GUI.color = new Color(1, 1, 1, s.Alive ? 1 : .45f); GUI.DrawTexture(new Rect(name.x, middle - 9, 34, 18), Badge(s.Id)); GUI.color = previous;
+                name.xMin += 40;
                 string title = GameText.SpeciesName((int)s.Kind, s.Mark, s.Ordinal);
                 if (!s.Alive) GUI.Label(name, title, hintStyle);
                 else {
@@ -67,6 +70,16 @@ namespace Evolution.Runtime
             }
             GUI.color = previous;
             if (chosen != 0) ShowSpecies(chosen);
+        }
+        // A small body with the markings that this species wears in the water.
+        readonly Dictionary<int, Texture2D> badges = new Dictionary<int, Texture2D>();
+        Texture2D Badge(int species)
+        {
+            int pattern = SpeciesSkin.Pattern(species);
+            if (badges.TryGetValue(pattern, out var badge) && badge) return badge;
+            badge = new Texture2D(SpeciesSkin.BadgeWidth, SpeciesSkin.BadgeHeight, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            badge.LoadRawTextureData(SpeciesSkin.Badge(pattern)); badge.Apply(false, true);
+            return badges[pattern] = badge;
         }
         void ShowSpecies(int id)
         {
