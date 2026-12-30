@@ -13,7 +13,7 @@ namespace Evolution.Runtime
         readonly AudioSource effects, music;
         // One loop per region, mixed by the place the camera looks at.
         readonly AudioSource[] ambience = new AudioSource[RegionMap.Count];
-        readonly AudioSource night;
+        readonly AudioSource night, storm;
         readonly AudioSource[] places = new AudioSource[2]; // By the kind of place.
         // Voices of the other cells on the screen. Few at a time, so that a crowd stays a murmur.
         readonly AudioSource[] voices = new AudioSource[6];
@@ -40,6 +40,7 @@ namespace Evolution.Runtime
                 ambience[i].loop = true; ambience[i].volume = 0; ambience[i].Play();
             }
             night = Source(); night.clip = Loop("Night", 12000, OceanSound.Night); night.loop = true; night.volume = 0; night.Play();
+            storm = Source(); storm.clip = Loop("Storm", 12000, OceanSound.Storm); storm.loop = true; storm.volume = 0; storm.Play();
             for (int i = 0; i < places.Length; i++) {
                 var kind = (PlaceKind)i;
                 places[i] = Source(); places[i].clip = Loop("Place " + kind, 12000, (time, channel) => OceanSound.Place(time, channel, kind));
@@ -88,6 +89,7 @@ namespace Evolution.Runtime
                 float level = open * (1 - .45f * dark) * (i == (int)here ? 1 : 0);
                 ambience[i].volume = volume <= 0 ? 0 : Mathf.MoveTowards(ambience[i].volume, level, Time.unscaledDeltaTime * .35f);
             }
+            storm.volume = volume <= 0 ? 0 : Mathf.MoveTowards(storm.volume, open * world.Storminess, Time.unscaledDeltaTime * .35f);
             for (int kind = 0; kind < places.Length; kind++) {
                 // Full in the middle of the place, silent at its edge and from high above.
                 float near = 0;
@@ -139,7 +141,7 @@ namespace Evolution.Runtime
         public void Dispose()
         {
             foreach (var source in ambience) UnityEngine.Object.Destroy(source.clip);
-            UnityEngine.Object.Destroy(night.clip);
+            UnityEngine.Object.Destroy(night.clip); UnityEngine.Object.Destroy(storm.clip);
             foreach (var source in places) UnityEngine.Object.Destroy(source.clip);
             UnityEngine.Object.Destroy(root);
             foreach (var clip in new[] {birth,nibble,death,feeding,division,bite,hurt,warning,climate,click,brace,boost}) UnityEngine.Object.Destroy(clip);

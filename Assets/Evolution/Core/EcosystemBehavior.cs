@@ -80,7 +80,7 @@ namespace Evolution.Core
         }
         void DiffuseResources()
         {
-            float rate = Math.Min(.2f, config.StepSeconds * .08f);
+            float rate = Math.Min(.2f, config.StepSeconds * .08f * (1 + 4 * Storminess));
             for (int i = 0; i < nutrients.Length; i++) {
                 int right = i / config.GridSize * config.GridSize + (i % config.GridSize + 1) % config.GridSize;
                 int below = (i + config.GridSize) % nutrients.Length;

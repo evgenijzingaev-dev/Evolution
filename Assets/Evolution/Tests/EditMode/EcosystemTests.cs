@@ -299,8 +299,8 @@ namespace Evolution.Tests
         {
             var cfg = Config(); cfg.GridSize = 2; cfg.OceanZones = true; cfg.StepSeconds = 1;
             var quiet = new Simulation(cfg,1); for (int i = 0; i < 49; i++) quiet.Step();
-            var baseline = quiet.EnvironmentAt(4,7); cfg.NaturalEvents = true; int seen = 0;
-            for (uint seed = 1; seed <= 96 && seen != 254; seed++) {
+            var baseline = quiet.EnvironmentAt(4,7); cfg.NaturalEvents = cfg.Storms = true; int seen = 0;
+            for (uint seed = 1; seed <= 96 && seen != 510; seed++) {
                 var s = new Simulation(cfg,seed * 2654435761u); for (int i = 0; i < 49; i++) s.Step();
                 var local = s.EnvironmentAt(4,7); seen |= 1 << (int)s.ActiveEvent;
                 switch (s.ActiveEvent) {
@@ -311,10 +311,11 @@ namespace Evolution.Tests
                     case NaturalEvent.CurrentShift: Assert.Less(local.CurrentX * baseline.CurrentX,0); break;
                     case NaturalEvent.ResourcePulse: Assert.Greater(local.Fertility,baseline.Fertility * 1.6f); break;
                     case NaturalEvent.PlanktonBloom: Assert.Greater(local.Light,baseline.Light * 1.2f); break;
+                    case NaturalEvent.Storm: Assert.Greater(Math.Abs(local.CurrentX),Math.Abs(baseline.CurrentX) * 5); Assert.Less(local.Light,baseline.Light * .8f); break;
                     default: Assert.Fail("The first natural event should already be active."); break;
                 }
             }
-            Assert.AreEqual(254,seen);
+            Assert.AreEqual(510,seen);
         }
         [Test] public void WarmEnvironmentSelectsMatchingInheritedLineageWithoutPlayerIntervention()
         {
