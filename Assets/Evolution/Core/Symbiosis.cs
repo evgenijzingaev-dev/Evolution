@@ -8,7 +8,7 @@ namespace Evolution.Core
         public const float HostLight = .3f, GuestLight = .18f, // Photosynthesis of the one that feeds and of the one that is fed.
             MeetDistance = 2, PartDistance = 4.5f, KeepDistance = 1.5f,
             HostShare = .2f, GuestShare = .35f; // Extra sunlight, as a share of what the host catches itself.
-        static bool Lone(in Cell c) => c.ColonyId == 0 && !c.Consumed && c.Genes.Predation < .3f;
+        static bool Lone(in Cell c) => c.ColonyId == 0 && !c.Spore && !c.Consumed && c.Genes.Predation < .3f;
         public static bool CanHost(in Cell c) => Lone(c) && c.Genes.Photosynthesis >= HostLight;
         public static bool CanVisit(in Cell c) => Lone(c) && c.Genes.Photosynthesis <= GuestLight;
         public static bool Hosts(in Cell c) => c.PartnerId != 0 && c.Genes.Photosynthesis >= HostLight;
