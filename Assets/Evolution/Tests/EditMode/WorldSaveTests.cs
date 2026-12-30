@@ -64,7 +64,7 @@ namespace Evolution.Tests
             Same(cell, read);
             var config = new SimulationConfig { OceanZones = true, Ecosystem = true, NaturalEvents = true, Capacity = 9, InitialPopulation = 3, GridSize = 5,
                 MaxColonyCells = 7, WorldSize = 11, StepSeconds = .1f, InitialNutrients = 1.5f, NutrientRegeneration = .3f, NutrientCapacity = 6, Temperature = 21,
-                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f, DayLength = 50, Viruses = true, Symbiosis = true, Places = true, Dormancy = true, Skeletons = true };
+                MutationProbability = .4f, MutationStrength = .2f, MaxAge = 90, InitialOrganicEnergy = 2, OrganicDecayRate = .01f, OrganicRain = .05f, DayLength = 50, Viruses = true, Symbiosis = true, Places = true, Dormancy = true, Skeletons = true, Storms = true };
             var usual = new SimulationConfig();
             foreach (var field in typeof(SimulationConfig).GetFields()) Assert.AreNotEqual(field.GetValue(usual), field.GetValue(config), field.Name + " must differ here to be tested.");
             Same(config, WorldSave.Read(WorldSave.Write(new Simulation(config, 1), 1), out _).Config);
@@ -96,12 +96,12 @@ namespace Evolution.Tests
             for (int i = 0; i < 200; i++) old.Step();
             Assert.Greater(old.OrganicRained, 0); Assert.IsFalse(old.Regions[WorldRegion.Depths].Open);
         }
-        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)] [TestCase(7)] [TestCase(8)] [TestCase(9)] [TestCase(10)]
+        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)] [TestCase(7)] [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(11)]
         public void WorldsOfEveryOlderFormatLiveOn(int version)
         {
             var world = Lived(7, 1500); var old = WorldSave.Read(WorldSave.Write(world, 7, version), out _);
             Assert.AreEqual(world.Count, old.Count); Assert.AreEqual(version < 4 ? 0 : 240, old.Config.DayLength, "An old world keeps its endless day."); Assert.AreEqual(version >= 5, old.Config.Viruses); Assert.AreEqual(version >= 6, old.Config.Symbiosis);
-            Assert.AreEqual(version >= 9, old.Config.Places); Assert.AreEqual(version >= 10, old.Config.Dormancy); Assert.IsFalse(old.Config.Skeletons); Assert.AreEqual(version >= 7 ? 0 : world.Tick, old.Memory.Since, "An old world is remembered from now on."); Assert.AreEqual(world.Journal.Milestones.Count, old.Journal.Milestones.Count);
+            Assert.AreEqual(version >= 9, old.Config.Places); Assert.AreEqual(version >= 10, old.Config.Dormancy); Assert.AreEqual(version >= 11, old.Config.Skeletons); Assert.IsFalse(old.Config.Storms); Assert.AreEqual(version >= 7 ? 0 : world.Tick, old.Memory.Since, "An old world is remembered from now on."); Assert.AreEqual(world.Journal.Milestones.Count, old.Journal.Milestones.Count);
             for (int i = 0; i < 300; i++) old.Step();
             Assert.Greater(old.Count, 0); Assert.GreaterOrEqual(old.Species.Living, 1);
             int known = 0; for (int i = 0; i < old.Count; i++) if (old.Species.TryFind(old.GetCell(i).SpeciesId, out _)) known++;

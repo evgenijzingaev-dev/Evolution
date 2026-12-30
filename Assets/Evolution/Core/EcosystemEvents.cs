@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 namespace Evolution.Core
 {
-    public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom }
+    public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom, Storm }
     public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed, PlaceAppeared, PlaceGone, SporesFormed, SkeletonLeft }
     public struct EvolutionRecord
     {
@@ -103,7 +103,10 @@ namespace Evolution.Core
             if (daylightTick == Tick) return;
             daylight = config.DayLength <= 0 ? 1 : 1 + DaySwing * (float)Wave.Sin(DayTime); daylightTick = Tick;
         }
-        internal float CurrentScale => ActiveEvent == NaturalEvent.CurrentShift ? 1 - 2.5f * EventEnvelope : 1;
+        // A storm only moves the water: cells drift apart, food spreads evenly and the light grows dim.
+        public const float StormFlow = 5, StormShade = .3f;
+        public float Storminess => ActiveEvent == NaturalEvent.Storm ? EventEnvelope : 0;
+        internal float CurrentScale => ActiveEvent == NaturalEvent.CurrentShift ? 1 - 2.5f * EventEnvelope : 1 + StormFlow * Storminess;
         void InitializeEcology(uint seed)
         {
             climateRandom = new RandomSource(seed ^ 0xc2b2ae35u); virusRandom = new RandomSource(seed ^ 0x27d4eb2fu); Places.Random = new RandomSource(seed ^ 0x165667b1u);
@@ -116,7 +119,7 @@ namespace Evolution.Core
                 Journal.Add(Tick, EvolutionRecordKind.ClimateEnded, (int)ActiveEvent); ActiveEvent = NaturalEvent.None;
             }
             if (!config.NaturalEvents || Tick < nextEventTick) return;
-            ActiveEvent = (NaturalEvent)(1 + (int)(climateRandom.Next() * 7));
+            ActiveEvent = (NaturalEvent)(1 + (int)(climateRandom.Next() * (config.Storms ? 8 : 7)));
             eventStartTick = Tick;
             eventEndTick = Tick + Math.Max(1, (long)(climateRandom.Range(20, 32) / config.StepSeconds));
             nextEventTick = eventEndTick + Math.Max(1, (long)(climateRandom.Range(28, 50) / config.StepSeconds));
@@ -147,6 +150,7 @@ namespace Evolution.Core
                 case NaturalEvent.Cooling: sample.Temperature -= 7 * strength; break;
                 case NaturalEvent.Warming: sample.Temperature += 7 * strength; break;
                 case NaturalEvent.ToxicPulse: sample.Toxicity += .7f * strength; break;
+                case NaturalEvent.Storm: sample.Light *= 1 - StormShade * strength; break;
                 case NaturalEvent.PlanktonBloom: sample.Light *= 1 + .3f * strength; break;
             }
             sample.Fertility *= EventFertility;
