@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Evolution.Core
 {
     public enum NaturalEvent { None, Cooling, Warming, NutrientShortage, ToxicPulse, CurrentShift, ResourcePulse, PlanktonBloom }
-    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed, PlaceAppeared, PlaceGone, SporesFormed }
+    public enum EvolutionRecordKind { Climate, ClimateEnded, StrategyAppeared, Adaptation, LineageGrowth, LineageExtinct, PopulationBoom, PopulationDecline, Predation, RegionOpened, SpeciesAppeared, SpeciesExtinct, VirusSpread, VirusGone, PairsFormed, PlaceAppeared, PlaceGone, SporesFormed, SkeletonLeft }
     public struct EvolutionRecord
     {
         public long Tick;
@@ -53,7 +53,7 @@ namespace Evolution.Core
         {
             switch (record.Kind) {
                 case EvolutionRecordKind.StrategyAppeared: case EvolutionRecordKind.RegionOpened: break;
-                case EvolutionRecordKind.SpeciesAppeared: case EvolutionRecordKind.VirusSpread: case EvolutionRecordKind.PairsFormed: case EvolutionRecordKind.SporesFormed: case EvolutionRecordKind.Predation:
+                case EvolutionRecordKind.SpeciesAppeared: case EvolutionRecordKind.VirusSpread: case EvolutionRecordKind.PairsFormed: case EvolutionRecordKind.SporesFormed: case EvolutionRecordKind.SkeletonLeft: case EvolutionRecordKind.Predation:
                     foreach (var known in milestones) if (known.Kind == record.Kind) return;
                     break;
                 default: return;

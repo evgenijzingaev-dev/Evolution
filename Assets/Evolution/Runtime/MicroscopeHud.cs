@@ -320,6 +320,7 @@ namespace Evolution.Runtime
         {
             GUILayout.Label(GameText.Format(TextKey.SpeciesLiving, simulation.Species.Living, simulation.Species.Total), hintStyle);
             if (simulation.Viruses.Sick > 0) GUILayout.Label(GameText.Format(TextKey.VirusesNow, GameText.Count(simulation.Viruses.Sick, TextKey.CellForms)), hintStyle);
+            if (simulation.Hidden > 0) GUILayout.Label(GameText.Format(TextKey.HiddenNow, GameText.Count(simulation.Hidden, TextKey.CellForms)), hintStyle);
             if (simulation.Spores > 0) GUILayout.Label(GameText.Format(TextKey.SporesNow, GameText.Count(simulation.Spores, TextKey.CellForms)), hintStyle);
             if (simulation.Pairs > 0) GUILayout.Label(GameText.Format(TextKey.PairsNow, GameText.Count(simulation.Pairs * 2, TextKey.CellForms)), hintStyle);
             GUILayout.Label(GameText.Get(simulation.Journal.Count == 0 ? TextKey.JournalEmpty : TextKey.JournalPlaceHint), hintStyle);
@@ -349,6 +350,7 @@ namespace Evolution.Runtime
                 case EvolutionRecordKind.VirusSpread: return GameText.Format(TextKey.JournalVirusSpread, GameText.VirusName(e.Subject));
                 case EvolutionRecordKind.VirusGone: return GameText.Format(TextKey.JournalVirusGone, GameText.VirusName(e.Subject), GameText.Count(e.Value, TextKey.CellForms));
                 case EvolutionRecordKind.PairsFormed: return GameText.Format(TextKey.JournalPairs, SpeciesName(e.Subject), SpeciesName(e.Value));
+                case EvolutionRecordKind.SkeletonLeft: return GameText.Format(TextKey.JournalSkeleton, SpeciesName(e.Subject));
                 case EvolutionRecordKind.SporesFormed: return GameText.Format(TextKey.JournalSpores, SpeciesName(e.Subject));
                 case EvolutionRecordKind.PlaceAppeared: return GameText.Get(e.Subject == (int)PlaceKind.Ice ? TextKey.JournalIce : TextKey.JournalSpring);
                 case EvolutionRecordKind.PlaceGone: return GameText.Get(e.Subject == (int)PlaceKind.Ice ? TextKey.JournalIceGone : TextKey.JournalSpringGone);
@@ -417,6 +419,7 @@ namespace Evolution.Runtime
                 diet.Organic / diet.Total, diet.Prey / diet.Total), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.EnergyNow, c.Budget.Intake / dt, c.Budget.Spent / dt), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.Integrity, c.Integrity)); DrawMeter(c.Integrity);
+            if (c.Hidden) GUILayout.Label(GameText.Get(TextKey.CardHidden), hintStyle);
             if (c.Spore) GUILayout.Label(GameText.Get(TextKey.CardSpore), hintStyle);
             if (c.PartnerId != 0) GUILayout.Label(GameText.Format(Symbiosis.Hosts(c) ? TextKey.CardHost : TextKey.CardGuest, c.PartnerId), hintStyle);
             if (c.ImmuneTo != 0) GUILayout.Label(GameText.Format(TextKey.CardImmune, GameText.VirusName(c.ImmuneTo)), hintStyle);

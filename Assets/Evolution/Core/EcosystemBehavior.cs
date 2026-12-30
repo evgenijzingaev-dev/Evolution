@@ -49,6 +49,9 @@ namespace Evolution.Core
                     c.Activity = CellActivity.Fleeing; c.TargetId = cells[threat].Id;
                     float dx = Observation.PeriodicDelta(c.X - cells[threat].X, config.WorldSize);
                     float dz = Observation.PeriodicDelta(c.Z - cells[threat].Z, config.WorldSize);
+                    // Small cells make for the nearest shell instead of simply running.
+                    int shell = config.Skeletons && FitsShell(c) ? Skeletons.Nearest(c.X, c.Z, config.WorldSize, range * 2) : -1;
+                    if (shell >= 0) { dx = Observation.PeriodicDelta(Skeletons[shell].X - c.X, config.WorldSize); dz = Observation.PeriodicDelta(Skeletons[shell].Z - c.Z, config.WorldSize); }
                     c.TargetHeading = (float)Math.Atan2(dz, dx);
                 } else if (prey >= 0 && preyScore > .05f && c.Energy < Biology.Capacity(c.Genes) * .9f) {
                     c.Activity = CellActivity.Hunting; c.TargetId = cells[prey].Id;
