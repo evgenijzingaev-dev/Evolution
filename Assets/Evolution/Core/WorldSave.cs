@@ -8,7 +8,7 @@ namespace Evolution.Core
     public static class WorldSave
     {
         const uint Magic = 0x4c4f5645; // "EVOL"
-        public const int FormatVersion = 12;
+        public const int FormatVersion = 13;
         const int HeaderSize = 20; // Magic, version, payload length, checksum.
         public static byte[] Write(Simulation world, uint seed) => Write(world, seed, FormatVersion);
         // Older formats are written only to test that they stay readable.
@@ -71,6 +71,7 @@ namespace Evolution.Core
             if (a.Version >= 10) a.Value(ref c.Dormancy);
             if (a.Version >= 11) a.Value(ref c.Skeletons);
             if (a.Version >= 12) a.Value(ref c.Storms);
+            if (a.Version >= 13) a.Value(ref c.Ageing);
             if (a.Loading && c.Capacity > 100000) throw new InvalidDataException("Invalid capacity in a saved world");
             return c;
         }
@@ -108,6 +109,7 @@ namespace Evolution.Core
             if (a.Version >= 6) { a.Value(ref c.PartnerId); a.Value(ref b.Partner); }
             if (a.Version >= 10) a.Value(ref c.Spore);
             if (a.Version >= 11) a.Value(ref c.Hidden);
+            if (a.Version >= 13) a.Value(ref c.Frailty);
         }
     }
     public sealed partial class Simulation

@@ -419,6 +419,7 @@ namespace Evolution.Runtime
                 diet.Organic / diet.Total, diet.Prey / diet.Total), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.EnergyNow, c.Budget.Intake / dt, c.Budget.Spent / dt), hintStyle);
             GUILayout.Label(GameText.Format(TextKey.Integrity, c.Integrity)); DrawMeter(c.Integrity);
+            if (c.Frailty > 0) GUILayout.Label(GameText.Format(TextKey.CardOld, c.Frailty), hintStyle);
             if (c.Hidden) GUILayout.Label(GameText.Get(TextKey.CardHidden), hintStyle);
             if (c.Spore) GUILayout.Label(GameText.Get(TextKey.CardSpore), hintStyle);
             if (c.PartnerId != 0) GUILayout.Label(GameText.Format(Symbiosis.Hosts(c) ? TextKey.CardHost : TextKey.CardGuest, c.PartnerId), hintStyle);

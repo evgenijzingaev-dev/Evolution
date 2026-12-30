@@ -56,7 +56,7 @@ namespace Evolution.Core
             hunter.Energy -= AttackCost(hunter.Genes) * dt;
             float power = Attack(hunter) / (prey.Genes.Size * (1 + Defense(prey, protection)));
             float escape = 1 / (1 + Math.Max(0, Mobility(prey.Genes) - Mobility(hunter.Genes)));
-            float damage = Math.Max(0, power - .12f) * escape * 2 * dt;
+            float damage = Math.Max(0, power - .12f) * escape * 2 * dt * (1 + prey.Frailty);
             prey.Integrity = Math.Max(0, prey.Integrity - damage);
             if (damage == 0) return false;
             float raw = Math.Min(Math.Max(0, prey.Energy), damage * 14);
