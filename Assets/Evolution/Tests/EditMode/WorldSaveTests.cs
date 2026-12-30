@@ -96,12 +96,12 @@ namespace Evolution.Tests
             for (int i = 0; i < 200; i++) old.Step();
             Assert.Greater(old.OrganicRained, 0); Assert.IsFalse(old.Regions[WorldRegion.Depths].Open);
         }
-        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)]
+        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)] [TestCase(7)]
         public void WorldsOfEveryOlderFormatLiveOn(int version)
         {
             var world = Lived(7, 1500); var old = WorldSave.Read(WorldSave.Write(world, 7, version), out _);
             Assert.AreEqual(world.Count, old.Count); Assert.AreEqual(version < 4 ? 0 : 240, old.Config.DayLength, "An old world keeps its endless day."); Assert.AreEqual(version >= 5, old.Config.Viruses); Assert.AreEqual(version >= 6, old.Config.Symbiosis);
-            Assert.AreEqual(world.Tick, old.Memory.Since, "An old world is remembered from now on."); Assert.AreEqual(world.Journal.Milestones.Count, old.Journal.Milestones.Count);
+            Assert.AreEqual(version >= 7 ? 0 : world.Tick, old.Memory.Since, "An old world is remembered from now on."); Assert.AreEqual(world.Journal.Milestones.Count, old.Journal.Milestones.Count);
             for (int i = 0; i < 300; i++) old.Step();
             Assert.Greater(old.Count, 0); Assert.GreaterOrEqual(old.Species.Living, 1);
             int known = 0; for (int i = 0; i < old.Count; i++) if (old.Species.TryFind(old.GetCell(i).SpeciesId, out _)) known++;

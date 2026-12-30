@@ -160,7 +160,7 @@ namespace Evolution.Runtime
                 PlaySelected();
             }
             survivalTick = -1; survivalId = 0;
-            RememberRegions();
+            RememberRegions(); RememberFavourite();
             CautiousSwimming=false;
             pendingTemperature = simulation.Temperature; pendingFood = simulation.NutrientRegeneration; environmentPending = false;
         }
@@ -272,7 +272,7 @@ namespace Evolution.Runtime
                 int controlled = simulation.ControlledId; simulation.Step(); organismRenderer.ObserveTick(simulation);
                 Journey.RecordStep(simulation, controlled);
             }
-            WatchRegions();
+            WatchRegions(); WatchFavourite();
             if (clock.Limited) limitedUntil = Time.unscaledTime + .75f;
             if (selectedId != 0 && !Observation.TryFind(simulation, selectedId, out _)) ClearSelection();
             if (rig.Following && Observation.TryFind(simulation, selectedId, out var selected)) { OrganismFrame(selected, out var center, out _); rig.FollowPoint(center); }

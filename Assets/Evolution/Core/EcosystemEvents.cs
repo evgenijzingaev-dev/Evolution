@@ -184,7 +184,7 @@ namespace Evolution.Core
             LifeHistory.Take(cells, Count);
             if (Tick == 0) Species.Begin(cells, Count, Tick); else Species.Survey(cells, Count, Tick, Journal);
             SurveyViruses();
-            SurveyRegions(); Memory.Survey(this, cells, Count, config.StepSeconds);
+            SurveyRegions(); Favourite.Survey(Species, cells, Count); Memory.Survey(this, cells, Count, config.StepSeconds);
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
             nextCensusTick = Tick + Math.Max(1, (long)(CensusSeconds / config.StepSeconds));

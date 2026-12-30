@@ -150,7 +150,7 @@ namespace Evolution.Runtime
                 return;
             }
             DrawWorldGuides();
-            DrawRegionBanner();
+            DrawRegionBanner(); DrawFavouriteNews();
             DrawHint();
             GUILayout.BeginArea(TopPanel, headerStyle);
             GUILayout.BeginHorizontal();
@@ -173,7 +173,7 @@ namespace Evolution.Runtime
             GUILayout.FlexibleSpace();
             GUILayout.Label(GameText.Count(simulation.ColonyCount, TextKey.ColonyForms), barStyle, GUILayout.ExpandWidth(false));
             GUILayout.EndHorizontal();
-            if (ShowLifeChart) { DrawLifeChart(); DrawRegionMap(); }
+            if (ShowLifeChart) { DrawFavouriteLine(); DrawLifeChart(); DrawRegionMap(); }
             if (!savesOn && OceanGraphicsQuality.Available && GUILayout.Button(GameText.Get(OceanGraphicsQuality.PerformanceMode
                 ? TextKey.GraphicsPerformance : TextKey.GraphicsQuality))) OceanGraphicsQuality.Toggle();
             if (GUILayout.Button(GameText.Get(showEnvironment ? TextKey.CloseEnvironment : TextKey.Environment))) showEnvironment = !showEnvironment;
@@ -371,7 +371,7 @@ namespace Evolution.Runtime
         {
             DrawCardTop(c);
             GUILayout.Space(8);
-            DrawCardButtons();
+            DrawCardButtons(); DrawFavouriteButton(c);
             if (GUILayout.Button(GameText.Get(TextKey.CardMore))) showSelectionDetails = true;
         }
         void DrawCardTop(Cell c)

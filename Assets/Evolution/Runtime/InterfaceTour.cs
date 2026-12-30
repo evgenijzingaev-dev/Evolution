@@ -40,7 +40,7 @@ namespace Evolution.Runtime
             // The card of a hunter if there is one: it has the most to tell.
             int chosen = 0;
             for (int i = 1; i < simulation.Count; i++) if (simulation.GetCell(i).Genes.Predation > simulation.GetCell(chosen).Genes.Predation) chosen = i;
-            SelectCell(simulation.GetCell(chosen).Id); FocusSelected(false);
+            simulation.ChooseFavourite(simulation.GetCell(chosen).SpeciesId); SelectCell(simulation.GetCell(chosen).Id); FocusSelected(false);
             yield return Photograph(folder, "ui-04-card");
             showSelectionDetails = true; yield return Photograph(folder, "ui-05-details");
             ClearSelection(); rig.Overview();
