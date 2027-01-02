@@ -31,21 +31,59 @@ namespace Evolution.Tests
         }
         static bool Held(Cell[] cells, float seconds)
         {
-            var progress = new RegionProgress();
-            for (float t = 0; t < seconds; t += 5) progress.Survey(cells, cells.Length, 120, 5, (long)t);
+            var progress = new RegionProgress(); var journal = new EvolutionJournal();
+            for (float t = 0; t < seconds; t += 5) progress.Survey(cells, cells.Length, 120, 5, (long)t, journal);
             Assert.IsFalse(progress[WorldRegion.OrganicFloor].Open);
             return progress[WorldRegion.Depths].Open;
         }
         [Test] public void AnInterruptedSettlementLosesGroundAndAnOpenRegionStaysOpen()
         {
             var progress = new RegionProgress(); var settled = Settlers(20, 8, WorldRegion.Depths); var nobody = new Cell[0];
-            for (int i = 0; i < 3; i++) progress.Survey(settled, 20, 120, 5, i);
-            progress.Survey(nobody, 0, 120, 5, 17); Assert.AreEqual(12.5f, progress[WorldRegion.Depths].HeldSeconds);
-            for (int i = 0; i < 5; i++) progress.Survey(nobody, 0, 120, 5, 18); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
+            var journal = new EvolutionJournal();
+            for (int i = 0; i < 3; i++) progress.Survey(settled, 20, 120, 5, i, journal);
+            progress.Survey(nobody, 0, 120, 5, 17, journal); Assert.AreEqual(12.5f, progress[WorldRegion.Depths].HeldSeconds);
+            for (int i = 0; i < 5; i++) progress.Survey(nobody, 0, 120, 5, 18, journal); Assert.AreEqual(0, progress[WorldRegion.Depths].HeldSeconds);
             const int rounds = (int)(RegionProgress.HoldSeconds / 5);
-            for (int i = 0; i < rounds; i++) progress.Survey(settled, 20, 120, 5, 100 + i);
+            for (int i = 0; i < rounds; i++) progress.Survey(settled, 20, 120, 5, 100 + i, journal);
             Assert.IsTrue(progress[WorldRegion.Depths].Open); Assert.AreEqual(99 + rounds, progress[WorldRegion.Depths].OpenedTick);
-            progress.Survey(nobody, 0, 120, 5, 200); Assert.IsTrue(progress[WorldRegion.Depths].Open);
+            progress.Survey(nobody, 0, 120, 5, 200, journal); Assert.IsTrue(progress[WorldRegion.Depths].Open);
+        }
+        static Cell[] BothRegions()
+        {
+            var cells = Settlers(24, 6, WorldRegion.Depths);
+            for (int i = 0; i < cells.Length; i++) {
+                cells[i].LineageId = i + 1;
+                if (i >= 12) { cells[i].X = 90; cells[i].BirthRegion = WorldRegion.OrganicFloor; }
+            }
+            return cells;
+        }
+        [Test] public void BothRegionsCanOpenAndEnterTheJournalInTheSameCensus()
+        {
+            var progress = new RegionProgress(); var journal = new EvolutionJournal(); var cells = BothRegions();
+            for (int round = 1; round <= 65; round++) progress.Survey(cells, cells.Length, 120, 5, round * 100, journal);
+            Assert.AreEqual(0, journal.Count);
+            progress.Survey(cells, cells.Length, 120, 5, 6600, journal);
+            Assert.AreEqual(2, journal.Count);
+            foreach (var region in new[] { WorldRegion.Depths, WorldRegion.OrganicFloor }) {
+                var state = progress[region];
+                Assert.IsTrue(state.Open); Assert.AreEqual(330, state.HeldSeconds); Assert.AreEqual(6600, state.OpenedTick);
+                var entry = journal.GetRecent(region == WorldRegion.Depths ? 1 : 0);
+                Assert.AreEqual(EvolutionRecordKind.RegionOpened, entry.Kind); Assert.AreEqual(6600, entry.Tick);
+                Assert.AreEqual((int)region, entry.Value); Assert.AreEqual(region == WorldRegion.Depths ? 1 : 13, entry.Subject);
+                Assert.IsTrue(entry.HasPlace); Assert.AreEqual(region, RegionMap.At(entry.X, entry.Z, 120));
+            }
+            progress.Survey(cells, cells.Length, 120, 5, 6700, journal);
+            Assert.AreEqual(2, journal.Count, "Open regions must not be announced twice.");
+        }
+        [Test] public void TheFloorStillLosesGroundWhenTheDepthsOpen()
+        {
+            var progress = new RegionProgress(); var journal = new EvolutionJournal(); var cells = BothRegions();
+            progress.Survey(cells, cells.Length, 120, 325, 6500, journal);
+            progress.Survey(cells, cells.Length - 1, 120, 5, 6600, journal);
+            Assert.IsTrue(progress[WorldRegion.Depths].Open);
+            Assert.IsFalse(progress[WorldRegion.OrganicFloor].Open);
+            Assert.AreEqual(322.5f, progress[WorldRegion.OrganicFloor].HeldSeconds);
+            Assert.AreEqual(1, journal.Count); Assert.AreEqual((int)WorldRegion.Depths, journal.GetRecent(0).Value);
         }
         [Test] public void RainFeedsOnlyTheFloorAndIsCounted()
         {
