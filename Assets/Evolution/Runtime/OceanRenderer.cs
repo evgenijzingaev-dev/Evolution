@@ -31,7 +31,7 @@ namespace Evolution.Runtime
         // The capture tool turns the fog off to photograph cells anywhere in the world.
         bool showVeil = true;
         public bool ShowVeil { set { showVeil = value; shown = null; } }
-        readonly Vector3[] vents = new Vector3[64];
+        readonly (Vector3 Point, Vector2 Veil)[] vents = new (Vector3, Vector2)[64];
         int ventCount;
         readonly int grid;
         readonly float nutrientCapacity, step;
@@ -54,9 +54,11 @@ namespace Evolution.Runtime
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16 && ventCount < vents.Length; x++) {
                 var point = new Vector3((x + .5f)*world/16,-1.8f,(z + .5f)*world/16);
                 if (OceanEnvironment.Sample(point.x,point.z,world,0,22,true).Zone == OceanZone.Hydrothermal)
-                    vents[ventCount++] = point;
+                    vents[ventCount++] = (point, VeilWeights(point.x, point.z, world));
             }
         }
+        static Vector2 VeilWeights(float x, float z, float world) =>
+            new Vector2(RegionMap.Fog(x, z, world, false, true), RegionMap.Fog(x, z, world, true, false));
         static Texture2D VeilShapes(float world)
         {
             const int size = 128;
@@ -66,7 +68,8 @@ namespace Evolution.Runtime
             var shapes = new Color[size * size];
             for (int i = 0; i < shapes.Length; i++) {
                 float x = (i % size + .5f) * world / size, z = (i / size + .5f) * world / size;
-                shapes[i] = new Color(RegionMap.Fog(x, z, world, false, true), RegionMap.Fog(x, z, world, true, false), 0, 1);
+                var mask = VeilWeights(x, z, world);
+                shapes[i] = new Color(mask.x, mask.y, 0, 1);
             }
             texture.SetPixels(shapes); texture.Apply(false, true);
             return texture;
@@ -237,22 +240,22 @@ namespace Evolution.Runtime
             // A vent is a warm light on the bed with rising shimmer: a wide halo around a bright heart.
             int used = 0;
             for (int i = 0; i < ventCount; i++) {
-                Vector3 p = vents[i]; p.x = focus.x + Observation.PeriodicDelta(p.x-focus.x,world); p.z = focus.z + Observation.PeriodicDelta(p.z-focus.z,world);
-                float size = (.85f + i % 3 * .15f) * (1 + .06f * Mathf.Sin(time * .9f + i * 2.1f));
-                matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(3.4f,1.4f,3.4f) * size);
-                colors[used++] = new Color(.90f,.46f,.50f,.30f);
-                matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(1.5f,.8f,1.5f) * size);
-                colors[used++] = new Color(1,.80f,.55f,.42f);
-            }
-            for (int i = 0; i < ventCount; i++) {
-                Vector3 p = vents[i];
+                // Additive light is drawn after the fog. Fade all six particles with their source.
+                float visible = 1 - Vector2.Dot(vents[i].Veil, veilClosed);
+                if (visible <= 0) continue;
+                Vector3 p = vents[i].Point;
                 p.x = focus.x + Observation.PeriodicDelta(p.x-focus.x,world);
                 p.z = focus.z + Observation.PeriodicDelta(p.z-focus.z,world);
+                float size = (.85f + i % 3 * .15f) * (1 + .06f * Mathf.Sin(time * .9f + i * 2.1f));
+                matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(3.4f,1.4f,3.4f) * size);
+                colors[used++] = new Color(.90f,.46f,.50f,.30f * visible);
+                matrices[used] = Matrix4x4.TRS(p,Quaternion.identity,new Vector3(1.5f,.8f,1.5f) * size);
+                colors[used++] = new Color(1,.80f,.55f,.42f * visible);
                 for (int j = 0; j < 4; j++) {
                     float phase = Mathf.Repeat(time * .16f + j * .25f + i,1);
                     matrices[used] = Matrix4x4.TRS(p + new Vector3(Mathf.Sin(i+j)*.2f,phase*2,Mathf.Cos(i+j)*.2f),
                         Quaternion.Euler(0,i*33,15),new Vector3(.3f+phase*.6f,.5f+phase,.3f+phase*.6f));
-                    colors[used++] = new Color(.95f,.72f,.62f,(1-phase)*.22f);
+                    colors[used++] = new Color(.95f,.72f,.62f,(1-phase)*.22f * visible);
                 }
             }
             if (used == 0) return;
