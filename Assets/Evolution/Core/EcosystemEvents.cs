@@ -188,23 +188,14 @@ namespace Evolution.Core
             LifeHistory.Take(cells, Count);
             if (Tick == 0) Species.Begin(cells, Count, Tick); else Species.Survey(cells, Count, Tick, Journal);
             SurveyViruses(); SurveySpores();
-            SurveyRegions(); Favourite.Survey(Species, cells, Count); Memory.Survey(this, cells, Count, config.StepSeconds);
+            Regions.Survey(cells, Count, config.WorldSize, Tick == 0 ? 0 : CensusSeconds, Tick, Journal);
+            Favourite.Survey(Species, cells, Count); Memory.Survey(this, cells, Count, config.StepSeconds);
             lastPopulation = Count; lineageCounts.Clear();
             foreach (var item in censusCounts) lineageCounts.Add(item.Key, item.Value);
             nextCensusTick = Tick + Math.Max(1, (long)(CensusSeconds / config.StepSeconds));
         }
         public float FogAt(float x, float z) => config.OceanZones && config.Ecosystem
             ? RegionMap.Fog(x, z, config.WorldSize, Regions[WorldRegion.Depths].Open, Regions[WorldRegion.OrganicFloor].Open) : 0;
-        void SurveyRegions()
-        {
-            float seconds = Tick == 0 ? 0 : CensusSeconds;
-            var opened = Regions.Survey(cells, Count, config.WorldSize, seconds, Tick);
-            if (opened == WorldRegion.Shallows) return;
-            for (int i = 0; i < Count; i++) if (cells[i].BirthRegion == opened && cells[i].RegionGenerations >= RegionProgress.SettledGenerations
-                && RegionMap.At(cells[i].X, cells[i].Z, config.WorldSize) == opened) {
-                Journal.AddAt(cells[i].X, cells[i].Z, Tick, EvolutionRecordKind.RegionOpened, cells[i].LineageId, (int)opened); break;
-            }
-        }
         void RecordAdaptation(in Cell parent, in Cell child)
         {
             // Report first threshold crossings in each surviving lineage, not every tiny mutation.

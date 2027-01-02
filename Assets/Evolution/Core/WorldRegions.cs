@@ -49,24 +49,32 @@ namespace Evolution.Core
         readonly RegionState[] states = new RegionState[RegionMap.Count];
         internal RegionProgress() => states[(int)WorldRegion.Shallows].Open = true;
         public RegionState this[WorldRegion region] => states[(int)region];
-        // Returns the region that has just opened, or Shallows when nothing changed.
-        internal WorldRegion Survey(Cell[] cells, int count, float world, float seconds, long tick)
+        internal void Survey(Cell[] cells, int count, float world, float seconds, long tick, EvolutionJournal journal)
         {
+            // Keep the first native settler for each opening's location and lineage.
+            Span<int> firstSettler = stackalloc int[RegionMap.Count];
             for (int i = 0; i < states.Length; i++) states[i].Population = states[i].Settlers = 0;
             for (int i = 0; i < count; i++) {
                 var region = RegionMap.At(cells[i].X, cells[i].Z, world); ref RegionState here = ref states[(int)region];
                 here.Population++;
-                if (cells[i].BirthRegion == region && cells[i].RegionGenerations >= SettledGenerations) here.Settlers++;
+                if (cells[i].BirthRegion != region || cells[i].RegionGenerations < SettledGenerations) continue;
+                if (here.Settlers == 0) firstSettler[(int)region] = i;
+                here.Settlers++;
             }
             for (int i = 1; i < states.Length; i++) {
                 ref RegionState s = ref states[i];
                 if (s.Open) continue;
                 // A bad spell sets the settlers back, half as fast as a good one moves them on.
-                s.HeldSeconds = Math.Max(0, s.HeldSeconds + (s.Settlers >= SettlersNeeded ? seconds : -.5f * seconds));
+                if (s.Settlers < SettlersNeeded) {
+                    s.HeldSeconds = Math.Max(0, s.HeldSeconds - .5f * seconds);
+                    continue;
+                }
+                s.HeldSeconds += seconds;
                 if (s.HeldSeconds < HoldSeconds) continue;
-                s.Open = true; s.OpenedTick = tick; return (WorldRegion)i;
+                s.Open = true; s.OpenedTick = tick;
+                ref Cell settler = ref cells[firstSettler[i]];
+                journal.AddAt(settler.X, settler.Z, tick, EvolutionRecordKind.RegionOpened, settler.LineageId, i);
             }
-            return WorldRegion.Shallows;
         }
         internal void Archive(SaveArchive a)
         {
