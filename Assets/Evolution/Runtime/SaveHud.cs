@@ -16,7 +16,7 @@ namespace Evolution.Runtime
         Simulation offeredWorld;
         uint offeredSeed;
         float nextAutosave;
-        long savedTick = -1;
+        readonly AutosaveTracker autosave = new AutosaveTracker();
         Task<string> saving;
         string saveError;
         static string SavePath => Path.Combine(Application.persistentDataPath, "world.save");
@@ -49,7 +49,7 @@ namespace Evolution.Runtime
         {
             Seed = unchecked((int)offeredSeed);
             activeSettings = offeredWorld.Config; simulation = offeredWorld; offeredWorld = null;
-            savedTick = simulation.Tick;
+            autosave.Loaded(simulation);
             ShowWorld();
         }
         void BeginNewWorld()
@@ -60,13 +60,15 @@ namespace Evolution.Runtime
         }
         void Autosave()
         {
-            if (saving != null && saving.IsCompleted) { saveError = saving.Result; saving = null; }
+            if (saving != null && saving.IsCompleted) {
+                saveError = saving.Result;
+                autosave.Complete(saveError == null);
+                saving = null;
+            }
             if (!savesOn || !worldStarted || saving != null || Time.unscaledTime < nextAutosave) return;
             nextAutosave = Time.unscaledTime + AutosaveSeconds;
-            // An empty ocean never replaces the last living one.
-            if (simulation.Count == 0 || simulation.Tick == savedTick) return;
-            byte[] bytes = WorldSave.Write(simulation, unchecked((uint)Seed)); string path = SavePath;
-            savedTick = simulation.Tick;
+            if (!autosave.TryPrepare(simulation, unchecked((uint)Seed), out var bytes)) return;
+            string path = SavePath;
             saving = Task.Run(() => WriteWorld(path, bytes));
         }
         static string WriteWorld(string path, byte[] bytes)
