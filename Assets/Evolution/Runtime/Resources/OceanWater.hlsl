@@ -123,11 +123,19 @@ half3 NaturalPlace(half3 water, float2 living, float4 place) {
 // Clear lagoon water. The bed point carries the pattern, the living point carries the ecology.
 half3 LagoonWater(float2 bed, float2 living) {
     half3 zone = SAMPLE_TEXTURE2D_LOD(_Ecology, sampler_Ecology, living / _WorldSize, 0).rgb;
-    half food = SAMPLE_TEXTURE2D_LOD(_Resources, sampler_Resources, living / _WorldSize, 0).r;
+    half2 food = SAMPLE_TEXTURE2D_LOD(_Resources, sampler_Resources, living / _WorldSize, 0).rg;
     half sun = smoothstep(.05,.85,zone.r);
-    half pool = OceanNoise(bed * .035 + _OceanTime * .006) * .65 + OceanNoise(bed * .09 - _OceanTime * .008) * .35;
-    half3 water = lerp(half3(.010,.105,.235), half3(.022,.300,.430), sun * (.30 + .70 * smoothstep(.15,.85,pool)));
-    water = lerp(water, half3(.175,.115,.360), zone.b * .80);
+    float swell = OceanNoise(bed * .035 + _OceanTime * .006);
+    float drift = OceanNoise(bed * .09 - _OceanTime * .008);
+    half pool = swell * .65 + drift * .35;
+    // Broad, cool layers remain visible below the sunlit shallows.
+    half3 deep = half3(.010,.105,.235) + (swell - .5) * (1 - sun) * half3(.004,.054,.104);
+    half3 water = lerp(deep, half3(.022,.300,.430), sun * (.30 + .70 * smoothstep(.15,.85,pool)));
+    // Finer banks on the lilac floor warm where organic remains accumulate.
+    half silt = smoothstep(.18,.82, drift * .65 + swell * .35);
+    half3 floorWater = lerp(half3(.116,.081,.277), half3(.196,.144,.393), silt);
+    floorWater += food.g * (.25 + .75 * silt) * half3(.096,.062,.005);
+    water = lerp(water, floorWater, zone.b * .80);
     // The night is deep indigo, dawn and dusk turn the sunlit water violet and rose.
     water *= lerp(half3(1,1,1), half3(.42,.42,.62), _Day.x);
     water = lerp(water, water * half3(1,.66,1.05) + half3(.135,.005,.055), _Day.y * (.25 + .75 * sun));
@@ -135,7 +143,7 @@ half3 LagoonWater(float2 bed, float2 living) {
     half focus = exp(-length(float3(bed.x, -12, bed.y) - GetCameraPositionWS()) * .022);
     water += Caustics(bed * .13, _OceanTime) * (1 - .82 * _Day.x) * lerp(half3(1,1,1), half3(3.4,.62,.62), _Day.y) * (.2 + .8 * sun) * focus * half3(.10,.42,.44);
     water += (Bokeh(bed * .16 + _OceanTime * .004) + .6 * Bokeh(bed * .29 + 7.3 - _OceanTime * .003)) * focus * (.3 + .7 * sun) * half3(.020,.070,.075);
-    water += food * pool * half3(.01,.06,.04);
+    water += food.r * pool * half3(.01,.06,.04);
     water = lerp(water, half3(.36,.10,.34), zone.g * .4);
     return NaturalPlace(NaturalPlace(water, living, _PlaceFirst), living, _PlaceSecond);
 }
