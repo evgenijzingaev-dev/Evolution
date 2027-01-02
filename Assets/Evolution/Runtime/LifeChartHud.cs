@@ -21,23 +21,23 @@ namespace Evolution.Runtime
         void DrawLifeChart()
         {
             RefreshLifeChart();
-            GUILayout.Label(GameText.Get(TextKey.ChartTitle), hintStyle);
-            GUI.DrawTexture(GUILayoutUtility.GetRect(0, ChartRows, GUILayout.ExpandWidth(true)), chart, ScaleMode.StretchToFill);
-            var history = simulation.LifeHistory;
-            int fed = 0;
-            for (int kind = 1; kind < LifeHistory.Kinds; kind++) fed += history.Now((Livelihood)kind);
-            Color previous = GUI.contentColor;
             GUILayout.BeginHorizontal();
-            ChartLegend(TextKey.ChartLight, Livelihood.Light, fed); ChartLegend(TextKey.ChartMinerals, Livelihood.Minerals, fed);
-            GUILayout.EndHorizontal(); GUILayout.BeginHorizontal();
-            ChartLegend(TextKey.ChartPrey, Livelihood.Prey, fed); ChartLegend(TextKey.ChartRemains, Livelihood.Remains, fed);
+            GUILayout.Label(GameText.Get(TextKey.ChartTitle), hintStyle);
+            ChartLegend(TextKey.ChartUnfed, Livelihood.Unfed, 155);
             GUILayout.EndHorizontal();
-            GUI.contentColor = previous;
+            GUI.DrawTexture(GUILayoutUtility.GetRect(0, ChartRows, GUILayout.ExpandWidth(true)), chart, ScaleMode.StretchToFill);
+            GUILayout.BeginHorizontal();
+            ChartLegend(TextKey.ChartLight, Livelihood.Light); ChartLegend(TextKey.ChartMinerals, Livelihood.Minerals);
+            GUILayout.EndHorizontal(); GUILayout.BeginHorizontal();
+            ChartLegend(TextKey.ChartPrey, Livelihood.Prey); ChartLegend(TextKey.ChartRemains, Livelihood.Remains);
+            GUILayout.EndHorizontal();
         }
-        void ChartLegend(TextKey key, Livelihood kind, int fed)
+        void ChartLegend(TextKey key, Livelihood kind, float width = 120)
         {
+            Color previous = GUI.contentColor;
             GUI.contentColor = Color.Lerp(LifeColors[(int)kind], Color.white, .3f);
-            GUILayout.Label(GameText.Format(key, simulation.LifeHistory.Now(kind) / (float)Mathf.Max(1, fed)), legendStyle, GUILayout.Width(120));
+            GUILayout.Label(GameText.Format(key, simulation.LifeHistory.ShareNow(kind)), legendStyle, GUILayout.Width(width));
+            GUI.contentColor = previous;
         }
         void RefreshLifeChart()
         {

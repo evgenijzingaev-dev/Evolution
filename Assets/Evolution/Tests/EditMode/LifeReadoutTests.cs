@@ -41,6 +41,27 @@ namespace Evolution.Tests
             Assert.Greater(world.Births, 0);
             for (int i = 0; i < world.Count; i++) if (world.GetCell(i).Age == 0) Assert.AreEqual(0, world.GetCell(i).Diet.Total);
         }
+        [Test] public void CurrentSharesIncludeUnfedCells()
+        {
+            var history = new LifeHistory();
+            var light = Healthy(); light.Diet.Light = 2;
+            var hunter = Healthy(); hunter.Diet.Prey = 3;
+            history.Take(new[] { light, light, hunter, Healthy() }, 4);
+            Assert.AreEqual(.5f, history.ShareNow(Livelihood.Light));
+            Assert.AreEqual(.25f, history.ShareNow(Livelihood.Prey));
+            Assert.AreEqual(.25f, history.ShareNow(Livelihood.Unfed));
+            Assert.AreEqual(0f, history.ShareNow(Livelihood.Minerals));
+        }
+        [Test] public void AnUnfedPopulationIsDistinctFromAnEmptyOne()
+        {
+            var history = new LifeHistory();
+            history.Take(new[] { Healthy(), Healthy() }, 2);
+            Assert.AreEqual(1f, history.ShareNow(Livelihood.Unfed));
+            Assert.AreEqual(0f, history.ShareNow(Livelihood.Light));
+            history.Take(new Cell[0], 0);
+            for (int i = 0; i < LifeHistory.Kinds; i++)
+                Assert.AreEqual(0f, history.ShareNow((Livelihood)i));
+        }
         [Test] public void TheChartKeepsTheWholeHistoryInBoundedMemory()
         {
             // One census every tick; far more of them than the chart can store.
