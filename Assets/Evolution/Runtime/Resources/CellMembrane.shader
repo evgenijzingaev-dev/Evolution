@@ -201,12 +201,12 @@ Shader "Evolution/CellMembrane"
                 return lerp(.4, smoothstep(-.35, .85, mark), detail);
             }
 
-            // Small round grains in a jittered grid; more of its cells are filled as the illness goes on.
-            float VirusGrains(float2 p, float illness, float2 footprint) {
+            // Small round grains in a jittered grid; more of its tiles are filled as an illness or old age goes on.
+            float Grains(float2 p, float amount, float2 footprint) {
                 float2 grid = p * 10.5, tile = floor(grid);
                 float3 chance = frac(sin(float3(dot(tile, float2(127.1,311.7)), dot(tile, float2(269.5,183.3)), dot(tile, float2(419.2,371.9)))) * 43758.5453);
                 float away = length(frac(grid) - .3 - .4 * chance.xy), blur = clamp((footprint.x + footprint.y) * 10.5, .16, .5);
-                float share = .15 + .65 * illness;
+                float share = .15 + .65 * amount;
                 float sharp = 1 - smoothstep(.27 - blur * .5, .27 + blur * .5, away);
                 return lerp(sharp * step(chance.z, share), share * .23, smoothstep(.4, 1, (footprint.x + footprint.y) * 10.5));
             }
@@ -280,9 +280,9 @@ Shader "Evolution/CellMembrane"
             half4 Frag(Varyings input) : SV_Target {
                 UNITY_SETUP_INSTANCE_ID(input);
                 half3 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).rgb;
-                // Whole part: markings of the species. Fraction: how far an illness has gone, zero in health.
+                // Whole part: markings of the species, and old age in steps of 64. Fraction: how far an illness has gone, zero in health.
                 float skin = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor).a;
-                float species = floor(skin), illness = frac(skin);
+                float old = floor(skin / 64) / 31, species = fmod(floor(skin), 64), illness = frac(skin);
                 float4 anatomy = UNITY_ACCESS_INSTANCED_PROP(Props, _Anatomy);
                 float4 cavity = UNITY_ACCESS_INSTANCED_PROP(Props, _Cavity);
                 float4 pulse = UNITY_ACCESS_INSTANCED_PROP(Props, _Pulse);
@@ -308,6 +308,8 @@ Shader "Evolution/CellMembrane"
                     half3 accent = .66 + .34 * cos(6.2831853 * (seed + float3(0,.33,.67)));
                     tint = lerp(tint, accent, .5 * Markings(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)), species, seed, shellFootprint));
                 }
+                // The old lose their colour.
+                tint = lerp(tint, dot(tint, half3(.30,.59,.11)) * half3(.80,.84,.78), .38 * old);
                 // The ill turn pale.
                 tint = lerp(tint, dot(tint, half3(.30,.59,.11)) * .75 + half3(.20,.21,.19), illness > 0 ? .30 + .30 * illness : 0);
                 half3 albedo = tint * (.90 + .14 * grain);
@@ -411,9 +413,15 @@ Shader "Evolution/CellMembrane"
                     half3 core = tint * .34 + half3(.09,.08,.05) + .05 * clouds;
                     color = lerp(color, lerp(core, coat, shell), closed * (.62 + .28 * shell));
                 }
+                if (old > 0 && family < BridgeFamily) {
+                    // The rim grows uneven and dull, and amber grains of old age gather inside.
+                    color -= tint * halo * old * .30 * OceanNoise(p.xz * 11 + p.y * 7);
+                    float specks = Grains(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)).xz * .85 + direction.xz * .14 + 5, .28 * old, shellFootprint);
+                    color = lerp(color, half3(.80,.58,.26) + tint * .15, specks * through * old * .62);
+                }
                 // Virus grains fill the body as the illness goes on. They stay dark against the glow of the night.
                 if (illness > 0 && family < BridgeFamily) {
-                    float grains = VirusGrains(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)).xz + direction.xz * .1, illness, shellFootprint);
+                    float grains = Grains(Straighten(p, UNITY_ACCESS_INSTANCED_PROP(Props, _Shape)).xz + direction.xz * .1, illness, shellFootprint);
                     color = lerp(color, tint * .10 + half3(.05,.02,.07), grains * through * .72);
                 }
                 // Sunlight from above: a gentle gradient, a small wet highlight and the bands of the surface.

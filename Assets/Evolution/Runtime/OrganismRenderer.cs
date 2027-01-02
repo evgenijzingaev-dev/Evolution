@@ -317,9 +317,9 @@ namespace Evolution.Runtime
                 default: return new Color(.38f, .82f, .94f);
             }
         }
-        // The skin shader reads the species and the course of an illness from the alpha of the colour.
-        // A whole number is a healthy cell.
-        static float Skin(in Cell c) => SpeciesSkin.Pattern(c.SpeciesId) + (c.VirusId == 0 ? 0 : .05f + .85f * Mathf.Clamp01(c.Infection));
+        // The skin shader reads the species, old age and the course of an illness from the alpha of the colour.
+        // Age counts in steps of 64, above every species. A whole number is a healthy cell.
+        static float Skin(in Cell c) => SpeciesSkin.Pattern(c.SpeciesId) + 64 * Mathf.Round(31 * Mathf.Clamp01(c.Frailty / OldAge.Weakest)) + (c.VirusId == 0 ? 0 : .05f + .85f * Mathf.Clamp01(c.Infection));
         static Color StrategyColor(Cell c)
         {
             var g = c.Genes;
@@ -440,6 +440,7 @@ namespace Evolution.Runtime
                 color.a = Skin(cell);
 
                 var draw = Body(look, genes, animation, time);
+                draw.Interior.w *= 1 - cell.Frailty; // The old lose their hairs.
                 draw.Position = position; draw.Rotation = rotation; draw.Scale = scale; draw.Color = color;
                 if (detail) draw.Cavity.w += 2;
                 draws[look.Variant, lod].Add(draw);
@@ -519,6 +520,7 @@ namespace Evolution.Runtime
 
         void DrawBond(Cell cell, Cell parent, Vector3 position, Vector3 seat, float size, float height, bool closeView, Color color)
         {
+            color.a = 1; // A bridge has no species, age or illness of its own.
             Vector3 delta = Periodic(Position(parent) - position);
             float smaller = Mathf.Min(size, parent.Genes.Size);
             float cohesion = Mathf.Min(cell.Genes.Adhesion, parent.Genes.Adhesion);
