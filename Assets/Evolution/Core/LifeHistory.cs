@@ -17,6 +17,13 @@ namespace Evolution.Core
             return counts[sample * Kinds + (int)kind];
         }
         public int Now(Livelihood kind) => current[(int)kind];
+        // Use the entire latest census, including cells that have not eaten yet.
+        public float ShareNow(Livelihood kind)
+        {
+            int total = 0;
+            for (int i = 0; i < Kinds; i++) total += current[i];
+            return total == 0 ? 0f : (float)Now(kind) / total;
+        }
         internal void Archive(SaveArchive a)
         {
             Length = a.Length(Length, Capacity); a.Value(ref stride); a.Value(ref skipped); Version = a.Value(Version);
